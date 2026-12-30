@@ -1,0 +1,439 @@
+package com.classical.clone.ui.components
+
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode as AnimRepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Cast
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.SurroundSound
+import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.classical.clone.EditorialSheetData
+import com.classical.clone.data.ArtworkPalette
+import com.classical.clone.data.AudioTrait
+import com.classical.clone.ui.theme.ClassicalDimens
+import com.classical.clone.ui.theme.ClassicalMotion
+import com.classical.clone.ui.theme.LocalClassicalColors
+import com.classical.clone.ui.theme.LocalClassicalTypography
+import com.classical.clone.ui.theme.NewYorkSerifFamily
+
+fun formatTimecode(ms: Long): String {
+    val totalSec = (ms / 1000L).coerceAtLeast(0L)
+    val mins = totalSec / 60L
+    val secs = totalSec % 60L
+    return "%02d:%02d".format(mins, secs)
+}
+
+@Composable
+fun ClassicalArtwork(
+    palette: ArtworkPalette,
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(ClassicalDimens.CornerRadiusL),
+    showMonogram: Boolean = true,
+    monogramSizeSp: Int = 26,
+) {
+    val colors = LocalClassicalColors.current
+    Box(
+        modifier = modifier
+            .clip(shape)
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(palette.primary, palette.secondary, palette.primary.copy(alpha = 0.92f)),
+                ),
+            )
+            .border(ClassicalDimens.ImageBorderWidth, colors.labelQuaternary, shape),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (showMonogram) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(palette.accent.copy(alpha = 0.28f), Color.Transparent),
+                        ),
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = palette.monogram,
+                    fontFamily = NewYorkSerifFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = monogramSizeSp.sp,
+                    color = palette.accent.copy(alpha = 0.92f),
+                    maxLines = 1,
+                )
+            }
+        }
+        if (!palette.uri.isNullOrBlank()) {
+            AsyncImage(
+                model = palette.uri,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+}
+
+@Composable
+fun ClassicalSectionHeading(
+    title: String,
+    modifier: Modifier = Modifier,
+    showChevron: Boolean = true,
+    onClick: (() -> Unit)? = null,
+) {
+    val colors = LocalClassicalColors.current
+    val typo = LocalClassicalTypography.current
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = ClassicalDimens.ScreenSideMargin),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = title,
+            style = typo.title2Bold,
+            color = colors.labelPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (showChevron) {
+            Spacer(Modifier.width(4.dp))
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = colors.labelSecondary,
+                modifier = Modifier.size(22.dp),
+            )
+        }
+    }
+}
+
+@Composable
+fun ClassicalPlayPill(
+    label: String = "Play",
+    modifier: Modifier = Modifier,
+    width: Dp = 230.dp,
+    onClick: () -> Unit,
+) {
+    val colors = LocalClassicalColors.current
+    val typo = LocalClassicalTypography.current
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) ClassicalMotion.PressScaleButton else 1f,
+        animationSpec = ClassicalMotion.crispSpring(),
+        label = "playPillScale",
+    )
+
+    Row(
+        modifier = modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .width(width)
+            .height(48.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(colors.groupedFill)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.PlayArrow,
+            contentDescription = label,
+            tint = colors.accentPink,
+            modifier = Modifier.size(22.dp),
+        )
+        Spacer(Modifier.width(6.dp))
+        Text(
+            text = label,
+            style = typo.headline,
+            color = colors.accentPink,
+        )
+    }
+}
+
+// Exact kit spec: 16dp total box, 4dp bar width, 1dp gap between 3 bars
+@Composable
+fun DancingEqualizerBars(
+    isPlaying: Boolean,
+    tint: Color,
+    modifier: Modifier = Modifier,
+) {
+    val inf = rememberInfiniteTransition(label = "eqBars")
+    val b1 by inf.animateFloat(
+        initialValue = 0.25f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(420, easing = LinearEasing), AnimRepeatMode.Reverse),
+        label = "eq1",
+    )
+    val b2 by inf.animateFloat(
+        initialValue = 0.85f,
+        targetValue = 0.25f,
+        animationSpec = infiniteRepeatable(tween(340, easing = LinearEasing), AnimRepeatMode.Reverse),
+        label = "eq2",
+    )
+    val b3 by inf.animateFloat(
+        initialValue = 0.35f,
+        targetValue = 0.95f,
+        animationSpec = infiniteRepeatable(tween(510, easing = LinearEasing), AnimRepeatMode.Reverse),
+        label = "eq3",
+    )
+    Row(
+        modifier = modifier.size(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(1.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        listOf(if (isPlaying) b1 else 0.3f, if (isPlaying) b2 else 0.6f, if (isPlaying) b3 else 0.4f).forEach { frac ->
+            Box(
+                modifier = Modifier
+                    .width(4.dp)
+                    .height((16f * frac).dp)
+                    .clip(RoundedCornerShape(1.dp))
+                    .background(tint),
+            )
+        }
+    }
+}
+
+@Composable
+fun AudioTraitsInlineRow(
+    year: Int?,
+    traits: List<AudioTrait>,
+    onTraitClick: (AudioTrait) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalClassicalColors.current
+    val typo = LocalClassicalTypography.current
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (year != null) {
+            Text(
+                text = year.toString(),
+                style = typo.caption1,
+                color = colors.labelSecondary,
+            )
+        }
+        traits.forEach { trait ->
+            if (year != null || trait != traits.first()) {
+                Text("·", style = typo.caption1, color = colors.labelTertiary)
+            }
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(4.dp))
+                    .clickable { onTraitClick(trait) }
+                    .padding(horizontal = 3.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                val icon = when (trait) {
+                    AudioTrait.HI_RES_LOSSLESS, AudioTrait.LOSSLESS -> Icons.Rounded.GraphicEq
+                    AudioTrait.DOLBY_ATMOS -> Icons.Rounded.SurroundSound
+                    AudioTrait.APPLE_DIGITAL_MASTER -> Icons.Rounded.Verified
+                    AudioTrait.LISTENING_GUIDE -> Icons.Rounded.MenuBook
+                }
+                Icon(
+                    imageVector = icon,
+                    contentDescription = trait.label,
+                    tint = colors.labelSecondary,
+                    modifier = Modifier.size(13.dp),
+                )
+                Text(
+                    text = trait.label,
+                    style = typo.caption1,
+                    color = colors.labelSecondary,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun ClassicalDivider(
+    modifier: Modifier = Modifier,
+    startIndent: Dp = ClassicalDimens.ScreenSideMargin,
+) {
+    HorizontalDivider(
+        modifier = modifier.padding(start = startIndent),
+        thickness = 0.5.dp,
+        color = LocalClassicalColors.current.divider,
+    )
+}
+
+@Composable
+fun CastDeviceDialog(onDismiss: () -> Unit) {
+    val colors = LocalClassicalColors.current
+    val typo = LocalClassicalTypography.current
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colors.surfaceElevated,
+        icon = { Icon(Icons.Rounded.Cast, contentDescription = null, tint = colors.accentPink) },
+        title = { Text("Cast to", style = typo.headlineBold, color = colors.labelPrimary) },
+        text = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(20.dp),
+                    strokeWidth = 2.dp,
+                    color = colors.accentPink,
+                )
+                Text("Looking for devices...", style = typo.subhead, color = colors.labelSecondary)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Close", style = typo.headline, color = colors.accentPink)
+            }
+        },
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun EditorialNotesModalSheet(
+    data: EditorialSheetData,
+    onDismiss: () -> Unit,
+) {
+    val colors = LocalClassicalColors.current
+    val typo = LocalClassicalTypography.current
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = colors.surfaceElevated,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 32.dp)
+                .verticalScroll(rememberScrollState()),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = data.title,
+                    style = typo.title2Bold,
+                    color = colors.labelPrimary,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = onDismiss) {
+                    Text("Done", style = typo.headline, color = colors.accentPink)
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = data.body,
+                style = typo.body,
+                color = colors.labelPrimary,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AudioTraitInfoSheet(
+    trait: AudioTrait,
+    onDismiss: () -> Unit,
+) {
+    val colors = LocalClassicalColors.current
+    val typo = LocalClassicalTypography.current
+    val description = when (trait) {
+        AudioTrait.HI_RES_LOSSLESS -> "Hi-Res Lossless uses lossless audio up to 24-bit/192 kHz, providing the highest resolution possible."
+        AudioTrait.LOSSLESS -> "Lossless preserves every detail of the original studio master recording."
+        AudioTrait.DOLBY_ATMOS -> "Dolby Atmos is an immersive audio experience that surrounds you with sound from all sides, including above."
+        AudioTrait.APPLE_DIGITAL_MASTER -> "Mastered specifically to preserve subtle dynamic range and orchestral clarity."
+        AudioTrait.LISTENING_GUIDE -> "Read synchronized commentary about each part of this work as you listen."
+    }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = colors.surfaceElevated,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 32.dp),
+        ) {
+            Text(trait.label, style = typo.title2Bold, color = colors.labelPrimary)
+            Spacer(Modifier.height(10.dp))
+            Text(description, style = typo.body, color = colors.labelSecondary)
+            Spacer(Modifier.height(16.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(44.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(colors.groupedFill)
+                    .clickable(onClick = onDismiss),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("Done", style = typo.headline, color = colors.accentPink)
+            }
+        }
+    }
+}

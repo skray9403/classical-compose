@@ -1,0 +1,408 @@
+package com.classical.clone.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Cast
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.classical.clone.AppUiState
+import com.classical.clone.ClassicalRoute
+import com.classical.clone.data.BrowseCategory
+import com.classical.clone.data.ClassicalDemoCatalog
+import com.classical.clone.data.MovementTrack
+import com.classical.clone.ui.components.ClassicalArtwork
+import com.classical.clone.ui.components.ClassicalDivider
+import com.classical.clone.ui.components.ClassicalSectionHeading
+import com.classical.clone.ui.theme.ClassicalDimens
+import com.classical.clone.ui.theme.LocalClassicalColors
+import com.classical.clone.ui.theme.LocalClassicalTypography
+
+@Composable
+fun SearchScreen(
+    uiState: AppUiState,
+    onQueryChange: (String) -> Unit,
+    onSetActive: (Boolean) -> Unit,
+    onNavigate: (ClassicalRoute) -> Unit,
+    onPlayTrack: (MovementTrack) -> Unit,
+    onOpenCast: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalClassicalColors.current
+    val typo = LocalClassicalTypography.current
+    var showMoreMenu by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(colors.background)
+            .statusBarsPadding(),
+    ) {
+        if (!uiState.isSearchActive) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp)
+                    .padding(horizontal = ClassicalDimens.ScreenSideMargin),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.End,
+            ) {
+                IconButton(onClick = onOpenCast, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.Rounded.Cast, contentDescription = "Chromecast", tint = colors.accentPink, modifier = Modifier.size(24.dp))
+                }
+                Box {
+                    IconButton(onClick = { showMoreMenu = true }, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.Rounded.MoreVert, contentDescription = "More options", tint = colors.accentPink, modifier = Modifier.size(26.dp))
+                    }
+                    DropdownMenu(
+                        expanded = showMoreMenu,
+                        onDismissRequest = { showMoreMenu = false },
+                        containerColor = colors.surfaceElevated,
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Settings", style = typo.body, color = colors.labelPrimary) },
+                            onClick = {
+                                showMoreMenu = false
+                                onNavigate(ClassicalRoute.Settings)
+                            },
+                        )
+                    }
+                }
+            }
+            Text(
+                text = "Search",
+                style = typo.largeTitle,
+                color = colors.labelPrimary,
+                modifier = Modifier.padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 4.dp),
+            )
+        }
+
+        // Exact 56dp search bar with Clear + Cancel when active
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(colors.groupedFill)
+                    .clickable { onSetActive(true) }
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Rounded.Search, contentDescription = null, tint = colors.labelSecondary, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                    if (uiState.searchQuery.isEmpty()) {
+                        Text("Composers, Works & More", style = typo.body, color = colors.labelSecondary, maxLines = 1)
+                    }
+                    BasicTextField(
+                        value = uiState.searchQuery,
+                        onValueChange = onQueryChange,
+                        singleLine = true,
+                        textStyle = typo.body.copy(color = colors.labelPrimary),
+                        cursorBrush = SolidColor(colors.accentPink),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                if (uiState.searchQuery.isNotEmpty()) {
+                    IconButton(onClick = { onQueryChange("") }, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Clear", tint = colors.labelSecondary, modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
+            if (uiState.isSearchActive) {
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = "Cancel",
+                    style = typo.callout,
+                    color = colors.accentPink,
+                    modifier = Modifier
+                        .clickable { onSetActive(false) }
+                        .padding(vertical = 8.dp),
+                )
+            }
+        }
+
+        if (uiState.isSearchActive && uiState.searchQuery.isNotBlank()) {
+            val q = uiState.searchQuery.trim().lowercase()
+            val matchedComposers = uiState.allComposers.filter {
+                it.name.lowercase().contains(q) || it.period.lowercase().contains(q)
+            }
+            val matchedWorks = ClassicalDemoCatalog.works.filter {
+                it.title.lowercase().contains(q) || it.catalogNumber.lowercase().contains(q) || it.composerName.lowercase().contains(q)
+            }
+            val matchedTracks = uiState.allTracks.filter {
+                it.title.lowercase().contains(q) || it.workTitle.lowercase().contains(q) || it.artists.lowercase().contains(q) || it.composerName.lowercase().contains(q)
+            }
+
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 160.dp),
+            ) {
+                if (matchedComposers.isNotEmpty()) {
+                    item(key = "srch_comp_hdr") { ClassicalSectionHeading("Composers") }
+                    items(matchedComposers, key = { "sc_${it.id}" }) { comp ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(76.dp)
+                                .clickable { onNavigate(ClassicalRoute.ComposerDetail(comp.id)) }
+                                .padding(horizontal = ClassicalDimens.ScreenSideMargin),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            ClassicalArtwork(comp.artwork, modifier = Modifier.size(56.dp), shape = CircleShape, monogramSizeSp = 18)
+                            Spacer(Modifier.width(10.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(comp.name, style = typo.headline, color = colors.labelPrimary, maxLines = 1)
+                                Text(comp.role, style = typo.footnote, color = colors.labelSecondary, maxLines = 1)
+                            }
+                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = colors.labelTertiary)
+                        }
+                        ClassicalDivider(startIndent = 82.dp)
+                    }
+                }
+                if (matchedWorks.isNotEmpty()) {
+                    item(key = "srch_work_hdr") { ClassicalSectionHeading("Works") }
+                    items(matchedWorks, key = { "sw_${it.id}" }) { work ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onNavigate(ClassicalRoute.WorkDetail(work.id)) }
+                                .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(work.composerShort, style = typo.caption2Bold, color = colors.labelSecondary)
+                                Text(work.title, style = typo.headline, color = colors.labelPrimary)
+                                Text(work.catalogNumber, style = typo.footnote, color = colors.labelSecondary)
+                            }
+                            Text(work.recordingsCount.toString(), style = typo.footnote, color = colors.labelSecondary)
+                            Spacer(Modifier.width(6.dp))
+                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = colors.labelTertiary)
+                        }
+                        ClassicalDivider()
+                    }
+                }
+                if (matchedTracks.isNotEmpty()) {
+                    item(key = "srch_trk_hdr") { ClassicalSectionHeading("Recordings & Movements", showChevron = false) }
+                    items(matchedTracks.take(20), key = { "st_${it.id}" }) { trk ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onPlayTrack(trk) }
+                                .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            ClassicalArtwork(trk.artwork, modifier = Modifier.size(48.dp), shape = RoundedCornerShape(6.dp), monogramSizeSp = 15)
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(trk.title, style = typo.subhead, color = colors.labelPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("${trk.composerName} · ${trk.artists}", style = typo.footnote, color = colors.labelSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        ClassicalDivider(startIndent = 76.dp)
+                    }
+                }
+                if (matchedComposers.isEmpty() && matchedWorks.isEmpty() && matchedTracks.isEmpty()) {
+                    item(key = "srch_empty") {
+                        Text(
+                            text = "No results for \"${uiState.searchQuery}\"",
+                            style = typo.body,
+                            color = colors.labelSecondary,
+                            modifier = Modifier.padding(24.dp),
+                        )
+                    }
+                }
+            }
+        } else {
+            // Exact 2-column Browse Catalog Grid (106dp card height, 12dp gutters)
+            val rows = ClassicalDemoCatalog.browseCategories.chunked(2)
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = ClassicalDimens.ScreenSideMargin,
+                    end = ClassicalDimens.ScreenSideMargin,
+                    top = 6.dp,
+                    bottom = 160.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(ClassicalDimens.BrowseGridGutter),
+            ) {
+                items(rows, key = { it.first().id }) { pair ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(ClassicalDimens.BrowseGridGutter),
+                    ) {
+                        pair.forEach { cat ->
+                            BrowseCategoryCard(
+                                category = cat,
+                                onClick = { onNavigate(ClassicalRoute.BrowseCategoryList(cat.id, cat.title)) },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BrowseCategoryCard(
+    category: BrowseCategory,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val typo = LocalClassicalTypography.current
+    Box(
+        modifier = modifier
+            .height(106.dp)
+            .clip(RoundedCornerShape(ClassicalDimens.CornerRadiusL))
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(category.palette.primary, category.palette.secondary),
+                ),
+            )
+            .clickable(onClick = onClick)
+            .padding(12.dp),
+    ) {
+        Text(
+            text = category.palette.monogram,
+            style = typo.largeTitleSerif,
+            color = category.palette.accent.copy(alpha = 0.25f),
+            modifier = Modifier.align(Alignment.TopEnd),
+        )
+        Text(
+            text = category.title,
+            style = typo.headlineBold,
+            color = Color.White,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.align(Alignment.BottomStart),
+        )
+    }
+}
+
+@Composable
+fun BrowseCategoryListScreen(
+    categoryId: String,
+    title: String,
+    uiState: AppUiState,
+    onBack: () -> Unit,
+    onNavigate: (ClassicalRoute) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalClassicalColors.current
+    val typo = LocalClassicalTypography.current
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(colors.background)
+            .statusBarsPadding(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp)
+                .padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = colors.accentPink)
+            }
+            Text(title, style = typo.headlineBold, color = colors.labelPrimary)
+        }
+        ClassicalDivider(startIndent = 0.dp)
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 160.dp),
+        ) {
+            if (categoryId == "composers") {
+                items(uiState.allComposers, key = { it.id }) { comp ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(76.dp)
+                            .clickable { onNavigate(ClassicalRoute.ComposerDetail(comp.id)) }
+                            .padding(horizontal = ClassicalDimens.ScreenSideMargin),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ClassicalArtwork(comp.artwork, modifier = Modifier.size(56.dp), shape = CircleShape, monogramSizeSp = 18)
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(comp.name, style = typo.headline, color = colors.labelPrimary)
+                            Text(comp.role, style = typo.footnote, color = colors.labelSecondary)
+                        }
+                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = colors.labelTertiary)
+                    }
+                    ClassicalDivider(startIndent = 82.dp)
+                }
+            } else {
+                items(uiState.allRecordings, key = { it.id }) { rec ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(80.dp)
+                            .clickable { onNavigate(ClassicalRoute.RecordingDetail(rec.id)) }
+                            .padding(horizontal = ClassicalDimens.ScreenSideMargin),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ClassicalArtwork(rec.artwork, modifier = Modifier.size(56.dp), shape = RoundedCornerShape(8.dp), monogramSizeSp = 18)
+                        Spacer(Modifier.width(10.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(rec.title, style = typo.headline, color = colors.labelPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("${rec.composerName} · ${rec.artists}", style = typo.footnote, color = colors.labelSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = colors.labelTertiary)
+                    }
+                    ClassicalDivider(startIndent = 82.dp)
+                }
+            }
+        }
+    }
+}

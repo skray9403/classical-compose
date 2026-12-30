@@ -1,0 +1,490 @@
+package com.classical.clone.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import com.classical.clone.AppUiState
+import com.classical.clone.ClassicalRoute
+import com.classical.clone.data.AlbumBooklet
+import com.classical.clone.data.ThemeMode
+import com.classical.clone.ui.components.ClassicalDivider
+import com.classical.clone.ui.theme.ClassicalDimens
+import com.classical.clone.ui.theme.LocalClassicalColors
+import com.classical.clone.ui.theme.LocalClassicalTypography
+import kotlinx.coroutines.launch
+
+@Composable
+fun SettingsScreen(
+    uiState: AppUiState,
+    onBack: () -> Unit,
+    onNavigate: (ClassicalRoute) -> Unit,
+    onRequestLocalScan: () -> Unit,
+    onSetAnimatedArt: (Boolean) -> Unit,
+    onSetThemeMode: (ThemeMode) -> Unit,
+    onSetDiagnostics: (Boolean) -> Unit,
+    onMessage: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalClassicalColors.current
+    val typo = LocalClassicalTypography.current
+    var showThemeDialog by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(colors.background)
+            .statusBarsPadding(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp)
+                .padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = colors.accentPink)
+            }
+            Text("Settings", style = typo.title3, color = colors.labelPrimary)
+        }
+        ClassicalDivider(startIndent = 0.dp)
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 140.dp),
+        ) {
+            // Section 1: Library / Local Source
+            item(key = "sec_library") {
+                SettingsSectionHeader("Library & Audio Source")
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onRequestLocalScan)
+                        .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 14.dp),
+                ) {
+                    Text("Rescan Local Audio Library", style = typo.body, color = colors.accentPink)
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        "${uiState.localLibrary.tracks.size} local tracks detected · Curated Classical catalog active as fallback.",
+                        style = typo.footnote,
+                        color = colors.labelSecondary,
+                    )
+                }
+                ClassicalDivider()
+            }
+
+            // Section 2: Audio
+            item(key = "sec_audio") {
+                SettingsSectionHeader("Audio")
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .clickable { onNavigate(ClassicalRoute.AudioQualitySettings) }
+                        .padding(horizontal = ClassicalDimens.ScreenSideMargin),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Audio Quality", style = typo.body, color = colors.labelPrimary, modifier = Modifier.weight(1f))
+                    Text(
+                        if (uiState.losslessAudioEnabled) "Lossless" else "Standard",
+                        style = typo.subhead,
+                        color = colors.labelSecondary,
+                    )
+                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = colors.labelTertiary)
+                }
+                ClassicalDivider()
+            }
+
+            // Section 3: Display Options
+            item(key = "sec_display") {
+                SettingsSectionHeader("Display Options")
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(67.dp)
+                        .clickable { onSetAnimatedArt(!uiState.animatedArtEnabled) }
+                        .padding(horizontal = ClassicalDimens.ScreenSideMargin),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Animated Art", style = typo.body, color = colors.labelPrimary)
+                        Text(if (uiState.animatedArtEnabled) "On" else "Off", style = typo.footnote, color = colors.labelSecondary)
+                    }
+                    Switch(
+                        checked = uiState.animatedArtEnabled,
+                        onCheckedChange = onSetAnimatedArt,
+                        colors = SwitchDefaults.colors(checkedTrackColor = colors.accentPink),
+                    )
+                }
+                ClassicalDivider()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(67.dp)
+                        .clickable { showThemeDialog = true }
+                        .padding(horizontal = ClassicalDimens.ScreenSideMargin),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Theme", style = typo.body, color = colors.labelPrimary)
+                        Text(uiState.themeMode.label, style = typo.footnote, color = colors.labelSecondary)
+                    }
+                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = colors.labelTertiary)
+                }
+                ClassicalDivider()
+            }
+
+            // Section 4: Diagnostics
+            item(key = "sec_diag") {
+                SettingsSectionHeader("Diagnostics")
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(74.dp)
+                        .padding(horizontal = ClassicalDimens.ScreenSideMargin),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Automatically Send", style = typo.body, color = colors.labelPrimary, modifier = Modifier.weight(1f))
+                    Switch(
+                        checked = uiState.diagnosticsAutoSend,
+                        onCheckedChange = onSetDiagnostics,
+                        colors = SwitchDefaults.colors(checkedTrackColor = colors.accentPink),
+                    )
+                }
+                ClassicalDivider()
+                SettingsSimpleRow("About Diagnostics & Privacy") { onMessage("No diagnostic data is collected") }
+                ClassicalDivider()
+            }
+
+            // Section 5: About
+            item(key = "sec_about") {
+                SettingsSectionHeader("About")
+                SettingsSimpleRow("About Classical & Privacy") { onMessage("100% local & private playback") }
+                ClassicalDivider()
+                SettingsSimpleRow("Acknowledgements") { onMessage("Built with Jetpack Compose & Media3 ExoPlayer") }
+                ClassicalDivider()
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 14.dp),
+                ) {
+                    Text("Version", style = typo.body, color = colors.labelPrimary)
+                    Text("4.1.0-clone (262)", style = typo.footnote, color = colors.labelSecondary)
+                }
+            }
+        }
+    }
+
+    if (showThemeDialog) {
+        AlertDialog(
+            onDismissRequest = { showThemeDialog = false },
+            containerColor = colors.surfaceElevated,
+            title = { Text("Theme", style = typo.headlineBold, color = colors.labelPrimary) },
+            text = {
+                Column {
+                    ThemeMode.entries.forEach { mode ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .clickable {
+                                    onSetThemeMode(mode)
+                                    showThemeDialog = false
+                                },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(mode.label, style = typo.body, color = colors.labelPrimary, modifier = Modifier.weight(1f))
+                            if (uiState.themeMode == mode) {
+                                Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.accentPink)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showThemeDialog = false }) {
+                    Text("Close", style = typo.headline, color = colors.accentPink)
+                }
+            },
+        )
+    }
+}
+
+@Composable
+fun AudioQualitySettingsScreen(
+    uiState: AppUiState,
+    onBack: () -> Unit,
+    onSetLossless: (Boolean) -> Unit,
+    onSetCellular: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalClassicalColors.current
+    val typo = LocalClassicalTypography.current
+    var showCellularDialog by remember { mutableStateOf(false) }
+    val options = listOf("High Efficiency", "High Quality (AAC 256 kbps)", "Lossless (ALAC 24-bit/48 kHz)", "Hi-Res Lossless (24-bit/192 kHz)")
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(colors.background)
+            .statusBarsPadding(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp)
+                .padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = colors.accentPink)
+            }
+            Text("Audio Quality", style = typo.title3, color = colors.labelPrimary)
+        }
+        ClassicalDivider(startIndent = 0.dp)
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Lossless Audio", style = typo.body, color = colors.labelPrimary)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Lossless files preserve every detail of the original audio. Turning this on will consume significantly more data.",
+                    style = typo.footnote,
+                    color = colors.labelSecondary,
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Switch(
+                checked = uiState.losslessAudioEnabled,
+                onCheckedChange = onSetLossless,
+                colors = SwitchDefaults.colors(checkedTrackColor = colors.accentPink),
+            )
+        }
+        ClassicalDivider()
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(67.dp)
+                .clickable { showCellularDialog = true }
+                .padding(horizontal = ClassicalDimens.ScreenSideMargin),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Cellular Streaming", style = typo.body, color = colors.labelPrimary)
+                Text(uiState.cellularStreamingQuality, style = typo.footnote, color = colors.labelSecondary)
+            }
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = colors.labelTertiary)
+        }
+        ClassicalDivider()
+    }
+
+    if (showCellularDialog) {
+        AlertDialog(
+            onDismissRequest = { showCellularDialog = false },
+            containerColor = colors.surfaceElevated,
+            title = { Text("Cellular Streaming", style = typo.headlineBold, color = colors.labelPrimary) },
+            text = {
+                Column {
+                    options.forEach { opt ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .clickable {
+                                    onSetCellular(opt)
+                                    showCellularDialog = false
+                                },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(opt, style = typo.subhead, color = colors.labelPrimary, modifier = Modifier.weight(1f))
+                            if (uiState.cellularStreamingQuality == opt) {
+                                Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.accentPink)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showCellularDialog = false }) {
+                    Text("Close", style = typo.headline, color = colors.accentPink)
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun SettingsSectionHeader(title: String) {
+    val colors = LocalClassicalColors.current
+    val typo = LocalClassicalTypography.current
+    Text(
+        text = title,
+        style = typo.footnote,
+        color = colors.accentPink,
+        modifier = Modifier.padding(start = ClassicalDimens.ScreenSideMargin, top = 20.dp, bottom = 6.dp),
+    )
+}
+
+@Composable
+private fun SettingsSimpleRow(title: String, onClick: () -> Unit) {
+    val colors = LocalClassicalColors.current
+    val typo = LocalClassicalTypography.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(50.dp)
+            .clickable(onClick = onClick)
+            .padding(horizontal = ClassicalDimens.ScreenSideMargin),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(title, style = typo.body, color = colors.labelPrimary, modifier = Modifier.weight(1f))
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = colors.labelTertiary)
+    }
+}
+
+@Composable
+fun AlbumBookletScreen(
+    booklet: AlbumBooklet,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val typo = LocalClassicalTypography.current
+    val pagerState = rememberPagerState(pageCount = { booklet.pages.size })
+    val scope = rememberCoroutineScope()
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Color(0xFF0E0E10))
+            .statusBarsPadding()
+            .navigationBarsPadding(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp)
+                .padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = Color.White)
+            }
+            Text(booklet.title, style = typo.headlineBold, color = Color.White, modifier = Modifier.weight(1f))
+            Text(
+                "${pagerState.currentPage + 1} / ${booklet.pages.size}",
+                style = typo.timecode,
+                color = Color.White.copy(alpha = 0.7f),
+                modifier = Modifier.padding(end = 16.dp),
+            )
+        }
+
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+            pageSpacing = 12.dp,
+        ) { pageIdx ->
+            val page = booklet.pages[pageIdx]
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(page.accentColor)
+                    .padding(24.dp),
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Text("PAGE ${page.pageNumber}", style = typo.caption2Bold, color = Color.White.copy(alpha = 0.6f))
+                Spacer(Modifier.height(10.dp))
+                Text(page.heading, style = typo.title1Bold, color = Color.White)
+                Spacer(Modifier.height(6.dp))
+                Text(page.subtitle, style = typo.callout, color = Color.White.copy(alpha = 0.8f))
+                Spacer(Modifier.height(18.dp))
+                Text(page.body, style = typo.body, color = Color.White.copy(alpha = 0.92f))
+            }
+        }
+
+        // Exact 63dp thumbnail strip + publisher attribution (e.g. "Booklet provided by BIS")
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            itemsIndexed(booklet.pages, key = { _, p -> p.pageNumber }) { idx, page ->
+                val selected = idx == pagerState.currentPage
+                Box(
+                    modifier = Modifier
+                        .width(63.dp)
+                        .height(44.dp)
+                        .clip(RoundedCornerShape(if (selected) 4.dp else 2.dp))
+                        .background(page.accentColor)
+                        .border(
+                            width = if (selected) 2.dp else 0.5.dp,
+                            color = if (selected) Color(0xFFFF4245) else Color.White.copy(alpha = 0.3f),
+                            shape = RoundedCornerShape(if (selected) 4.dp else 2.dp),
+                        )
+                        .clickable { scope.launch { pagerState.animateScrollToPage(idx) } },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("${page.pageNumber}", style = typo.timecode, color = Color.White)
+                }
+            }
+        }
+        Text(
+            text = booklet.publisher,
+            style = typo.caption2,
+            color = Color.White.copy(alpha = 0.55f),
+            modifier = Modifier
+                .align(Alignment.CenterHorizontally)
+                .padding(bottom = 12.dp),
+        )
+    }
+}

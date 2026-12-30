@@ -1,0 +1,169 @@
+package com.classical.clone.data
+
+import androidx.compose.runtime.Immutable
+import androidx.compose.ui.graphics.Color
+
+enum class AudioTrait(val label: String) {
+    HI_RES_LOSSLESS("Hi-Res Lossless"),
+    LOSSLESS("Lossless"),
+    DOLBY_ATMOS("Dolby Atmos"),
+    APPLE_DIGITAL_MASTER("Apple Digital Master"),
+    LISTENING_GUIDE("Listening Guides"),
+}
+
+enum class ThemeMode(val label: String) {
+    SYSTEM("System Default"),
+    LIGHT("Light"),
+    DARK("Dark"),
+}
+
+enum class LibraryCategory(val title: String) {
+    ALBUMS("Albums"),
+    PLAYLISTS("Playlists"),
+    TRACKS("Tracks"),
+    ARTISTS("Artists"),
+    RECORDINGS("Recordings"),
+    WORKS("Works"),
+    COMPOSERS("Composers"),
+}
+
+enum class LibraryFilter(val label: String) {
+    ALL("All"),
+    FAVORITED("Favorited"),
+}
+
+enum class LibrarySort(val label: String) {
+    TITLE("Title"),
+    RECENTLY_ADDED("Recently Added"),
+    RELEASE_DATE("Release Date"),
+}
+
+enum class RepeatMode { OFF, ALL, ONE }
+
+enum class PlayerTabMode { ARTWORK, INFO, LISTENING_GUIDE, QUEUE }
+
+@Immutable
+data class ArtworkPalette(
+    val primary: Color,
+    val secondary: Color,
+    val accent: Color,
+    val monogram: String,
+    val uri: String? = null,
+)
+
+@Immutable
+data class Composer(
+    val id: String,
+    val name: String,
+    val shortName: String,
+    val role: String,
+    val eraYears: String,
+    val period: String,
+    val bio: String,
+    val artwork: ArtworkPalette,
+    val featuredPlaylistId: String? = null,
+)
+
+@Immutable
+data class Work(
+    val id: String,
+    val composerId: String,
+    val composerName: String,
+    val composerShort: String,
+    val title: String,
+    val catalogNumber: String,
+    val period: String,
+    val genre: String,
+    val instrument: String,
+    val recordingsCount: Int,
+    val editorialNotes: String,
+    val editorsChoiceRecordingId: String,
+)
+
+@Immutable
+data class ListeningGuideSegment(
+    val id: String,
+    val startTimeMs: Long,
+    val endTimeMs: Long,
+    val eyebrow: String,
+    val caption: String,
+)
+
+@Immutable
+data class BookletPage(
+    val pageNumber: Int,
+    val heading: String,
+    val subtitle: String,
+    val body: String,
+    val accentColor: Color,
+)
+
+@Immutable
+data class AlbumBooklet(
+    val title: String,
+    val publisher: String,
+    val pages: List<BookletPage>,
+)
+
+@Immutable
+data class MovementTrack(
+    val id: String,
+    val recordingId: String,
+    val workId: String,
+    val workTitle: String,
+    val composerName: String,
+    val composerShort: String,
+    val catalogNumber: String,
+    val title: String,
+    val artists: String,
+    val conductor: String = "",
+    val orchestra: String = "",
+    val durationMs: Long,
+    val artwork: ArtworkPalette,
+    val audioUri: String? = null,
+    val previewBaseFreqHz: Double = 261.63,
+    val traits: List<AudioTrait> = emptyList(),
+    val listeningGuide: List<ListeningGuideSegment> = emptyList(),
+    val booklet: AlbumBooklet? = null,
+    val recordLabel: String = "Deutsche Grammophon",
+    val isLocal: Boolean = false,
+)
+
+@Immutable
+data class Recording(
+    val id: String,
+    val workId: String,
+    val composerId: String,
+    val composerName: String,
+    val composerShort: String,
+    val title: String,
+    val catalogNumber: String,
+    val artists: String,
+    val year: Int,
+    val recordLabel: String,
+    val artwork: ArtworkPalette,
+    val traits: List<AudioTrait>,
+    val tracks: List<MovementTrack>,
+    val booklet: AlbumBooklet? = null,
+    val isLocal: Boolean = false,
+)
+
+@Immutable
+data class ClassicalPlaylist(
+    val id: String,
+    val eyebrow: String,
+    val title: String,
+    val curator: String,
+    val updatedLabel: String,
+    val editorialNotes: String,
+    val artwork: ArtworkPalette,
+    val trackIds: List<String>,
+)
+
+@Immutable
+data class BrowseCategory(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val palette: ArtworkPalette,
+)

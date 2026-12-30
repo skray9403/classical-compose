@@ -1,0 +1,232 @@
+package com.classical.clone.ui.theme
+
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.SpringSpec
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.classical.clone.R
+import com.classical.clone.data.ThemeMode
+
+@Immutable
+data class ClassicalColorPalette(
+    val isDark: Boolean,
+    val background: Color,
+    val surface: Color,
+    val surfaceElevated: Color,
+    val groupedFill: Color,
+    val secondaryFill: Color,
+    val tertiaryFill: Color,
+    val divider: Color,
+    val labelPrimary: Color,
+    val labelSecondary: Color,
+    val labelTertiary: Color,
+    val labelQuaternary: Color,
+    val accentPink: Color,
+    val accentPinkSoft: Color,
+    val systemBlue: Color,
+    val navBarBackground: Color,
+    val miniPlayerBackground: Color,
+)
+
+val ClassicalLightPalette = ClassicalColorPalette(
+    isDark = false,
+    background = Color(0xFFFFFFFF),
+    surface = Color(0xFFFFFFFF),
+    surfaceElevated = Color(0xFFFFFFFF),
+    groupedFill = Color(0xFFEEEEF0),
+    secondaryFill = Color(0x29787880),
+    tertiaryFill = Color(0x1F767680),
+    divider = Color(0xFFE5E5EA),
+    labelPrimary = Color(0xFF000000),
+    labelSecondary = Color(0x993C3C43),
+    labelTertiary = Color(0x4D3C3C43),
+    labelQuaternary = Color(0x2E3C3C43),
+    accentPink = Color(0xFFFA233B),
+    accentPinkSoft = Color(0x1FFA233B),
+    systemBlue = Color(0xFF0088FF),
+    navBarBackground = Color(0xFFFFFFFF),
+    miniPlayerBackground = Color(0xFFFBFBFD),
+)
+
+val ClassicalDarkPalette = ClassicalColorPalette(
+    isDark = true,
+    background = Color(0xFF000000),
+    surface = Color(0xFF000000),
+    surfaceElevated = Color(0xFF1C1C1E),
+    groupedFill = Color(0xFF1C1C1E),
+    secondaryFill = Color(0x52787880),
+    tertiaryFill = Color(0x3D767680),
+    divider = Color(0xFF2C2C2E),
+    labelPrimary = Color(0xFFFFFFFF),
+    labelSecondary = Color(0x99EBEBF5),
+    labelTertiary = Color(0x4DEBEBF5),
+    labelQuaternary = Color(0x2EEBEBF5),
+    accentPink = Color(0xFFFF4245),
+    accentPinkSoft = Color(0x26FF4245),
+    systemBlue = Color(0xFF0091FF),
+    navBarBackground = Color(0xFF1C1C1E),
+    miniPlayerBackground = Color(0xFF1C1C1E),
+)
+
+val SfProFamily = FontFamily(
+    Font(R.font.sf_pro_regular, FontWeight.Normal),
+    Font(R.font.sf_pro_semibold, FontWeight.SemiBold),
+    Font(R.font.sf_pro_bold, FontWeight.Bold),
+    Font(R.font.sf_pro_black, FontWeight.Black),
+)
+
+val NewYorkSerifFamily = FontFamily(
+    Font(R.font.new_york_regular, FontWeight.Normal),
+    Font(R.font.new_york_semibold, FontWeight.SemiBold),
+    Font(R.font.new_york_bold, FontWeight.Bold),
+)
+
+val TabularNumbersFamily = FontFamily(
+    Font(R.font.roboto_medium_numbers, FontWeight.Medium),
+)
+
+@Immutable
+data class ClassicalTypeRoles(
+    val largeTitle: TextStyle,
+    val largeTitleSerif: TextStyle,
+    val title1: TextStyle,
+    val title1Bold: TextStyle,
+    val title2: TextStyle,
+    val title2Bold: TextStyle,
+    val title3: TextStyle,
+    val title3Bold: TextStyle,
+    val headline: TextStyle,
+    val headlineBold: TextStyle,
+    val body: TextStyle,
+    val callout: TextStyle,
+    val subhead: TextStyle,
+    val footnote: TextStyle,
+    val caption1: TextStyle,
+    val caption2: TextStyle,
+    val caption2Bold: TextStyle,
+    val timecode: TextStyle,
+)
+
+// Exact 11-tier Dynamic Type scale decoded verbatim from wm0.smali
+val ClassicalTypography = ClassicalTypeRoles(
+    largeTitle = TextStyle(fontFamily = SfProFamily, fontWeight = FontWeight.Bold, fontSize = 34.sp, lineHeight = 41.sp),
+    largeTitleSerif = TextStyle(fontFamily = NewYorkSerifFamily, fontWeight = FontWeight.Bold, fontSize = 34.sp, lineHeight = 41.sp),
+    title1 = TextStyle(fontFamily = NewYorkSerifFamily, fontWeight = FontWeight.Normal, fontSize = 28.sp, lineHeight = 34.sp),
+    title1Bold = TextStyle(fontFamily = NewYorkSerifFamily, fontWeight = FontWeight.Bold, fontSize = 28.sp, lineHeight = 34.sp),
+    title2 = TextStyle(fontFamily = SfProFamily, fontWeight = FontWeight.Normal, fontSize = 22.sp, lineHeight = 28.sp),
+    title2Bold = TextStyle(fontFamily = SfProFamily, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 28.sp),
+    title3 = TextStyle(fontFamily = SfProFamily, fontWeight = FontWeight.Normal, fontSize = 20.sp, lineHeight = 24.sp),
+    title3Bold = TextStyle(fontFamily = NewYorkSerifFamily, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, lineHeight = 24.sp),
+    headline = TextStyle(fontFamily = SfProFamily, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, lineHeight = 22.sp),
+    headlineBold = TextStyle(fontFamily = SfProFamily, fontWeight = FontWeight.Bold, fontSize = 17.sp, lineHeight = 22.sp),
+    body = TextStyle(fontFamily = SfProFamily, fontWeight = FontWeight.Normal, fontSize = 17.sp, lineHeight = 22.sp),
+    callout = TextStyle(fontFamily = SfProFamily, fontWeight = FontWeight.Normal, fontSize = 16.sp, lineHeight = 21.sp),
+    subhead = TextStyle(fontFamily = SfProFamily, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 20.sp),
+    footnote = TextStyle(fontFamily = SfProFamily, fontWeight = FontWeight.Normal, fontSize = 13.sp, lineHeight = 18.sp),
+    caption1 = TextStyle(fontFamily = SfProFamily, fontWeight = FontWeight.Normal, fontSize = 12.sp, lineHeight = 16.sp),
+    caption2 = TextStyle(fontFamily = SfProFamily, fontWeight = FontWeight.Normal, fontSize = 11.sp, lineHeight = 13.sp),
+    caption2Bold = TextStyle(fontFamily = SfProFamily, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, lineHeight = 13.sp),
+    timecode = TextStyle(fontFamily = TabularNumbersFamily, fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp),
+)
+
+object ClassicalDimens {
+    val ScreenSideMargin = 16.dp
+    val PlayerSideMargin = 24.dp
+    val PlayerMetaSideMargin = 32.dp
+    val MiniPlayerHeight = 64.dp
+    val BottomBarHeight = 80.dp
+    val LibraryRowHeight = 44.dp
+    val ShelfCardWidth = 170.dp
+    val ShelfCardGutter = 10.dp
+    val HeroCardGutter = 10.dp
+    val BrowseGridGutter = 12.dp
+    val ComposerHeaderHeight = 301.dp
+    val RecordingArtSize = 167.dp
+    val PlayableArtSize = 102.dp
+    val RecordingRowArtSize = 56.dp
+    val TrackRowArtSize = 48.dp
+    val CornerRadiusL = 10.dp
+    val CornerRadiusM = 7.dp
+    val CornerRadiusS = 5.dp
+    val CardPrimaryRadius = 16.dp
+    val CardSecondaryRadius = 12.dp
+    val ImageBorderWidth = 0.5.dp
+    val ListeningGuidePlatterPadding = 15.dp
+    val ListeningGuideSegmentSpacing = 50.dp
+    val ListeningGuideEyebrowSpacing = 8.dp
+}
+
+object ClassicalMotion {
+    // Exact extracted pz1.smali spring (dampingRatio = 0.63246f, stiffness = 288.0f)
+    fun <T> bouncySpring(): SpringSpec<T> = spring(dampingRatio = 0.63246f, stiffness = 288.0f)
+    // Secondary extracted spring (dampingRatio = 0.78076f, stiffness = 500.0f)
+    fun <T> crispSpring(): SpringSpec<T> = spring(dampingRatio = 0.78076f, stiffness = 500.0f)
+    val StandardEasing = CubicBezierEasing(0.25f, 0.1f, 0.25f, 1.0f)
+    const val PressScaleCard = 0.97f
+    const val PressScaleButton = 0.95f
+}
+
+val LocalClassicalColors = staticCompositionLocalOf { ClassicalLightPalette }
+val LocalClassicalTypography = staticCompositionLocalOf { ClassicalTypography }
+
+@Composable
+fun ClassicalTheme(
+    themeMode: ThemeMode = ThemeMode.SYSTEM,
+    content: @Composable () -> Unit,
+) {
+    val isDark = when (themeMode) {
+        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+    }
+    val palette = if (isDark) ClassicalDarkPalette else ClassicalLightPalette
+    val m3Scheme = if (isDark) {
+        darkColorScheme(
+            primary = palette.accentPink,
+            onPrimary = Color.White,
+            background = palette.background,
+            onBackground = palette.labelPrimary,
+            surface = palette.surface,
+            onSurface = palette.labelPrimary,
+            surfaceVariant = palette.groupedFill,
+            onSurfaceVariant = palette.labelSecondary,
+            outline = palette.divider,
+        )
+    } else {
+        lightColorScheme(
+            primary = palette.accentPink,
+            onPrimary = Color.White,
+            background = palette.background,
+            onBackground = palette.labelPrimary,
+            surface = palette.surface,
+            onSurface = palette.labelPrimary,
+            surfaceVariant = palette.groupedFill,
+            onSurfaceVariant = palette.labelSecondary,
+            outline = palette.divider,
+        )
+    }
+
+    CompositionLocalProvider(
+        LocalClassicalColors provides palette,
+        LocalClassicalTypography provides ClassicalTypography,
+    ) {
+        MaterialTheme(
+            colorScheme = m3Scheme,
+            content = content,
+        )
+    }
+}
