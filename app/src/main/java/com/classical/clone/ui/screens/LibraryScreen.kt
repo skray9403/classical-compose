@@ -67,6 +67,7 @@ import com.classical.clone.ui.theme.ClassicalDimens
 import com.classical.clone.ui.theme.LocalClassicalColors
 import com.classical.clone.ui.theme.LocalClassicalTypography
 import androidx.compose.ui.res.painterResource
+import com.classical.clone.R
 
 private fun iconResForCategory(category: LibraryCategory): Int = when (category) {
     LibraryCategory.ALBUMS -> R.drawable.ic_albums_small
