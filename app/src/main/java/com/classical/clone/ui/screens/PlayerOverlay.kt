@@ -1,5 +1,7 @@
 package com.classical.clone.ui.screens
 
+import android.content.Context
+import android.media.AudioManager
 import android.os.Build
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateDpAsState
@@ -8,6 +10,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,6 +19,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,29 +33,11 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.ArrowDownward
-import androidx.compose.material.icons.rounded.ArrowUpward
-import androidx.compose.material.icons.rounded.Cast
-import androidx.compose.material.icons.rounded.FastForward
-import androidx.compose.material.icons.rounded.FastRewind
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.MenuBook
-import androidx.compose.material.icons.rounded.MoreHoriz
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Repeat
-import androidx.compose.material.icons.rounded.RepeatOne
-import androidx.compose.material.icons.rounded.SkipNext
-import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -68,9 +55,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
 import com.classical.clone.ClassicalRoute
+import com.classical.clone.R
 import com.classical.clone.data.AlbumBooklet
 import com.classical.clone.data.MovementTrack
 import com.classical.clone.data.PlayerTabMode
@@ -78,15 +71,14 @@ import com.classical.clone.data.RepeatMode
 import com.classical.clone.playback.PlaybackUiState
 import com.classical.clone.ui.components.ClassicalArtwork
 import com.classical.clone.ui.components.ClassicalDivider
+import com.classical.clone.ui.components.ClassicalMenuIcon
+import com.classical.clone.ui.components.ClassicalPressIconButton
 import com.classical.clone.ui.components.formatTimecode
 import com.classical.clone.ui.theme.ClassicalDimens
 import com.classical.clone.ui.theme.ClassicalMotion
 import com.classical.clone.ui.theme.LocalClassicalColors
 import com.classical.clone.ui.theme.LocalClassicalTypography
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
-import coil.compose.AsyncImage
-import com.classical.clone.R
+import kotlin.math.roundToInt
 
 // Exact 64.0dp Mini-Player docked directly above the 80dp bottom nav bar
 @Composable
@@ -134,7 +126,7 @@ fun ClassicalMiniPlayer(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            IconButton(onClick = onTogglePlay, modifier = Modifier.size(48.dp)) {
+            ClassicalPressIconButton(onClick = onTogglePlay, modifier = Modifier.size(48.dp)) {
                 Icon(
                     painter = painterResource(if (playback.isPlaying) R.drawable.ic_pause else R.drawable.ic_play),
                     contentDescription = if (playback.isPlaying) "Pause" else "Play",
@@ -142,7 +134,7 @@ fun ClassicalMiniPlayer(
                     modifier = Modifier.size(30.dp),
                 )
             }
-            IconButton(onClick = onNext, modifier = Modifier.size(48.dp)) {
+            ClassicalPressIconButton(onClick = onNext, modifier = Modifier.size(48.dp)) {
                 Icon(
                     painter = painterResource(R.drawable.ic_forward_small),
                     contentDescription = "Next track",
@@ -178,7 +170,6 @@ fun ExpandedNowPlayingOverlay(
 ) {
     val track = playback.currentTrack ?: return
     val typo = LocalClassicalTypography.current
-    val colors = LocalClassicalColors.current
     var showMoreMenu by remember { mutableStateOf(false) }
 
     // Exact pz1 bouncy spring (0.63246f, 288.0f) for artwork pause/play scale
@@ -289,7 +280,7 @@ fun ExpandedNowPlayingOverlay(
                         Text(track.composerShort, style = typo.caption2Bold, color = Color.White.copy(alpha = 0.72f), maxLines = 1)
                         Text(track.title, style = typo.headline, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
-                    IconButton(onClick = onToggleFavorite, modifier = Modifier.size(44.dp)) {
+                    ClassicalPressIconButton(onClick = onToggleFavorite, modifier = Modifier.size(44.dp)) {
                         Icon(
                             painter = painterResource(if (isFavorite) R.drawable.ic_player_favorite_fill else R.drawable.ic_player_favorite_empty),
                             contentDescription = "Favorite",
@@ -306,6 +297,7 @@ fun ExpandedNowPlayingOverlay(
                             track = track,
                             onDismiss = { showMoreMenu = false },
                             onToggleFavorite = onToggleFavorite,
+                            onOpenBooklet = onOpenBooklet,
                             onNavigateFromPlayer = onNavigateFromPlayer,
                             onMessage = onMessage,
                         )
@@ -356,7 +348,7 @@ fun ExpandedNowPlayingOverlay(
                                     Spacer(Modifier.height(2.dp))
                                     Text(track.artists, style = typo.subhead, color = Color.White.copy(alpha = 0.75f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
-                                IconButton(onClick = onToggleFavorite, modifier = Modifier.size(44.dp)) {
+                                ClassicalPressIconButton(onClick = onToggleFavorite, modifier = Modifier.size(44.dp)) {
                                     Icon(
                                         painter = painterResource(if (isFavorite) R.drawable.ic_player_favorite_fill else R.drawable.ic_player_favorite_empty),
                                         contentDescription = "Favorite",
@@ -373,12 +365,13 @@ fun ExpandedNowPlayingOverlay(
                                         track = track,
                                         onDismiss = { showMoreMenu = false },
                                         onToggleFavorite = onToggleFavorite,
+                                        onOpenBooklet = onOpenBooklet,
                                         onNavigateFromPlayer = onNavigateFromPlayer,
                                         onMessage = onMessage,
                                     )
                                 }
                             }
-                            Spacer(Modifier.height(12.dp))
+                            Spacer(Modifier.height(10.dp))
                         }
                     }
 
@@ -403,7 +396,7 @@ fun ExpandedNowPlayingOverlay(
                                         Icon(painterResource(R.drawable.ic_booklet_player_metadata), contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
                                         Spacer(Modifier.width(14.dp))
                                         Text("Album Booklet", style = typo.headline, color = Color.White, modifier = Modifier.weight(1f))
-                                        Icon(painterResource(R.drawable.ic_chevron_small), contentDescription = null, tint = Color.White.copy(alpha = 0.7f))
+                                        Icon(painterResource(R.drawable.ic_chevron), contentDescription = null, tint = Color.White.copy(alpha = 0.7f), modifier = Modifier.size(18.dp))
                                     }
                                 }
                             }
@@ -423,7 +416,16 @@ fun ExpandedNowPlayingOverlay(
                                 item(key = "info_orchestra") { InfoMetadataBlock("ORCHESTRA", track.orchestra) }
                             }
                             item(key = "info_label") {
-                                InfoMetadataBlock("RECORD LABEL", track.recordLabel)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_record_label_icon),
+                                        contentDescription = null,
+                                        tint = Color.White.copy(alpha = 0.72f),
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Spacer(Modifier.width(10.dp))
+                                    InfoMetadataBlock("RECORD LABEL", track.recordLabel)
+                                }
                             }
                         }
                     }
@@ -445,11 +447,20 @@ fun ExpandedNowPlayingOverlay(
                                         .clickable { onSeek(seg.startTimeMs) }
                                         .padding(ClassicalDimens.ListeningGuidePlatterPadding),
                                 ) {
-                                    Text(
-                                        text = "${seg.eyebrow} · ${formatTimecode(seg.startTimeMs)}",
-                                        style = typo.caption2Bold,
-                                        color = if (isActive) Color(0xFFFF4245) else Color.White.copy(alpha = 0.55f),
-                                    )
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.ic_listening_guide_playable_item_badge),
+                                            contentDescription = null,
+                                            tint = if (isActive) Color(0xFFFF4245) else Color.White.copy(alpha = 0.55f),
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(
+                                            text = "${seg.eyebrow} · ${formatTimecode(seg.startTimeMs)}",
+                                            style = typo.caption2Bold,
+                                            color = if (isActive) Color(0xFFFF4245) else Color.White.copy(alpha = 0.55f),
+                                        )
+                                    }
                                     Spacer(Modifier.height(ClassicalDimens.ListeningGuideEyebrowSpacing))
                                     Text(
                                         text = seg.caption,
@@ -474,13 +485,36 @@ fun ExpandedNowPlayingOverlay(
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text("Continue playing", style = typo.headlineBold, color = Color.White)
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text("Continue playing", style = typo.headlineBold, color = Color.White)
+                                            if (playback.repeatMode != RepeatMode.OFF) {
+                                                Spacer(Modifier.width(8.dp))
+                                                Icon(
+                                                    painter = painterResource(
+                                                        if (playback.repeatMode == RepeatMode.ONE) {
+                                                            R.drawable.ic_player_queue_repeat1_badge
+                                                        } else {
+                                                            R.drawable.ic_player_queue_repeat_badge
+                                                        },
+                                                    ),
+                                                    contentDescription = "Repeat active",
+                                                    tint = Color(0xFFFF4245),
+                                                    modifier = Modifier.size(18.dp),
+                                                )
+                                            }
+                                        }
                                         Text("Classical Station", style = typo.footnote, color = Color.White.copy(alpha = 0.65f))
                                     }
-                                    IconButton(onClick = onCycleRepeat, modifier = Modifier.size(48.dp)) {
+                                    ClassicalPressIconButton(onClick = onCycleRepeat, modifier = Modifier.size(48.dp)) {
                                         val tint = if (playback.repeatMode == RepeatMode.OFF) Color.White.copy(alpha = 0.5f) else Color(0xFFFF4245)
                                         Icon(
-                                            painter = painterResource(when (playback.repeatMode) { RepeatMode.ONE -> R.drawable.ic_player_repeat_one_selected; RepeatMode.ALL -> R.drawable.ic_player_repeat_all_selected; RepeatMode.OFF -> R.drawable.ic_player_repeat }),
+                                            painter = painterResource(
+                                                when (playback.repeatMode) {
+                                                    RepeatMode.ONE -> R.drawable.ic_player_repeat_one_selected
+                                                    RepeatMode.ALL -> R.drawable.ic_player_repeat_all_selected
+                                                    RepeatMode.OFF -> R.drawable.ic_player_repeat
+                                                },
+                                            ),
                                             contentDescription = "Repeat",
                                             tint = tint,
                                         )
@@ -506,7 +540,7 @@ fun ExpandedNowPlayingOverlay(
                                     }
                                     if (idx > 0) {
                                         IconButton(onClick = { onMoveQueueItem(idx, idx - 1) }, modifier = Modifier.size(32.dp)) {
-                                            Icon(Icons.Rounded.ArrowUpward, contentDescription = "Move up", tint = Color.White.copy(alpha = 0.6f), modifier = Modifier.size(18.dp))
+                                            Icon(painterResource(R.drawable.ic_move_to_top), contentDescription = "Move up", tint = Color.White.copy(alpha = 0.68f), modifier = Modifier.size(18.dp))
                                         }
                                     }
                                     if (idx < playback.queue.lastIndex) {
@@ -521,7 +555,7 @@ fun ExpandedNowPlayingOverlay(
                 }
             }
 
-            // Scrubber hidden in Queue mode just like live Apple Music Classical (06c_player_queue.xml)
+            // Drag-to-thicken iOS capsule scrubber hidden in Queue mode just like live Apple Music Classical
             if (tabMode != PlayerTabMode.QUEUE) {
                 val dur = playback.durationMs.coerceAtLeast(1L)
                 val progress = (playback.positionMs.toFloat() / dur.toFloat()).coerceIn(0f, 1f)
@@ -530,14 +564,9 @@ fun ExpandedNowPlayingOverlay(
                         .fillMaxWidth()
                         .padding(horizontal = ClassicalDimens.PlayerSideMargin),
                 ) {
-                    Slider(
+                    DragToThickenCapsuleBar(
                         value = progress,
                         onValueChange = { frac -> onSeek((frac * dur).toLong()) },
-                        colors = SliderDefaults.colors(
-                            thumbColor = Color.White,
-                            activeTrackColor = Color.White,
-                            inactiveTrackColor = Color.White.copy(alpha = 0.25f),
-                        ),
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Row(
@@ -550,18 +579,18 @@ fun ExpandedNowPlayingOverlay(
                 }
             }
 
-            // Transport row: exact 64x64dp Rewind / Play-Pause / Forward
+            // Transport row: exact 64x64dp Rewind / Play-Pause / Forward with pz1 spring press physics
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 10.dp),
+                    .padding(vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onPrev, modifier = Modifier.size(64.dp)) {
+                ClassicalPressIconButton(onClick = onPrev, modifier = Modifier.size(64.dp), targetScale = 0.90f) {
                     Icon(painterResource(R.drawable.ic_rewind), contentDescription = "Previous track", tint = Color.White, modifier = Modifier.size(38.dp))
                 }
-                IconButton(onClick = onTogglePlay, modifier = Modifier.size(64.dp)) {
+                ClassicalPressIconButton(onClick = onTogglePlay, modifier = Modifier.size(64.dp), targetScale = 0.90f) {
                     Icon(
                         painter = painterResource(if (playback.isPlaying) R.drawable.ic_pause else R.drawable.ic_play),
                         contentDescription = if (playback.isPlaying) "Pause" else "Play",
@@ -569,16 +598,25 @@ fun ExpandedNowPlayingOverlay(
                         modifier = Modifier.size(46.dp),
                     )
                 }
-                IconButton(onClick = onNext, modifier = Modifier.size(64.dp)) {
+                ClassicalPressIconButton(onClick = onNext, modifier = Modifier.size(64.dp), targetScale = 0.90f) {
                     Icon(painterResource(R.drawable.ic_forward), contentDescription = "Next track", tint = Color.White, modifier = Modifier.size(38.dp))
                 }
+            }
+
+            // Live Android AudioManager Volume Slider flanked by ic_vol_mute / ic_vol_unmute
+            if (tabMode != PlayerTabMode.QUEUE) {
+                ClassicalSystemVolumeBar(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = ClassicalDimens.PlayerSideMargin, vertical = 4.dp),
+                )
             }
 
             // Bottom action bar: Info / Listening Guide (if available) / Cast / Queue
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 10.dp),
+                    .padding(horizontal = 24.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -596,7 +634,7 @@ fun ExpandedNowPlayingOverlay(
                         onClick = { onToggleMode(PlayerTabMode.LISTENING_GUIDE) },
                     )
                 }
-                IconButton(onClick = onOpenCast, modifier = Modifier.size(48.dp)) {
+                ClassicalPressIconButton(onClick = onOpenCast, modifier = Modifier.size(48.dp)) {
                     Icon(painterResource(R.drawable.ic_cast), contentDescription = "Cast", tint = Color.White.copy(alpha = 0.78f), modifier = Modifier.size(26.dp))
                 }
                 PlayerBottomToggleIcon(
@@ -606,6 +644,121 @@ fun ExpandedNowPlayingOverlay(
                     onClick = { onToggleMode(PlayerTabMode.QUEUE) },
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun DragToThickenCapsuleBar(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var isDragging by remember { mutableStateOf(false) }
+    var dragValue by remember { mutableFloatStateOf(value) }
+    var barWidthPx by remember { mutableFloatStateOf(1f) }
+    val displayValue = if (isDragging) dragValue else value.coerceIn(0f, 1f)
+    val trackHeight by animateDpAsState(
+        targetValue = if (isDragging) 9.dp else 5.dp,
+        animationSpec = ClassicalMotion.crispSpring(),
+        label = "scrubberThickness",
+    )
+
+    Box(
+        modifier = modifier
+            .height(28.dp)
+            .onSizeChanged { barWidthPx = it.width.toFloat().coerceAtLeast(1f) }
+            .pointerInput(Unit) {
+                detectTapGestures { offset ->
+                    val frac = (offset.x / barWidthPx).coerceIn(0f, 1f)
+                    onValueChange(frac)
+                }
+            }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(
+                    onDragStart = { offset ->
+                        isDragging = true
+                        dragValue = (offset.x / barWidthPx).coerceIn(0f, 1f)
+                        onValueChange(dragValue)
+                    },
+                    onHorizontalDrag = { change, _ ->
+                        change.consume()
+                        dragValue = (change.position.x / barWidthPx).coerceIn(0f, 1f)
+                        onValueChange(dragValue)
+                    },
+                    onDragEnd = { isDragging = false },
+                    onDragCancel = { isDragging = false },
+                )
+            },
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(trackHeight)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.24f)),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(displayValue.coerceIn(0f, 1f))
+                    .fillMaxHeight()
+                    .clip(CircleShape)
+                    .background(if (isDragging) Color.White else Color.White.copy(alpha = 0.88f)),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ClassicalSystemVolumeBar(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val audioManager = remember { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
+    val maxVol = remember { audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1) }
+    var volumeFrac by remember {
+        mutableFloatStateOf(
+            audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / maxVol.toFloat(),
+        )
+    }
+
+    fun applyVolume(frac: Float) {
+        val clamped = frac.coerceIn(0f, 1f)
+        volumeFrac = clamped
+        val targetStep = (clamped * maxVol).roundToInt().coerceIn(0, maxVol)
+        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, targetStep, 0)
+    }
+
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        ClassicalPressIconButton(
+            onClick = { applyVolume(0f) },
+            modifier = Modifier.size(28.dp),
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_vol_mute),
+                contentDescription = "Mute",
+                tint = Color.White.copy(alpha = 0.68f),
+                modifier = Modifier.size(16.dp),
+            )
+        }
+        DragToThickenCapsuleBar(
+            value = volumeFrac,
+            onValueChange = ::applyVolume,
+            modifier = Modifier.weight(1f),
+        )
+        ClassicalPressIconButton(
+            onClick = { applyVolume((volumeFrac + 0.15f).coerceAtMost(1f)) },
+            modifier = Modifier.size(28.dp),
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_vol_unmute),
+                contentDescription = "Volume up",
+                tint = Color.White.copy(alpha = 0.68f),
+                modifier = Modifier.size(16.dp),
+            )
         }
     }
 }
@@ -651,6 +804,7 @@ private fun PlayerOverflowMenu(
     track: MovementTrack,
     onDismiss: () -> Unit,
     onToggleFavorite: () -> Unit,
+    onOpenBooklet: (AlbumBooklet) -> Unit,
     onNavigateFromPlayer: (ClassicalRoute) -> Unit,
     onMessage: (String) -> Unit,
 ) {
@@ -663,18 +817,29 @@ private fun PlayerOverflowMenu(
     ) {
         DropdownMenuItem(
             text = { Text(if (isFavorite) "Undo Favorite" else "Favorite", style = typo.body, color = colors.labelPrimary) },
+            leadingIcon = { ClassicalMenuIcon(if (isFavorite) R.drawable.ic_favorite_fill else R.drawable.ic_favorite_empty, tint = if (isFavorite) colors.accentPink else colors.labelPrimary) },
             onClick = { onDismiss(); onToggleFavorite() },
         )
+        if (track.booklet != null) {
+            DropdownMenuItem(
+                text = { Text("View Album Booklet", style = typo.body, color = colors.labelPrimary) },
+                leadingIcon = { ClassicalMenuIcon(R.drawable.ic_booklet_menu) },
+                onClick = { onDismiss(); onOpenBooklet(track.booklet) },
+            )
+        }
         DropdownMenuItem(
             text = { Text("Go to Recording", style = typo.body, color = colors.labelPrimary) },
+            leadingIcon = { ClassicalMenuIcon(R.drawable.ic_recordings_small) },
             onClick = { onDismiss(); onNavigateFromPlayer(ClassicalRoute.RecordingDetail(track.recordingId)) },
         )
         DropdownMenuItem(
             text = { Text("Go to Work", style = typo.body, color = colors.labelPrimary) },
+            leadingIcon = { ClassicalMenuIcon(R.drawable.ic_works_small) },
             onClick = { onDismiss(); onNavigateFromPlayer(ClassicalRoute.WorkDetail(track.workId)) },
         )
         DropdownMenuItem(
             text = { Text("Share Album…", style = typo.body, color = colors.labelPrimary) },
+            leadingIcon = { ClassicalMenuIcon(R.drawable.ic_share) },
             onClick = { onDismiss(); onMessage("Shared ${track.workTitle}") },
         )
     }

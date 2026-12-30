@@ -68,6 +68,11 @@ import com.classical.clone.ui.theme.LocalClassicalColors
 import com.classical.clone.ui.theme.LocalClassicalTypography
 import androidx.compose.ui.res.painterResource
 import com.classical.clone.R
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.derivedStateOf
+import com.classical.clone.ui.components.ClassicalCollapsingTopBar
+import com.classical.clone.ui.components.classicalPressScale
+import com.classical.clone.ui.theme.ClassicalMotion
 
 private fun iconResForCategory(category: LibraryCategory): Int = when (category) {
     LibraryCategory.ALBUMS -> R.drawable.ic_albums_small
@@ -89,7 +94,10 @@ fun LibraryScreen(
 ) {
     val colors = LocalClassicalColors.current
     val typo = LocalClassicalTypography.current
-    var showMoreMenu by remember { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+    val showCollapsedTitle by remember {
+        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 90 }
+    }
 
     Column(
         modifier = modifier
@@ -97,38 +105,15 @@ fun LibraryScreen(
             .background(colors.background)
             .statusBarsPadding(),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(56.dp)
-                .padding(horizontal = ClassicalDimens.ScreenSideMargin),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.End,
-        ) {
-            IconButton(onClick = onOpenCast, modifier = Modifier.size(48.dp)) {
-                Icon(painterResource(R.drawable.ic_cast), contentDescription = "Chromecast", tint = colors.accentPink, modifier = Modifier.size(24.dp))
-            }
-            Box {
-                IconButton(onClick = { showMoreMenu = true }, modifier = Modifier.size(48.dp)) {
-                    Icon(painterResource(R.drawable.ic_more), contentDescription = "More options", tint = colors.accentPink, modifier = Modifier.size(26.dp))
-                }
-                DropdownMenu(
-                    expanded = showMoreMenu,
-                    onDismissRequest = { showMoreMenu = false },
-                    containerColor = colors.surfaceElevated,
-                ) {
-                    DropdownMenuItem(
-                        text = { Text("Settings", style = typo.body, color = colors.labelPrimary) },
-                        onClick = {
-                            showMoreMenu = false
-                            onNavigate(ClassicalRoute.Settings)
-                        },
-                    )
-                }
-            }
-        }
+        ClassicalCollapsingTopBar(
+            title = "Library",
+            collapsed = showCollapsedTitle,
+            onOpenCast = onOpenCast,
+            onOpenSettings = { onNavigate(ClassicalRoute.Settings) },
+        )
 
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 160.dp),
         ) {
@@ -236,7 +221,7 @@ fun LibraryScreen(
                         Column(
                             modifier = Modifier
                                 .weight(1f)
-                                .clickable { onNavigate(ClassicalRoute.RecordingDetail(rec.id)) },
+                                .classicalPressScale(ClassicalMotion.PressScaleCard) { onNavigate(ClassicalRoute.RecordingDetail(rec.id)) },
                         ) {
                             ClassicalArtwork(
                                 palette = rec.artwork,

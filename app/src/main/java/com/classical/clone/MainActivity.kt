@@ -71,6 +71,9 @@ import com.classical.clone.ui.theme.LocalClassicalColors
 import com.classical.clone.ui.theme.LocalClassicalTypography
 import androidx.compose.ui.res.painterResource
 import com.classical.clone.R
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.tween
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -333,8 +336,8 @@ private fun ClassicalCloneRoot(
             // Full-Screen Now Playing Sheet Overlay
             AnimatedVisibility(
                 visible = uiState.isPlayerExpanded,
-                enter = slideInVertically(animationSpec = ClassicalMotion.crispSpring()) { it },
-                exit = slideOutVertically(animationSpec = ClassicalMotion.crispSpring()) { it },
+                enter = slideInVertically(animationSpec = ClassicalMotion.bouncySpring()) { it } + fadeIn(tween(180)),
+                exit = slideOutVertically(animationSpec = ClassicalMotion.crispSpring()) { it } + fadeOut(tween(150)),
             ) {
                 val curId = playback.currentTrack?.id
                 ExpandedNowPlayingOverlay(

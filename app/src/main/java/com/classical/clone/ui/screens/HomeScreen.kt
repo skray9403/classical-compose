@@ -53,6 +53,9 @@ import com.classical.clone.ui.theme.LocalClassicalColors
 import com.classical.clone.ui.theme.LocalClassicalTypography
 import androidx.compose.ui.res.painterResource
 import com.classical.clone.R
+import com.classical.clone.ui.components.ClassicalCollapsingTopBar
+import com.classical.clone.ui.components.classicalPressScale
+import com.classical.clone.ui.theme.ClassicalMotion
 
 @Composable
 fun HomeScreen(
@@ -67,7 +70,6 @@ fun HomeScreen(
     val showCollapsedTitle by remember {
         derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 90 }
     }
-    var showMoreMenu by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -75,55 +77,12 @@ fun HomeScreen(
             .background(colors.background)
             .statusBarsPadding(),
     ) {
-        // Exact 56dp compact bar with collapsing title + Cast + More options (Settings)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(56.dp)
-                .padding(horizontal = ClassicalDimens.ScreenSideMargin),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = if (showCollapsedTitle) "Home" else "",
-                style = typo.headlineBold,
-                color = colors.labelPrimary,
-                modifier = Modifier.weight(1f),
-            )
-            IconButton(onClick = onOpenCast, modifier = Modifier.size(48.dp)) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_cast),
-                    contentDescription = "Chromecast",
-                    tint = colors.accentPink,
-                    modifier = Modifier.size(24.dp),
-                )
-            }
-            Box {
-                IconButton(onClick = { showMoreMenu = true }, modifier = Modifier.size(48.dp)) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_more),
-                        contentDescription = "More options",
-                        tint = colors.accentPink,
-                        modifier = Modifier.size(26.dp),
-                    )
-                }
-                DropdownMenu(
-                    expanded = showMoreMenu,
-                    onDismissRequest = { showMoreMenu = false },
-                    containerColor = colors.surfaceElevated,
-                ) {
-                    DropdownMenuItem(
-                        text = { Text("Settings", style = typo.body, color = colors.labelPrimary) },
-                        onClick = {
-                            showMoreMenu = false
-                            onNavigate(ClassicalRoute.Settings)
-                        },
-                    )
-                }
-            }
-        }
-        if (showCollapsedTitle) {
-            ClassicalDivider(startIndent = 0.dp)
-        }
+        ClassicalCollapsingTopBar(
+            title = "Home",
+            collapsed = showCollapsedTitle,
+            onOpenCast = onOpenCast,
+            onOpenSettings = { onNavigate(ClassicalRoute.Settings) },
+        )
 
         LazyColumn(
             state = listState,
@@ -212,7 +171,7 @@ fun HomeScreen(
                         Column(
                             modifier = Modifier
                                 .width(ClassicalDimens.ShelfCardWidth)
-                                .clickable { onNavigate(ClassicalRoute.PlaylistDetail(pl.id)) },
+                                .classicalPressScale(ClassicalMotion.PressScaleCard) { onNavigate(ClassicalRoute.PlaylistDetail(pl.id)) },
                         ) {
                             ClassicalArtwork(
                                 palette = pl.artwork,
@@ -254,7 +213,7 @@ private fun HeroPlaylistCard(
     Column(
         modifier = Modifier
             .width(348.dp)
-            .clickable(onClick = onClick),
+            .classicalPressScale(ClassicalMotion.PressScaleCard, onClick = onClick),
     ) {
         Text(
             text = playlist.eyebrow,
@@ -315,7 +274,7 @@ private fun RecordingSquareShelf(
             Column(
                 modifier = Modifier
                     .width(ClassicalDimens.ShelfCardWidth)
-                    .clickable { onRecordingClick(rec) },
+                    .classicalPressScale(ClassicalMotion.PressScaleCard) { onRecordingClick(rec) },
             ) {
                 ClassicalArtwork(
                     palette = rec.artwork,

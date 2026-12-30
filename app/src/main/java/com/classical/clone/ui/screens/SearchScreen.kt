@@ -58,6 +58,11 @@ import com.classical.clone.ui.theme.LocalClassicalColors
 import com.classical.clone.ui.theme.LocalClassicalTypography
 import androidx.compose.ui.res.painterResource
 import com.classical.clone.R
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.derivedStateOf
+import com.classical.clone.ui.components.ClassicalCollapsingTopBar
+import com.classical.clone.ui.components.classicalPressScale
+import com.classical.clone.ui.theme.ClassicalMotion
 
 @Composable
 fun SearchScreen(
@@ -71,7 +76,10 @@ fun SearchScreen(
 ) {
     val colors = LocalClassicalColors.current
     val typo = LocalClassicalTypography.current
-    var showMoreMenu by remember { mutableStateOf(false) }
+    val browseListState = rememberLazyListState()
+    val showCollapsedTitle by remember {
+        derivedStateOf { browseListState.firstVisibleItemIndex > 0 || browseListState.firstVisibleItemScrollOffset > 70 }
+    }
 
     Column(
         modifier = modifier
@@ -80,42 +88,20 @@ fun SearchScreen(
             .statusBarsPadding(),
     ) {
         if (!uiState.isSearchActive) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp)
-                    .padding(horizontal = ClassicalDimens.ScreenSideMargin),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.End,
-            ) {
-                IconButton(onClick = onOpenCast, modifier = Modifier.size(48.dp)) {
-                    Icon(painterResource(R.drawable.ic_cast), contentDescription = "Chromecast", tint = colors.accentPink, modifier = Modifier.size(24.dp))
-                }
-                Box {
-                    IconButton(onClick = { showMoreMenu = true }, modifier = Modifier.size(48.dp)) {
-                        Icon(painterResource(R.drawable.ic_more), contentDescription = "More options", tint = colors.accentPink, modifier = Modifier.size(26.dp))
-                    }
-                    DropdownMenu(
-                        expanded = showMoreMenu,
-                        onDismissRequest = { showMoreMenu = false },
-                        containerColor = colors.surfaceElevated,
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("Settings", style = typo.body, color = colors.labelPrimary) },
-                            onClick = {
-                                showMoreMenu = false
-                                onNavigate(ClassicalRoute.Settings)
-                            },
-                        )
-                    }
-                }
-            }
-            Text(
-                text = "Search",
-                style = typo.largeTitle,
-                color = colors.labelPrimary,
-                modifier = Modifier.padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 4.dp),
+            ClassicalCollapsingTopBar(
+                title = "Search",
+                collapsed = showCollapsedTitle,
+                onOpenCast = onOpenCast,
+                onOpenSettings = { onNavigate(ClassicalRoute.Settings) },
             )
+            if (!showCollapsedTitle) {
+                Text(
+                    text = "Search",
+                    style = typo.largeTitle,
+                    color = colors.labelPrimary,
+                    modifier = Modifier.padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 4.dp),
+                )
+            }
         }
 
         // Exact 56dp search bar with Clear + Cancel when active
@@ -196,7 +182,7 @@ fun SearchScreen(
                                 .padding(horizontal = ClassicalDimens.ScreenSideMargin),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            ClassicalArtwork(comp.artwork, modifier = Modifier.size(56.dp), shape = CircleShape, monogramSizeSp = 18)
+                            ClassicalArtwork(comp.artwork, modifier = Modifier.size(56.dp), shape = CircleShape, monogramSizeSp = 18, isPerson = true)
                             Spacer(Modifier.width(10.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(comp.name, style = typo.headline, color = colors.labelPrimary, maxLines = 1)
@@ -264,6 +250,7 @@ fun SearchScreen(
             // Exact 2-column Browse Catalog Grid (106dp card height, 12dp gutters)
             val rows = ClassicalDemoCatalog.browseCategories.chunked(2)
             LazyColumn(
+                state = browseListState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
                     start = ClassicalDimens.ScreenSideMargin,
@@ -303,8 +290,8 @@ private fun BrowseCategoryCard(
     Box(
         modifier = modifier
             .height(106.dp)
-            .clip(RoundedCornerShape(ClassicalDimens.CornerRadiusL))
-            .clickable(onClick = onClick),
+            .classicalPressScale(ClassicalMotion.PressScaleCard, onClick = onClick)
+            .clip(RoundedCornerShape(ClassicalDimens.CornerRadiusL)),
     ) {
         ClassicalArtwork(
             palette = category.palette,

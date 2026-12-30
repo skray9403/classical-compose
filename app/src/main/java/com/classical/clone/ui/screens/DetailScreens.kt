@@ -69,6 +69,7 @@ import com.classical.clone.ui.theme.LocalClassicalColors
 import com.classical.clone.ui.theme.LocalClassicalTypography
 import androidx.compose.ui.res.painterResource
 import com.classical.clone.R
+import com.classical.clone.ui.components.ClassicalMenuIcon
 
 @Composable
 fun ComposerDetailScreen(
@@ -450,20 +451,24 @@ fun RecordingDetailScreen(
                 ) {
                     DropdownMenuItem(
                         text = { Text(if (inLibrary) "Remove from Library" else "Add to Library", style = typo.body, color = colors.labelPrimary) },
+                        leadingIcon = { ClassicalMenuIcon(if (inLibrary) R.drawable.ic_menu_checkmark else R.drawable.ic_add) },
                         onClick = { showTopMore = false; onToggleLibrary() },
                     )
                     if (recording.booklet != null) {
                         DropdownMenuItem(
                             text = { Text("View Album Booklet", style = typo.body, color = colors.labelPrimary) },
+                            leadingIcon = { ClassicalMenuIcon(R.drawable.ic_booklet_menu) },
                             onClick = { showTopMore = false; onOpenBooklet() },
                         )
                     }
                     DropdownMenuItem(
                         text = { Text("Go to Composer", style = typo.body, color = colors.labelPrimary) },
+                        leadingIcon = { ClassicalMenuIcon(R.drawable.ic_composers_small) },
                         onClick = { showTopMore = false; onNavigate(ClassicalRoute.ComposerDetail(recording.composerId)) },
                     )
                     DropdownMenuItem(
                         text = { Text("Share", style = typo.body, color = colors.labelPrimary) },
+                        leadingIcon = { ClassicalMenuIcon(R.drawable.ic_share) },
                         onClick = { showTopMore = false; onMessage("Shared ${recording.title}") },
                     )
                 }
@@ -575,18 +580,22 @@ fun RecordingDetailScreen(
                             val isFav = uiState.favoriteTrackIds.contains(track.id)
                             DropdownMenuItem(
                                 text = { Text(if (isFav) "Undo Favorite" else "Favorite", style = typo.body, color = colors.labelPrimary) },
+                                leadingIcon = { ClassicalMenuIcon(if (isFav) R.drawable.ic_favorite_fill else R.drawable.ic_favorite_empty, tint = if (isFav) colors.accentPink else colors.labelPrimary) },
                                 onClick = { showTrackMenu = false; onToggleFavoriteTrack(track.id) },
                             )
                             DropdownMenuItem(
                                 text = { Text("Play Next", style = typo.body, color = colors.labelPrimary) },
+                                leadingIcon = { ClassicalMenuIcon(R.drawable.ic_play_next) },
                                 onClick = { showTrackMenu = false; onPlayNext(track); onMessage("Playing next") },
                             )
                             DropdownMenuItem(
                                 text = { Text("Add to a Playlist…", style = typo.body, color = colors.labelPrimary) },
+                                leadingIcon = { ClassicalMenuIcon(R.drawable.ic_add_playlist) },
                                 onClick = { showTrackMenu = false; onMessage("Added to Classical Favorites") },
                             )
                             DropdownMenuItem(
                                 text = { Text("Share", style = typo.body, color = colors.labelPrimary) },
+                                leadingIcon = { ClassicalMenuIcon(R.drawable.ic_share) },
                                 onClick = { showTrackMenu = false; onMessage("Shared ${track.title}") },
                             )
                         }
@@ -741,18 +750,22 @@ fun PlaylistDetailScreen(
                                 val isFav = uiState.favoriteTrackIds.contains(track.id)
                                 DropdownMenuItem(
                                     text = { Text(if (isFav) "Undo Favorite" else "Favorite", style = typo.body, color = colors.labelPrimary) },
+                                    leadingIcon = { ClassicalMenuIcon(if (isFav) R.drawable.ic_favorite_fill else R.drawable.ic_favorite_empty, tint = if (isFav) colors.accentPink else colors.labelPrimary) },
                                     onClick = { showTrackMenu = false; onToggleFavoriteTrack(track.id) },
                                 )
                                 DropdownMenuItem(
                                     text = { Text("Play Next", style = typo.body, color = colors.labelPrimary) },
+                                    leadingIcon = { ClassicalMenuIcon(R.drawable.ic_play_next) },
                                     onClick = { showTrackMenu = false; onPlayNext(track); onMessage("Playing next") },
                                 )
                                 DropdownMenuItem(
                                     text = { Text("Go to Recording", style = typo.body, color = colors.labelPrimary) },
+                                    leadingIcon = { ClassicalMenuIcon(R.drawable.ic_recordings_small) },
                                     onClick = { showTrackMenu = false; onNavigate(ClassicalRoute.RecordingDetail(track.recordingId)) },
                                 )
                                 DropdownMenuItem(
                                     text = { Text("Share", style = typo.body, color = colors.labelPrimary) },
+                                    leadingIcon = { ClassicalMenuIcon(R.drawable.ic_share) },
                                     onClick = { showTrackMenu = false; onMessage("Shared ${track.title}") },
                                 )
                             }
@@ -788,10 +801,10 @@ fun PlaylistDetailScreen(
                     onDismissRequest = { showTopMore = false },
                     containerColor = colors.surfaceElevated,
                 ) {
-                    DropdownMenuItem(text = { Text("Add", style = typo.body, color = colors.labelPrimary) }, onClick = { showTopMore = false; onMessage("Playlist added to Library") })
-                    DropdownMenuItem(text = { Text("Favorite", style = typo.body, color = colors.labelPrimary) }, onClick = { showTopMore = false; onMessage("Playlist favorited") })
-                    DropdownMenuItem(text = { Text("Share", style = typo.body, color = colors.labelPrimary) }, onClick = { showTopMore = false; onMessage("Shared ${playlist.title}") })
-                    DropdownMenuItem(text = { Text("Play Next", style = typo.body, color = colors.labelPrimary) }, onClick = { showTopMore = false; tracks.firstOrNull()?.let(onPlayNext); onMessage("Queued next") })
+                    DropdownMenuItem(text = { Text("Add", style = typo.body, color = colors.labelPrimary) }, leadingIcon = { ClassicalMenuIcon(R.drawable.ic_add) }, onClick = { showTopMore = false; onMessage("Playlist added to Library") })
+                    DropdownMenuItem(text = { Text("Favorite", style = typo.body, color = colors.labelPrimary) }, leadingIcon = { ClassicalMenuIcon(R.drawable.ic_favorite_empty) }, onClick = { showTopMore = false; onMessage("Playlist favorited") })
+                    DropdownMenuItem(text = { Text("Share", style = typo.body, color = colors.labelPrimary) }, leadingIcon = { ClassicalMenuIcon(R.drawable.ic_share) }, onClick = { showTopMore = false; onMessage("Shared ${playlist.title}") })
+                    DropdownMenuItem(text = { Text("Play Next", style = typo.body, color = colors.labelPrimary) }, leadingIcon = { ClassicalMenuIcon(R.drawable.ic_play_next) }, onClick = { showTopMore = false; tracks.firstOrNull()?.let(onPlayNext); onMessage("Queued next") })
                 }
             }
         }

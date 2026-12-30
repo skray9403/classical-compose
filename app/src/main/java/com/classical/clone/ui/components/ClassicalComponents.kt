@@ -1,5 +1,6 @@
 package com.classical.clone.ui.components
 
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode as AnimRepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -24,43 +25,45 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.Cast
-import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.MenuBook
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.SurroundSound
-import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.classical.clone.EditorialSheetData
+import com.classical.clone.R
 import com.classical.clone.data.ArtworkPalette
 import com.classical.clone.data.AudioTrait
 import com.classical.clone.ui.theme.ClassicalDimens
@@ -68,16 +71,158 @@ import com.classical.clone.ui.theme.ClassicalMotion
 import com.classical.clone.ui.theme.LocalClassicalColors
 import com.classical.clone.ui.theme.LocalClassicalTypography
 import com.classical.clone.ui.theme.NewYorkSerifFamily
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
-import coil.request.ImageRequest
-import com.classical.clone.R
 
 fun formatTimecode(ms: Long): String {
     val totalSec = (ms / 1000L).coerceAtLeast(0L)
     val mins = totalSec / 60L
     val secs = totalSec % 60L
     return "%02d:%02d".format(mins, secs)
+}
+
+/**
+ * Authentic Apple Music Classical pz1 press-scale spring modifier
+ * (dampingRatio = 0.63246f, stiffness = 288.0f).
+ */
+fun Modifier.classicalPressScale(
+    targetScale: Float = ClassicalMotion.PressScaleCard,
+    onClick: () -> Unit,
+): Modifier = composed {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) targetScale else 1f,
+        animationSpec = ClassicalMotion.bouncySpring(),
+        label = "classicalPressScale",
+    )
+    this
+        .graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        }
+        .clickable(
+            interactionSource = interaction,
+            indication = null,
+            onClick = onClick,
+        )
+}
+
+@Composable
+fun ClassicalPressIconButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    targetScale: Float = ClassicalMotion.PressScaleButton,
+    content: @Composable () -> Unit,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) targetScale else 1f,
+        animationSpec = ClassicalMotion.bouncySpring(),
+        label = "classicalIconPressScale",
+    )
+    Box(
+        modifier = modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        content()
+    }
+}
+
+@Composable
+fun ClassicalMenuIcon(
+    @DrawableRes resId: Int,
+    tint: Color = LocalClassicalColors.current.labelPrimary,
+) {
+    Icon(
+        painter = painterResource(resId),
+        contentDescription = null,
+        tint = tint,
+        modifier = Modifier.size(20.dp),
+    )
+}
+
+@Composable
+fun ClassicalCollapsingTopBar(
+    title: String,
+    collapsed: Boolean,
+    onOpenCast: () -> Unit,
+    onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalClassicalColors.current
+    val typo = LocalClassicalTypography.current
+    var showMoreMenu by remember { mutableStateOf(false) }
+    val barAlpha by animateFloatAsState(
+        targetValue = if (collapsed) 1f else 0f,
+        animationSpec = tween(180, easing = ClassicalMotion.StandardEasing),
+        label = "collapsingBarAlpha",
+    )
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp)
+                .padding(horizontal = ClassicalDimens.ScreenSideMargin),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = title,
+                style = typo.headlineBold,
+                color = colors.labelPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f)
+                    .alpha(barAlpha),
+            )
+            IconButton(onClick = onOpenCast, modifier = Modifier.size(48.dp)) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_cast),
+                    contentDescription = "Chromecast",
+                    tint = colors.accentPink,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+            Box {
+                IconButton(onClick = { showMoreMenu = true }, modifier = Modifier.size(48.dp)) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_more),
+                        contentDescription = "More options",
+                        tint = colors.accentPink,
+                        modifier = Modifier.size(26.dp),
+                    )
+                }
+                DropdownMenu(
+                    expanded = showMoreMenu,
+                    onDismissRequest = { showMoreMenu = false },
+                    containerColor = colors.surfaceElevated,
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Settings", style = typo.body, color = colors.labelPrimary) },
+                        leadingIcon = { ClassicalMenuIcon(R.drawable.ic_player_info) },
+                        onClick = {
+                            showMoreMenu = false
+                            onOpenSettings()
+                        },
+                    )
+                }
+            }
+        }
+        HorizontalDivider(
+            thickness = 0.5.dp,
+            color = colors.divider.copy(alpha = barAlpha),
+        )
+    }
 }
 
 @Composable
@@ -87,6 +232,7 @@ fun ClassicalArtwork(
     shape: Shape = RoundedCornerShape(ClassicalDimens.CornerRadiusL),
     showMonogram: Boolean = true,
     monogramSizeSp: Int = 26,
+    isPerson: Boolean = false,
 ) {
     val colors = LocalClassicalColors.current
     Box(
@@ -100,6 +246,12 @@ fun ClassicalArtwork(
             .border(ClassicalDimens.ImageBorderWidth, colors.labelQuaternary, shape),
         contentAlignment = Alignment.Center,
     ) {
+        Icon(
+            painter = painterResource(if (isPerson) R.drawable.ic_people_placeholder else R.drawable.bg_placeholder),
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.22f),
+            modifier = Modifier.fillMaxSize(0.56f),
+        )
         if (palette.uri.isNullOrBlank() && showMonogram) {
             Box(
                 modifier = Modifier
@@ -183,25 +335,14 @@ fun ClassicalPlayPill(
 ) {
     val colors = LocalClassicalColors.current
     val typo = LocalClassicalTypography.current
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) ClassicalMotion.PressScaleButton else 1f,
-        animationSpec = ClassicalMotion.crispSpring(),
-        label = "playPillScale",
-    )
 
     Row(
         modifier = modifier
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
+            .classicalPressScale(ClassicalMotion.PressScaleButton, onClick = onClick)
             .width(width)
             .height(48.dp)
             .clip(RoundedCornerShape(10.dp))
-            .background(colors.groupedFill)
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick),
+            .background(colors.groupedFill),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
@@ -298,7 +439,7 @@ fun AudioTraitsInlineRow(
             ) {
                 val iconRes = when (trait) {
                     AudioTrait.HI_RES_LOSSLESS, AudioTrait.LOSSLESS -> R.drawable.ic_audio_trait_lossless
-                    AudioTrait.DOLBY_ATMOS -> R.drawable.ic_audio_trait_dolby_atmos
+                    AudioTrait.DOLBY_ATMOS -> R.drawable.ic_audio_trait_dolby_atmos_icon
                     AudioTrait.APPLE_DIGITAL_MASTER -> R.drawable.ic_audio_trait_apple_digital_master
                     AudioTrait.LISTENING_GUIDE -> R.drawable.ic_listening_guide_header_badge
                 }
