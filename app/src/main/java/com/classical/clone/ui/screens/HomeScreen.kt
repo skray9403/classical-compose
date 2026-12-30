@@ -51,6 +51,8 @@ import com.classical.clone.ui.components.ClassicalSectionHeading
 import com.classical.clone.ui.theme.ClassicalDimens
 import com.classical.clone.ui.theme.LocalClassicalColors
 import com.classical.clone.ui.theme.LocalClassicalTypography
+import androidx.compose.ui.res.painterResource
+import com.classical.clone.R
 
 @Composable
 fun HomeScreen(
@@ -89,7 +91,7 @@ fun HomeScreen(
             )
             IconButton(onClick = onOpenCast, modifier = Modifier.size(48.dp)) {
                 Icon(
-                    imageVector = Icons.Rounded.Cast,
+                    painter = painterResource(R.drawable.ic_cast),
                     contentDescription = "Chromecast",
                     tint = colors.accentPink,
                     modifier = Modifier.size(24.dp),
@@ -98,7 +100,7 @@ fun HomeScreen(
             Box {
                 IconButton(onClick = { showMoreMenu = true }, modifier = Modifier.size(48.dp)) {
                     Icon(
-                        imageVector = Icons.Rounded.MoreVert,
+                        painter = painterResource(R.drawable.ic_more),
                         contentDescription = "More options",
                         tint = colors.accentPink,
                         modifier = Modifier.size(26.dp),

@@ -68,6 +68,10 @@ import com.classical.clone.ui.theme.ClassicalMotion
 import com.classical.clone.ui.theme.LocalClassicalColors
 import com.classical.clone.ui.theme.LocalClassicalTypography
 import com.classical.clone.ui.theme.NewYorkSerifFamily
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import coil.request.ImageRequest
+import com.classical.clone.R
 
 fun formatTimecode(ms: Long): String {
     val totalSec = (ms / 1000L).coerceAtLeast(0L)
@@ -96,7 +100,7 @@ fun ClassicalArtwork(
             .border(ClassicalDimens.ImageBorderWidth, colors.labelQuaternary, shape),
         contentAlignment = Alignment.Center,
     ) {
-        if (showMonogram) {
+        if (palette.uri.isNullOrBlank() && showMonogram) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -118,8 +122,14 @@ fun ClassicalArtwork(
             }
         }
         if (!palette.uri.isNullOrBlank()) {
+            val ctx = LocalContext.current
             AsyncImage(
-                model = palette.uri,
+                model = remember(palette.uri) {
+                    ImageRequest.Builder(ctx)
+                        .data(palette.uri)
+                        .crossfade(true)
+                        .build()
+                },
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
@@ -155,7 +165,7 @@ fun ClassicalSectionHeading(
         if (showChevron) {
             Spacer(Modifier.width(4.dp))
             Icon(
-                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                painter = painterResource(R.drawable.ic_chevron_small),
                 contentDescription = null,
                 tint = colors.labelSecondary,
                 modifier = Modifier.size(22.dp),
@@ -196,7 +206,7 @@ fun ClassicalPlayPill(
         horizontalArrangement = Arrangement.Center,
     ) {
         Icon(
-            imageVector = Icons.Rounded.PlayArrow,
+            painter = painterResource(R.drawable.ic_play_small),
             contentDescription = label,
             tint = colors.accentPink,
             modifier = Modifier.size(22.dp),
@@ -286,14 +296,14 @@ fun AudioTraitsInlineRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(3.dp),
             ) {
-                val icon = when (trait) {
-                    AudioTrait.HI_RES_LOSSLESS, AudioTrait.LOSSLESS -> Icons.Rounded.GraphicEq
-                    AudioTrait.DOLBY_ATMOS -> Icons.Rounded.SurroundSound
-                    AudioTrait.APPLE_DIGITAL_MASTER -> Icons.Rounded.Verified
-                    AudioTrait.LISTENING_GUIDE -> Icons.Rounded.MenuBook
+                val iconRes = when (trait) {
+                    AudioTrait.HI_RES_LOSSLESS, AudioTrait.LOSSLESS -> R.drawable.ic_audio_trait_lossless
+                    AudioTrait.DOLBY_ATMOS -> R.drawable.ic_audio_trait_dolby_atmos
+                    AudioTrait.APPLE_DIGITAL_MASTER -> R.drawable.ic_audio_trait_apple_digital_master
+                    AudioTrait.LISTENING_GUIDE -> R.drawable.ic_listening_guide_header_badge
                 }
                 Icon(
-                    imageVector = icon,
+                    painter = painterResource(iconRes),
                     contentDescription = trait.label,
                     tint = colors.labelSecondary,
                     modifier = Modifier.size(13.dp),
@@ -327,7 +337,7 @@ fun CastDeviceDialog(onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = colors.surfaceElevated,
-        icon = { Icon(Icons.Rounded.Cast, contentDescription = null, tint = colors.accentPink) },
+        icon = { Icon(painterResource(R.drawable.ic_cast), contentDescription = null, tint = colors.accentPink, modifier = Modifier.size(24.dp)) },
         title = { Text("Cast to", style = typo.headlineBold, color = colors.labelPrimary) },
         text = {
             Row(

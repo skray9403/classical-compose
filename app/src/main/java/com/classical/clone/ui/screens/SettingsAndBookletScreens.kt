@@ -54,6 +54,8 @@ import com.classical.clone.ui.theme.ClassicalDimens
 import com.classical.clone.ui.theme.LocalClassicalColors
 import com.classical.clone.ui.theme.LocalClassicalTypography
 import kotlinx.coroutines.launch
+import androidx.compose.ui.res.painterResource
+import com.classical.clone.R
 
 @Composable
 fun SettingsScreen(
@@ -85,7 +87,7 @@ fun SettingsScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = colors.accentPink)
+                Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back", tint = colors.accentPink)
             }
             Text("Settings", style = typo.title3, color = colors.labelPrimary)
         }
@@ -132,7 +134,7 @@ fun SettingsScreen(
                         style = typo.subhead,
                         color = colors.labelSecondary,
                     )
-                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = colors.labelTertiary)
+                    Icon(painterResource(R.drawable.ic_chevron_small), contentDescription = null, tint = colors.labelTertiary)
                 }
                 ClassicalDivider()
             }
@@ -171,7 +173,7 @@ fun SettingsScreen(
                         Text("Theme", style = typo.body, color = colors.labelPrimary)
                         Text(uiState.themeMode.label, style = typo.footnote, color = colors.labelSecondary)
                     }
-                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = colors.labelTertiary)
+                    Icon(painterResource(R.drawable.ic_chevron_small), contentDescription = null, tint = colors.labelTertiary)
                 }
                 ClassicalDivider()
             }
@@ -279,7 +281,7 @@ fun AudioQualitySettingsScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = colors.accentPink)
+                Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back", tint = colors.accentPink)
             }
             Text("Audio Quality", style = typo.title3, color = colors.labelPrimary)
         }
@@ -321,7 +323,7 @@ fun AudioQualitySettingsScreen(
                 Text("Cellular Streaming", style = typo.body, color = colors.labelPrimary)
                 Text(uiState.cellularStreamingQuality, style = typo.footnote, color = colors.labelSecondary)
             }
-            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = colors.labelTertiary)
+            Icon(painterResource(R.drawable.ic_chevron_small), contentDescription = null, tint = colors.labelTertiary)
         }
         ClassicalDivider()
     }
@@ -386,7 +388,7 @@ private fun SettingsSimpleRow(title: String, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(title, style = typo.body, color = colors.labelPrimary, modifier = Modifier.weight(1f))
-        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = colors.labelTertiary)
+        Icon(painterResource(R.drawable.ic_chevron_small), contentDescription = null, tint = colors.labelTertiary)
     }
 }
 
@@ -415,7 +417,7 @@ fun AlbumBookletScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = Color.White)
+                Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back", tint = Color.White)
             }
             Text(booklet.title, style = typo.headlineBold, color = Color.White, modifier = Modifier.weight(1f))
             Text(

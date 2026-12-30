@@ -69,6 +69,8 @@ import com.classical.clone.ui.theme.ClassicalMotion
 import com.classical.clone.ui.theme.ClassicalTheme
 import com.classical.clone.ui.theme.LocalClassicalColors
 import com.classical.clone.ui.theme.LocalClassicalTypography
+import androidx.compose.ui.res.painterResource
+import com.classical.clone.R
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -306,10 +308,10 @@ private fun ClassicalCloneRoot(
                         RootTab.entries.forEach { tab ->
                             val selected = uiState.activeTab == tab
                             val tint = if (selected) colors.accentPink else colors.labelSecondary
-                            val icon = when (tab) {
-                                RootTab.HOME -> Icons.Rounded.Home
-                                RootTab.LIBRARY -> Icons.Rounded.LibraryMusic
-                                RootTab.SEARCH -> Icons.Rounded.Search
+                            val iconRes = when (tab) {
+                                RootTab.HOME -> R.drawable.ic_tab_home
+                                RootTab.LIBRARY -> R.drawable.ic_tab_library
+                                RootTab.SEARCH -> R.drawable.ic_tab_search
                             }
                             Column(
                                 modifier = Modifier
@@ -319,7 +321,7 @@ private fun ClassicalCloneRoot(
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center,
                             ) {
-                                Icon(icon, contentDescription = tab.label, tint = tint, modifier = Modifier.size(26.dp))
+                                Icon(painterResource(iconRes), contentDescription = tab.label, tint = tint, modifier = Modifier.size(28.dp))
                                 Spacer(Modifier.height(4.dp))
                                 Text(tab.label, style = typo.caption2, color = tint)
                             }

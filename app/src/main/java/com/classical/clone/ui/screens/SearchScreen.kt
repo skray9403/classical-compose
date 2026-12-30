@@ -56,6 +56,8 @@ import com.classical.clone.ui.components.ClassicalSectionHeading
 import com.classical.clone.ui.theme.ClassicalDimens
 import com.classical.clone.ui.theme.LocalClassicalColors
 import com.classical.clone.ui.theme.LocalClassicalTypography
+import androidx.compose.ui.res.painterResource
+import com.classical.clone.R
 
 @Composable
 fun SearchScreen(
@@ -87,11 +89,11 @@ fun SearchScreen(
                 horizontalArrangement = Arrangement.End,
             ) {
                 IconButton(onClick = onOpenCast, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.Rounded.Cast, contentDescription = "Chromecast", tint = colors.accentPink, modifier = Modifier.size(24.dp))
+                    Icon(painterResource(R.drawable.ic_cast), contentDescription = "Chromecast", tint = colors.accentPink, modifier = Modifier.size(24.dp))
                 }
                 Box {
                     IconButton(onClick = { showMoreMenu = true }, modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.Rounded.MoreVert, contentDescription = "More options", tint = colors.accentPink, modifier = Modifier.size(26.dp))
+                        Icon(painterResource(R.drawable.ic_more), contentDescription = "More options", tint = colors.accentPink, modifier = Modifier.size(26.dp))
                     }
                     DropdownMenu(
                         expanded = showMoreMenu,
@@ -133,7 +135,7 @@ fun SearchScreen(
                     .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.Rounded.Search, contentDescription = null, tint = colors.labelSecondary, modifier = Modifier.size(20.dp))
+                Icon(painterResource(R.drawable.ic_tab_search), contentDescription = null, tint = colors.labelSecondary, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
                 Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                     if (uiState.searchQuery.isEmpty()) {
@@ -150,7 +152,7 @@ fun SearchScreen(
                 }
                 if (uiState.searchQuery.isNotEmpty()) {
                     IconButton(onClick = { onQueryChange("") }, modifier = Modifier.size(32.dp)) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Clear", tint = colors.labelSecondary, modifier = Modifier.size(18.dp))
+                        Icon(painterResource(R.drawable.ic_clear), contentDescription = "Clear", tint = colors.labelSecondary, modifier = Modifier.size(18.dp))
                     }
                 }
             }
@@ -200,7 +202,7 @@ fun SearchScreen(
                                 Text(comp.name, style = typo.headline, color = colors.labelPrimary, maxLines = 1)
                                 Text(comp.role, style = typo.footnote, color = colors.labelSecondary, maxLines = 1)
                             }
-                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = colors.labelTertiary)
+                            Icon(painterResource(R.drawable.ic_chevron_small), contentDescription = null, tint = colors.labelTertiary)
                         }
                         ClassicalDivider(startIndent = 82.dp)
                     }
@@ -222,7 +224,7 @@ fun SearchScreen(
                             }
                             Text(work.recordingsCount.toString(), style = typo.footnote, color = colors.labelSecondary)
                             Spacer(Modifier.width(6.dp))
-                            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = colors.labelTertiary)
+                            Icon(painterResource(R.drawable.ic_chevron_small), contentDescription = null, tint = colors.labelTertiary)
                         }
                         ClassicalDivider()
                     }
@@ -302,19 +304,25 @@ private fun BrowseCategoryCard(
         modifier = modifier
             .height(106.dp)
             .clip(RoundedCornerShape(ClassicalDimens.CornerRadiusL))
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(category.palette.primary, category.palette.secondary),
-                ),
-            )
-            .clickable(onClick = onClick)
-            .padding(12.dp),
+            .clickable(onClick = onClick),
     ) {
-        Text(
-            text = category.palette.monogram,
-            style = typo.largeTitleSerif,
-            color = category.palette.accent.copy(alpha = 0.25f),
-            modifier = Modifier.align(Alignment.TopEnd),
+        ClassicalArtwork(
+            palette = category.palette,
+            modifier = Modifier.fillMaxSize(),
+            shape = RoundedCornerShape(ClassicalDimens.CornerRadiusL),
+            showMonogram = false,
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color.Black.copy(alpha = 0.08f),
+                            Color.Black.copy(alpha = 0.68f),
+                        ),
+                    ),
+                ),
         )
         Text(
             text = category.title,
@@ -322,7 +330,9 @@ private fun BrowseCategoryCard(
             color = Color.White,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.align(Alignment.BottomStart),
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
         )
     }
 }
@@ -352,7 +362,7 @@ fun BrowseCategoryListScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = colors.accentPink)
+                Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back", tint = colors.accentPink)
             }
             Text(title, style = typo.headlineBold, color = colors.labelPrimary)
         }
@@ -378,7 +388,7 @@ fun BrowseCategoryListScreen(
                             Text(comp.name, style = typo.headline, color = colors.labelPrimary)
                             Text(comp.role, style = typo.footnote, color = colors.labelSecondary)
                         }
-                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = colors.labelTertiary)
+                        Icon(painterResource(R.drawable.ic_chevron_small), contentDescription = null, tint = colors.labelTertiary)
                     }
                     ClassicalDivider(startIndent = 82.dp)
                 }
@@ -398,7 +408,7 @@ fun BrowseCategoryListScreen(
                             Text(rec.title, style = typo.headline, color = colors.labelPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text("${rec.composerName} · ${rec.artists}", style = typo.footnote, color = colors.labelSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = colors.labelTertiary)
+                        Icon(painterResource(R.drawable.ic_chevron_small), contentDescription = null, tint = colors.labelTertiary)
                     }
                     ClassicalDivider(startIndent = 82.dp)
                 }

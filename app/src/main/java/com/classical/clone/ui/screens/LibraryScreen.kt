@@ -66,15 +66,16 @@ import com.classical.clone.ui.components.ClassicalSectionHeading
 import com.classical.clone.ui.theme.ClassicalDimens
 import com.classical.clone.ui.theme.LocalClassicalColors
 import com.classical.clone.ui.theme.LocalClassicalTypography
+import androidx.compose.ui.res.painterResource
 
-private fun iconForCategory(category: LibraryCategory): ImageVector = when (category) {
-    LibraryCategory.ALBUMS -> Icons.Rounded.Album
-    LibraryCategory.PLAYLISTS -> Icons.AutoMirrored.Rounded.QueueMusic
-    LibraryCategory.TRACKS -> Icons.Rounded.MusicNote
-    LibraryCategory.ARTISTS -> Icons.Rounded.Person
-    LibraryCategory.RECORDINGS -> Icons.Rounded.LibraryMusic
-    LibraryCategory.WORKS -> Icons.Rounded.MenuBook
-    LibraryCategory.COMPOSERS -> Icons.Rounded.RecordVoiceOver
+private fun iconResForCategory(category: LibraryCategory): Int = when (category) {
+    LibraryCategory.ALBUMS -> R.drawable.ic_albums_small
+    LibraryCategory.PLAYLISTS -> R.drawable.ic_playlists_small
+    LibraryCategory.TRACKS -> R.drawable.ic_tracks_small
+    LibraryCategory.ARTISTS -> R.drawable.ic_artists_small
+    LibraryCategory.RECORDINGS -> R.drawable.ic_recordings_small
+    LibraryCategory.WORKS -> R.drawable.ic_works_small
+    LibraryCategory.COMPOSERS -> R.drawable.ic_composers_small
 }
 
 @Composable
@@ -104,11 +105,11 @@ fun LibraryScreen(
             horizontalArrangement = Arrangement.End,
         ) {
             IconButton(onClick = onOpenCast, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.Rounded.Cast, contentDescription = "Chromecast", tint = colors.accentPink, modifier = Modifier.size(24.dp))
+                Icon(painterResource(R.drawable.ic_cast), contentDescription = "Chromecast", tint = colors.accentPink, modifier = Modifier.size(24.dp))
             }
             Box {
                 IconButton(onClick = { showMoreMenu = true }, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.Rounded.MoreVert, contentDescription = "More options", tint = colors.accentPink, modifier = Modifier.size(26.dp))
+                    Icon(painterResource(R.drawable.ic_more), contentDescription = "More options", tint = colors.accentPink, modifier = Modifier.size(26.dp))
                 }
                 DropdownMenu(
                     expanded = showMoreMenu,
@@ -174,7 +175,7 @@ fun LibraryScreen(
                             color = colors.labelSecondary,
                         )
                     }
-                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = colors.labelTertiary)
+                    Icon(painterResource(R.drawable.ic_chevron_small), contentDescription = null, tint = colors.labelTertiary)
                 }
             }
 
@@ -190,7 +191,7 @@ fun LibraryScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
-                            imageVector = iconForCategory(category),
+                            painter = painterResource(iconResForCategory(category)),
                             contentDescription = null,
                             tint = colors.accentPink,
                             modifier = Modifier.size(24.dp),
@@ -203,7 +204,7 @@ fun LibraryScreen(
                             modifier = Modifier.weight(1f),
                         )
                         Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            painter = painterResource(R.drawable.ic_chevron_small),
                             contentDescription = null,
                             tint = colors.labelTertiary,
                             modifier = Modifier.size(20.dp),
@@ -303,7 +304,7 @@ fun LibrarySubListScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = colors.accentPink)
+                Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back", tint = colors.accentPink)
             }
             Text(
                 text = category.title,
@@ -312,11 +313,11 @@ fun LibrarySubListScreen(
                 modifier = Modifier.weight(1f),
             )
             IconButton(onClick = onOpenCast, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.Rounded.Cast, contentDescription = "Cast", tint = colors.accentPink, modifier = Modifier.size(22.dp))
+                Icon(painterResource(R.drawable.ic_cast), contentDescription = "Cast", tint = colors.accentPink, modifier = Modifier.size(22.dp))
             }
             Box {
                 IconButton(onClick = { showFilterMenu = true }, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.Rounded.FilterList, contentDescription = "Filters", tint = colors.accentPink)
+                    Icon(painterResource(R.drawable.ic_filter), contentDescription = "Filters", tint = colors.accentPink)
                 }
                 DropdownMenu(
                     expanded = showFilterMenu,
@@ -340,7 +341,7 @@ fun LibrarySubListScreen(
             }
             Box {
                 IconButton(onClick = { showSortMenu = true }, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.Rounded.SwapVert, contentDescription = "Sort by", tint = colors.accentPink)
+                    Icon(painterResource(R.drawable.ic_sort), contentDescription = "Sort by", tint = colors.accentPink)
                 }
                 DropdownMenu(
                     expanded = showSortMenu,
@@ -374,7 +375,7 @@ fun LibrarySubListScreen(
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(
-                        imageVector = iconForCategory(category),
+                        painter = painterResource(iconResForCategory(category)),
                         contentDescription = null,
                         tint = colors.labelTertiary,
                         modifier = Modifier.size(100.dp),
@@ -424,7 +425,7 @@ fun LibrarySubListScreen(
                                     Text(comp.name, style = typo.headline, color = colors.labelPrimary, maxLines = 1)
                                     Text(comp.role, style = typo.footnote, color = colors.labelSecondary, maxLines = 1)
                                 }
-                                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = colors.labelTertiary)
+                                Icon(painterResource(R.drawable.ic_chevron_small), contentDescription = null, tint = colors.labelTertiary)
                             }
                             ClassicalDivider(startIndent = 82.dp)
                         }
@@ -460,7 +461,7 @@ fun LibrarySubListScreen(
                                     Text(pl.title, style = typo.headline, color = colors.labelPrimary, maxLines = 1)
                                     Text(pl.curator, style = typo.footnote, color = colors.labelSecondary, maxLines = 1)
                                 }
-                                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = colors.labelTertiary)
+                                Icon(painterResource(R.drawable.ic_chevron_small), contentDescription = null, tint = colors.labelTertiary)
                             }
                             ClassicalDivider(startIndent = 82.dp)
                         }
@@ -481,7 +482,7 @@ fun LibrarySubListScreen(
                                     Text(rec.title, style = typo.headline, color = colors.labelPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text("${rec.artists} · ${rec.year}", style = typo.footnote, color = colors.labelSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
-                                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = colors.labelTertiary)
+                                Icon(painterResource(R.drawable.ic_chevron_small), contentDescription = null, tint = colors.labelTertiary)
                             }
                             ClassicalDivider(startIndent = 82.dp)
                         }

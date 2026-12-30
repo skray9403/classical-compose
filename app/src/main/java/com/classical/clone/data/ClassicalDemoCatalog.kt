@@ -93,7 +93,7 @@ object ClassicalDemoCatalog {
             eraYears = "COMPOSER • 1685 — 1750",
             period = "Baroque",
             bio = "The towering master of Baroque counterpoint, whose keyboard works, Brandenburg Concertos, cello suites, and Passions define Western classical architecture.",
-            artwork = ArtworkPalette(Color(0xFF2D2520), Color(0xFF5B4333), Color(0xFFD6A874), "JSB"),
+            artwork = ArtworkPalette(Color(0xFF2D2520), Color(0xFF5B4333), Color(0xFFD6A874), "JSB", "https://is1-ssl.mzstatic.com/image/thumb/Music112/v4/a9/52/4d/a9524d7e-631b-ece3-cf70-cf37023e8251/886443710016.jpg/600x600bb.jpg"),
             featuredPlaylistId = "pl_bach_essentials",
         ),
         Composer(
@@ -104,7 +104,7 @@ object ClassicalDemoCatalog {
             eraYears = "COMPOSER • 1770 — 1827",
             period = "Classical",
             bio = "Bridging the Classical and Romantic eras, Beethoven transformed the symphony, string quartet, and piano sonata into vehicles of unmatched emotional drama.",
-            artwork = ArtworkPalette(Color(0xFF27222A), Color(0xFF5D2D3B), Color(0xFFE07A5F), "LVB"),
+            artwork = ArtworkPalette(Color(0xFF27222A), Color(0xFF5D2D3B), Color(0xFFE07A5F), "LVB", "https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/a7/e2/80/a7e280c9-aec1-1fc8-a09e-adb8e780ae87/06UMGIM39020.rgb.jpg/600x600bb.jpg"),
         ),
         Composer(
             id = "chaminade",
@@ -114,7 +114,7 @@ object ClassicalDemoCatalog {
             eraYears = "COMPOSER • 1857 — 1944",
             period = "Romantic",
             bio = "Celebrated French composer and pianist admired by Bizet and Ambroise Thomas, best known for her luminous Flute Concertino, Op. 107 and poetic piano miniatures.",
-            artwork = ArtworkPalette(Color(0xFF1F3044), Color(0xFF3F6184), Color(0xFFE8C59B), "CC"),
+            artwork = ArtworkPalette(Color(0xFF1F3044), Color(0xFF3F6184), Color(0xFFE8C59B), "CC", "https://is1-ssl.mzstatic.com/image/thumb/Music211/v4/b6/f7/98/b6f79830-3c83-21ac-b726-6dc813cb1a7d/5059864888830.png/600x600bb.jpg"),
         ),
         Composer(
             id = "debussy",
@@ -124,7 +124,7 @@ object ClassicalDemoCatalog {
             eraYears = "COMPOSER • 1862 — 1918",
             period = "Impressionist",
             bio = "Architect of musical Impressionism, conjuring shimmering harmonic colors, water imagery, and fluid rhythmic freedom across his Préludes and orchestral works.",
-            artwork = ArtworkPalette(Color(0xFF1B3438), Color(0xFF3D7072), Color(0xFFA8DADC), "CD"),
+            artwork = ArtworkPalette(Color(0xFF1B3438), Color(0xFF3D7072), Color(0xFFA8DADC), "CD", "https://is1-ssl.mzstatic.com/image/thumb/Music118/v4/48/23/29/482329e3-dbfa-09bd-1054-704dcfe92a67/190295704810.jpg/600x600bb.jpg"),
         ),
         Composer(
             id = "mozart",
@@ -134,7 +134,7 @@ object ClassicalDemoCatalog {
             eraYears = "COMPOSER • 1756 — 1791",
             period = "Classical",
             bio = "Prodigious Viennese genius whose operas, symphonies, and concertos embody effortless melodic grace, clarity, and dramatic wit.",
-            artwork = ArtworkPalette(Color(0xFF3C232A), Color(0xFF7B3B45), Color(0xFFF2CC8F), "WAM"),
+            artwork = ArtworkPalette(Color(0xFF3C232A), Color(0xFF7B3B45), Color(0xFFF2CC8F), "WAM", "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/44/e1/a3/44e1a318-6bd1-59b0-55b6-74699ef15b9a/00028941355324.rgb.jpg/600x600bb.jpg"),
         ),
         Composer(
             id = "rachmaninoff",
@@ -144,7 +144,7 @@ object ClassicalDemoCatalog {
             eraYears = "COMPOSER • 1873 — 1943",
             period = "Late Romantic",
             bio = "Russian virtuoso pianist and late-Romantic symphonist celebrated for sweeping melodies, lush orchestration, and deeply expressive piano concertos.",
-            artwork = ArtworkPalette(Color(0xFF1F2230), Color(0xFF474E73), Color(0xFFC9B1FF), "SR"),
+            artwork = ArtworkPalette(Color(0xFF1F2230), Color(0xFF474E73), Color(0xFFC9B1FF), "SR", "https://is1-ssl.mzstatic.com/image/thumb/Music122/v4/7a/46/19/7a46196d-0d46-101f-9158-cce12607f78c/06UMGIM69108.rgb.jpg/600x600bb.jpg"),
         ),
     )
 
@@ -233,7 +233,7 @@ object ClassicalDemoCatalog {
             artists = "Yunchan Lim",
             year = 2025,
             recordLabel = "Decca Classics",
-            artwork = ArtworkPalette(Color(0xFF1F1D24), Color(0xFF4A3D31), Color(0xFFE6C79C), "YL"),
+            artwork = ArtworkPalette(Color(0xFF1F1D24), Color(0xFF4A3D31), Color(0xFFE6C79C), "YL", "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/ca/01/a2/ca01a28c-7fb2-f61b-bf32-52bd44bdd9c7/26UM1IM42800.rgb.jpg/600x600bb.jpg"),
             traits = listOf(AudioTrait.HI_RES_LOSSLESS, AudioTrait.LISTENING_GUIDE),
             booklet = goldbergBooklet,
             tracks = listOf(
@@ -248,7 +248,7 @@ object ClassicalDemoCatalog {
                     title = "Aria (Live at Carnegie Hall, New York, 2025)",
                     artists = "Yunchan Lim",
                     durationMs = 60_000L,
-                    artwork = ArtworkPalette(Color(0xFF1F1D24), Color(0xFF4A3D31), Color(0xFFE6C79C), "YL"),
+                    artwork = ArtworkPalette(Color(0xFF1F1D24), Color(0xFF4A3D31), Color(0xFFE6C79C), "YL", "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/ca/01/a2/ca01a28c-7fb2-f61b-bf32-52bd44bdd9c7/26UM1IM42800.rgb.jpg/600x600bb.jpg"),
                     previewBaseFreqHz = 196.00, // G3
                     traits = listOf(AudioTrait.HI_RES_LOSSLESS, AudioTrait.LISTENING_GUIDE),
                     listeningGuide = goldbergGuide,
@@ -266,7 +266,7 @@ object ClassicalDemoCatalog {
                     title = "Var. I. a 1 Clav. (Live at Carnegie Hall, New York, 2025)",
                     artists = "Yunchan Lim",
                     durationMs = 54_000L,
-                    artwork = ArtworkPalette(Color(0xFF1F1D24), Color(0xFF4A3D31), Color(0xFFE6C79C), "YL"),
+                    artwork = ArtworkPalette(Color(0xFF1F1D24), Color(0xFF4A3D31), Color(0xFFE6C79C), "YL", "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/ca/01/a2/ca01a28c-7fb2-f61b-bf32-52bd44bdd9c7/26UM1IM42800.rgb.jpg/600x600bb.jpg"),
                     previewBaseFreqHz = 246.94, // B3
                     traits = listOf(AudioTrait.HI_RES_LOSSLESS, AudioTrait.LISTENING_GUIDE),
                     listeningGuide = goldbergGuide,
@@ -284,7 +284,7 @@ object ClassicalDemoCatalog {
                     title = "Var. II. a 1 Clav. (Live at Carnegie Hall, New York, 2025)",
                     artists = "Yunchan Lim",
                     durationMs = 48_000L,
-                    artwork = ArtworkPalette(Color(0xFF1F1D24), Color(0xFF4A3D31), Color(0xFFE6C79C), "YL"),
+                    artwork = ArtworkPalette(Color(0xFF1F1D24), Color(0xFF4A3D31), Color(0xFFE6C79C), "YL", "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/ca/01/a2/ca01a28c-7fb2-f61b-bf32-52bd44bdd9c7/26UM1IM42800.rgb.jpg/600x600bb.jpg"),
                     previewBaseFreqHz = 293.66, // D4
                     traits = listOf(AudioTrait.HI_RES_LOSSLESS),
                     booklet = goldbergBooklet,
@@ -301,7 +301,7 @@ object ClassicalDemoCatalog {
                     title = "Var. III. Canone all'Unisono a 1 Clav.",
                     artists = "Yunchan Lim",
                     durationMs = 56_000L,
-                    artwork = ArtworkPalette(Color(0xFF1F1D24), Color(0xFF4A3D31), Color(0xFFE6C79C), "YL"),
+                    artwork = ArtworkPalette(Color(0xFF1F1D24), Color(0xFF4A3D31), Color(0xFFE6C79C), "YL", "https://is1-ssl.mzstatic.com/image/thumb/Music221/v4/ca/01/a2/ca01a28c-7fb2-f61b-bf32-52bd44bdd9c7/26UM1IM42800.rgb.jpg/600x600bb.jpg"),
                     previewBaseFreqHz = 329.63, // E4
                     traits = listOf(AudioTrait.HI_RES_LOSSLESS),
                     booklet = goldbergBooklet,
@@ -320,7 +320,7 @@ object ClassicalDemoCatalog {
             artists = "Víkingur Ólafsson",
             year = 2023,
             recordLabel = "Deutsche Grammophon",
-            artwork = ArtworkPalette(Color(0xFF141B29), Color(0xFF2D4364), Color(0xFFA5C8E4), "VÓ"),
+            artwork = ArtworkPalette(Color(0xFF141B29), Color(0xFF2D4364), Color(0xFFA5C8E4), "VÓ", "https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/a3/ff/39/a3ff39ae-8f3b-28d9-cd17-5bed949483c8/23UMGIM67471.rgb.jpg/600x600bb.jpg"),
             traits = listOf(AudioTrait.HI_RES_LOSSLESS, AudioTrait.DOLBY_ATMOS),
             tracks = listOf(
                 MovementTrack(
@@ -334,7 +334,7 @@ object ClassicalDemoCatalog {
                     title = "Aria",
                     artists = "Víkingur Ólafsson",
                     durationMs = 62_000L,
-                    artwork = ArtworkPalette(Color(0xFF141B29), Color(0xFF2D4364), Color(0xFFA5C8E4), "VÓ"),
+                    artwork = ArtworkPalette(Color(0xFF141B29), Color(0xFF2D4364), Color(0xFFA5C8E4), "VÓ", "https://is1-ssl.mzstatic.com/image/thumb/Music126/v4/a3/ff/39/a3ff39ae-8f3b-28d9-cd17-5bed949483c8/23UMGIM67471.rgb.jpg/600x600bb.jpg"),
                     previewBaseFreqHz = 220.00,
                     traits = listOf(AudioTrait.HI_RES_LOSSLESS, AudioTrait.DOLBY_ATMOS),
                     recordLabel = "Deutsche Grammophon",
@@ -352,7 +352,7 @@ object ClassicalDemoCatalog {
             artists = "Sharon Bezaly, Neeme Järvi, The Hague Philharmonic",
             year = 2024,
             recordLabel = "BIS Records",
-            artwork = ArtworkPalette(Color(0xFF1B2E40), Color(0xFF3E6A8E), Color(0xFFF3D5B5), "SB"),
+            artwork = ArtworkPalette(Color(0xFF1B2E40), Color(0xFF3E6A8E), Color(0xFFF3D5B5), "SB", "https://is1-ssl.mzstatic.com/image/thumb/Music2/v4/11/3d/9b/113d9b84-3591-d25d-04c9-d2d36507be9e/4944099215531.jpg/600x600bb.jpg"),
             traits = listOf(AudioTrait.HI_RES_LOSSLESS, AudioTrait.APPLE_DIGITAL_MASTER),
             booklet = bisFluteBooklet,
             tracks = listOf(
@@ -369,7 +369,7 @@ object ClassicalDemoCatalog {
                     conductor = "Neeme Järvi",
                     orchestra = "The Hague Philharmonic",
                     durationMs = 58_000L,
-                    artwork = ArtworkPalette(Color(0xFF1B2E40), Color(0xFF3E6A8E), Color(0xFFF3D5B5), "SB"),
+                    artwork = ArtworkPalette(Color(0xFF1B2E40), Color(0xFF3E6A8E), Color(0xFFF3D5B5), "SB", "https://is1-ssl.mzstatic.com/image/thumb/Music2/v4/11/3d/9b/113d9b84-3591-d25d-04c9-d2d36507be9e/4944099215531.jpg/600x600bb.jpg"),
                     previewBaseFreqHz = 293.66, // D4
                     traits = listOf(AudioTrait.HI_RES_LOSSLESS, AudioTrait.APPLE_DIGITAL_MASTER),
                     booklet = bisFluteBooklet,
@@ -388,7 +388,7 @@ object ClassicalDemoCatalog {
             artists = "Chamber Orchestra of Europe, Yannick Nézet-Séguin",
             year = 2025,
             recordLabel = "Deutsche Grammophon",
-            artwork = ArtworkPalette(Color(0xFF3A1A22), Color(0xFF8C2D3C), Color(0xFFF4A261), "COE"),
+            artwork = ArtworkPalette(Color(0xFF3A1A22), Color(0xFF8C2D3C), Color(0xFFF4A261), "COE", "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/cd/01/02/cd0102ae-6c8b-093f-ca22-5640b6fb4a12/00028947937760.rgb.jpg/600x600bb.jpg"),
             traits = listOf(AudioTrait.DOLBY_ATMOS, AudioTrait.HI_RES_LOSSLESS, AudioTrait.LISTENING_GUIDE),
             tracks = listOf(
                 MovementTrack(
@@ -404,7 +404,7 @@ object ClassicalDemoCatalog {
                     conductor = "Yannick Nézet-Séguin",
                     orchestra = "Chamber Orchestra of Europe",
                     durationMs = 64_000L,
-                    artwork = ArtworkPalette(Color(0xFF3A1A22), Color(0xFF8C2D3C), Color(0xFFF4A261), "COE"),
+                    artwork = ArtworkPalette(Color(0xFF3A1A22), Color(0xFF8C2D3C), Color(0xFFF4A261), "COE", "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/cd/01/02/cd0102ae-6c8b-093f-ca22-5640b6fb4a12/00028947937760.rgb.jpg/600x600bb.jpg"),
                     previewBaseFreqHz = 261.63, // C4
                     traits = listOf(AudioTrait.DOLBY_ATMOS, AudioTrait.HI_RES_LOSSLESS, AudioTrait.LISTENING_GUIDE),
                     listeningGuide = listOf(
@@ -427,7 +427,7 @@ object ClassicalDemoCatalog {
             artists = "Jeneba Kanneh-Mason",
             year = 2025,
             recordLabel = "Sony Classical",
-            artwork = ArtworkPalette(Color(0xFF172E32), Color(0xFF396D73), Color(0xFFB5E2FA), "JKM"),
+            artwork = ArtworkPalette(Color(0xFF172E32), Color(0xFF396D73), Color(0xFFB5E2FA), "JKM", "https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/65/c1/40/65c140d7-7b8d-d406-ff7a-5b4a920c0686/00028943577328.rgb.jpg/600x600bb.jpg"),
             traits = listOf(AudioTrait.LOSSLESS, AudioTrait.DOLBY_ATMOS),
             tracks = listOf(
                 MovementTrack(
@@ -441,7 +441,7 @@ object ClassicalDemoCatalog {
                     title = "No. 8, La fille aux cheveux de lin",
                     artists = "Jeneba Kanneh-Mason",
                     durationMs = 52_000L,
-                    artwork = ArtworkPalette(Color(0xFF172E32), Color(0xFF396D73), Color(0xFFB5E2FA), "JKM"),
+                    artwork = ArtworkPalette(Color(0xFF172E32), Color(0xFF396D73), Color(0xFFB5E2FA), "JKM", "https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/65/c1/40/65c140d7-7b8d-d406-ff7a-5b4a920c0686/00028943577328.rgb.jpg/600x600bb.jpg"),
                     previewBaseFreqHz = 369.99, // F#4
                     traits = listOf(AudioTrait.LOSSLESS, AudioTrait.DOLBY_ATMOS),
                     recordLabel = "Sony Classical",
@@ -459,7 +459,7 @@ object ClassicalDemoCatalog {
             artists = "Yuja Wang, Los Angeles Philharmonic, Gustavo Dudamel",
             year = 2024,
             recordLabel = "Deutsche Grammophon",
-            artwork = ArtworkPalette(Color(0xFF211C35), Color(0xFF5A3B7A), Color(0xFFE0B1CB), "YW"),
+            artwork = ArtworkPalette(Color(0xFF211C35), Color(0xFF5A3B7A), Color(0xFFE0B1CB), "YW", "https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/9b/bb/98/9bbb98b7-86c5-f75d-a2af-06dd5c3ef431/4260716431123.png/600x600bb.jpg"),
             traits = listOf(AudioTrait.HI_RES_LOSSLESS, AudioTrait.DOLBY_ATMOS),
             tracks = listOf(
                 MovementTrack(
@@ -475,7 +475,7 @@ object ClassicalDemoCatalog {
                     conductor = "Gustavo Dudamel",
                     orchestra = "Los Angeles Philharmonic",
                     durationMs = 66_000L,
-                    artwork = ArtworkPalette(Color(0xFF211C35), Color(0xFF5A3B7A), Color(0xFFE0B1CB), "YW"),
+                    artwork = ArtworkPalette(Color(0xFF211C35), Color(0xFF5A3B7A), Color(0xFFE0B1CB), "YW", "https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/9b/bb/98/9bbb98b7-86c5-f75d-a2af-06dd5c3ef431/4260716431123.png/600x600bb.jpg"),
                     previewBaseFreqHz = 233.08, // Bb3
                     traits = listOf(AudioTrait.HI_RES_LOSSLESS, AudioTrait.DOLBY_ATMOS),
                     recordLabel = "Deutsche Grammophon",
@@ -494,7 +494,7 @@ object ClassicalDemoCatalog {
             curator = "Apple Music Classical",
             updatedLabel = "UPDATED 2 DAYS AGO",
             editorialNotes = "When you’re hosting an intimate gathering, any music you choose needs to complement the mood without breaking the atmosphere. So, allow us to take you from welcome drinks through to coffee and chocolates with this perfect selection of music from across the classical spectrum.",
-            artwork = ArtworkPalette(Color(0xFF2B2129), Color(0xFF7D3C4A), Color(0xFFF6D5B0), "CDP"),
+            artwork = ArtworkPalette(Color(0xFF2B2129), Color(0xFF7D3C4A), Color(0xFFF6D5B0), "CDP", "https://is1-ssl.mzstatic.com/image/thumb/Music/09/68/45/mzi.unozxwqo.jpg/600x600bb.jpg"),
             trackIds = listOf("trk_chaminade_op107", "trk_goldberg_aria", "trk_debussy_flaxen", "trk_olafsson_aria"),
         ),
         ClassicalPlaylist(
@@ -504,7 +504,7 @@ object ClassicalDemoCatalog {
             curator = "Apple Music Classical",
             updatedLabel = "UPDATED THIS WEEK",
             editorialNotes = "Unwind with luminous solo piano miniatures spanning Bach, Debussy, Chopin, and modern meditative acoustics.",
-            artwork = ArtworkPalette(Color(0xFF1A2A3A), Color(0xFF3E6B89), Color(0xFFD9ECF2), "PC"),
+            artwork = ArtworkPalette(Color(0xFF1A2A3A), Color(0xFF3E6B89), Color(0xFFD9ECF2), "PC", "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/a6/a0/66/a6a066db-7497-e103-96f0-3d5e13392484/886444454940.jpg/600x600bb.jpg"),
             trackIds = listOf("trk_debussy_flaxen", "trk_goldberg_aria", "trk_goldberg_v1", "trk_olafsson_aria"),
         ),
         ClassicalPlaylist(
@@ -514,7 +514,7 @@ object ClassicalDemoCatalog {
             curator = "Apple Music Classical",
             updatedLabel = "ESSENTIAL COLLECTION",
             editorialNotes = "From the architectural mastery of the Goldberg Variations to radiant orchestral suites, explore Bach's defining recordings.",
-            artwork = ArtworkPalette(Color(0xFF2C221C), Color(0xFF6B4C38), Color(0xFFE7C496), "JSB"),
+            artwork = ArtworkPalette(Color(0xFF2C221C), Color(0xFF6B4C38), Color(0xFFE7C496), "JSB", "https://is1-ssl.mzstatic.com/image/thumb/Music112/v4/a9/52/4d/a9524d7e-631b-ece3-cf70-cf37023e8251/886443710016.jpg/600x600bb.jpg"),
             trackIds = listOf("trk_goldberg_aria", "trk_goldberg_v1", "trk_goldberg_v2", "trk_goldberg_v3"),
         ),
         ClassicalPlaylist(
@@ -524,21 +524,21 @@ object ClassicalDemoCatalog {
             curator = "Apple Music Classical",
             updatedLabel = "YEAR-END SELECTION",
             editorialNotes = "The year's most acclaimed symphonic, concerto, and solo recordings in Hi-Res Lossless and Spatial Audio.",
-            artwork = ArtworkPalette(Color(0xFF3D1122), Color(0xFFB5213D), Color(0xFFFFD6DF), "26"),
+            artwork = ArtworkPalette(Color(0xFF3D1122), Color(0xFFB5213D), Color(0xFFFFD6DF), "26", "https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/be/2f/23/be2f2312-5801-cf87-99da-b2107f73bc14/23UMGIM60590.rgb.jpg/600x600bb.jpg"),
             trackIds = listOf("trk_beeth5_1", "trk_rach2_1", "trk_goldberg_aria", "trk_chaminade_op107"),
         ),
     )
 
     val browseCategories = listOf(
-        BrowseCategory("album_year", "Album of the Year", "Awarded recordings", ArtworkPalette(Color(0xFF3B1524), Color(0xFF9E213C), Color(0xFFFFB5C2), "★")),
-        BrowseCategory("instruments", "Instruments", "Piano, Flute, Cello & more", ArtworkPalette(Color(0xFF1F2B3A), Color(0xFF47698C), Color(0xFFBFD9F5), "♪")),
-        BrowseCategory("composers", "Composers", "Baroque to Contemporary", ArtworkPalette(Color(0xFF2E241E), Color(0xFF6B4D3A), Color(0xFFE9C9A0), "C")),
-        BrowseCategory("periods", "Periods", "Baroque, Classical, Romantic", ArtworkPalette(Color(0xFF292138), Color(0xFF5D4682), Color(0xFFD9C5FF), "P")),
-        BrowseCategory("genres", "Genres", "Symphony, Concerto, Opera", ArtworkPalette(Color(0xFF1C312D), Color(0xFF3D7066), Color(0xFFB5E8DC), "G")),
-        BrowseCategory("conductors", "Conductors", "Nézet-Séguin, Dudamel, Järvi", ArtworkPalette(Color(0xFF3A2424), Color(0xFF7D4545), Color(0xFFF2C2C2), "𝄞")),
-        BrowseCategory("orchestras", "Orchestras", "Vienna, COE, LA Phil", ArtworkPalette(Color(0xFF262A36), Color(0xFF4F5A78), Color(0xFFCBD5F5), "O")),
-        BrowseCategory("soloists", "Soloists", "Yunchan Lim, Ólafsson, Wang", ArtworkPalette(Color(0xFF33261A), Color(0xFF785735), Color(0xFFF5D8B3), "S")),
-        BrowseCategory("ensembles", "Ensembles", "Quartets & Chamber Groups", ArtworkPalette(Color(0xFF1E2D35), Color(0xFF3F6878), Color(0xFFB6E3F4), "E")),
-        BrowseCategory("choirs", "Choirs", "Sacred & Choral Works", ArtworkPalette(Color(0xFF2E1E2E), Color(0xFF6B3E6B), Color(0xFFF0C4F0), "♫")),
+        BrowseCategory("album_year", "Album of the Year", "Awarded recordings", ArtworkPalette(Color(0xFF3B1524), Color(0xFF9E213C), Color(0xFFFFB5C2), "★", "https://is1-ssl.mzstatic.com/image/thumb/Music122/v4/ad/0d/cf/ad0dcf6f-e7b2-731f-b4e4-84a271749bf6/06UMGIM53928.rgb.jpg/600x600bb.jpg")),
+        BrowseCategory("instruments", "Instruments", "Piano, Flute, Cello & more", ArtworkPalette(Color(0xFF1F2B3A), Color(0xFF47698C), Color(0xFFBFD9F5), "♪", "https://is1-ssl.mzstatic.com/image/thumb/Music124/v4/6c/7f/97/6c7f97f1-9f13-59f8-8c48-2488c14aea4e/814337016630-album-artwork.jpg/600x600bb.jpg")),
+        BrowseCategory("composers", "Composers", "Baroque to Contemporary", ArtworkPalette(Color(0xFF2E241E), Color(0xFF6B4D3A), Color(0xFFE9C9A0), "C", "https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/a7/e2/80/a7e280c9-aec1-1fc8-a09e-adb8e780ae87/06UMGIM39020.rgb.jpg/600x600bb.jpg")),
+        BrowseCategory("periods", "Periods", "Baroque, Classical, Romantic", ArtworkPalette(Color(0xFF292138), Color(0xFF5D4682), Color(0xFFD9C5FF), "P", "https://is1-ssl.mzstatic.com/image/thumb/Music123/v4/c1/25/6a/c1256a2c-c078-aae6-1b8a-e0e2ad84cd2c/5054197401985.jpg/600x600bb.jpg")),
+        BrowseCategory("genres", "Genres", "Symphony, Concerto, Opera", ArtworkPalette(Color(0xFF1C312D), Color(0xFF3D7066), Color(0xFFB5E8DC), "G", "https://is1-ssl.mzstatic.com/image/thumb/Music114/v4/2e/7b/9c/2e7b9c05-38bb-27ca-9fd0-895c5a9fcea3/19UMGIM40152.rgb.jpg/600x600bb.jpg")),
+        BrowseCategory("conductors", "Conductors", "Nézet-Séguin, Dudamel, Järvi", ArtworkPalette(Color(0xFF3A2424), Color(0xFF7D4545), Color(0xFFF2C2C2), "𝄞", "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/ae/1e/54/ae1e54c0-5eda-7296-4122-a22bf6a53f87/21UMGIM26347.rgb.jpg/600x600bb.jpg")),
+        BrowseCategory("orchestras", "Orchestras", "Vienna, COE, LA Phil", ArtworkPalette(Color(0xFF262A36), Color(0xFF4F5A78), Color(0xFFCBD5F5), "O", "https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/b2/9f/75/b29f755e-8db3-f592-dba4-796a6be58814/825646348275.jpg/600x600bb.jpg")),
+        BrowseCategory("soloists", "Soloists", "Yunchan Lim, Ólafsson, Wang", ArtworkPalette(Color(0xFF33261A), Color(0xFF785735), Color(0xFFF5D8B3), "S", "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/ea/89/62/ea896287-c5d4-ae44-79a2-4b6ab3491cab/00028948339570.rgb.jpg/600x600bb.jpg")),
+        BrowseCategory("ensembles", "Ensembles", "Quartets & Chamber Groups", ArtworkPalette(Color(0xFF1E2D35), Color(0xFF3F6878), Color(0xFFB6E3F4), "E", "https://is1-ssl.mzstatic.com/image/thumb/Music114/v4/d8/b3/14/d8b3148f-310a-4dec-26a2-a1a7f55309f6/00028944707526.rgb.jpg/600x600bb.jpg")),
+        BrowseCategory("choirs", "Choirs", "Sacred & Choral Works", ArtworkPalette(Color(0xFF2E1E2E), Color(0xFF6B3E6B), Color(0xFFF0C4F0), "♫", "https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/70/2e/91/702e914a-cd03-b5c5-4c9a-b017b2ceedb3/041-SqBig.jpg/600x600bb.jpg")),
     )
 }

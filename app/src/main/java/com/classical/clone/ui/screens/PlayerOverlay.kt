@@ -83,6 +83,10 @@ import com.classical.clone.ui.theme.ClassicalDimens
 import com.classical.clone.ui.theme.ClassicalMotion
 import com.classical.clone.ui.theme.LocalClassicalColors
 import com.classical.clone.ui.theme.LocalClassicalTypography
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import coil.compose.AsyncImage
+import com.classical.clone.R
 
 // Exact 64.0dp Mini-Player docked directly above the 80dp bottom nav bar
 @Composable
@@ -132,7 +136,7 @@ fun ClassicalMiniPlayer(
             }
             IconButton(onClick = onTogglePlay, modifier = Modifier.size(48.dp)) {
                 Icon(
-                    imageVector = if (playback.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    painter = painterResource(if (playback.isPlaying) R.drawable.ic_pause else R.drawable.ic_play),
                     contentDescription = if (playback.isPlaying) "Pause" else "Play",
                     tint = colors.labelPrimary,
                     modifier = Modifier.size(30.dp),
@@ -140,7 +144,7 @@ fun ClassicalMiniPlayer(
             }
             IconButton(onClick = onNext, modifier = Modifier.size(48.dp)) {
                 Icon(
-                    imageVector = Icons.Rounded.SkipNext,
+                    painter = painterResource(R.drawable.ic_forward_small),
                     contentDescription = "Next track",
                     tint = colors.labelPrimary,
                     modifier = Modifier.size(30.dp),
@@ -203,16 +207,10 @@ fun ExpandedNowPlayingOverlay(
                 )
             },
     ) {
-        // Dynamic blurred artwork backdrop (RenderEffect BlurEffect TileMode.Decal on API 31+)
+        // Dynamic blurred real album artwork ambient backdrop (RenderEffect BlurEffect on API 31+)
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .graphicsLayer {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        renderEffect = BlurEffect(95f, 95f, TileMode.Decal)
-                    }
-                    alpha = 0.72f
-                }
                 .background(
                     Brush.radialGradient(
                         colors = listOf(
@@ -222,7 +220,25 @@ fun ExpandedNowPlayingOverlay(
                         ),
                     ),
                 ),
-        )
+        ) {
+            if (!track.artwork.uri.isNullOrBlank()) {
+                AsyncImage(
+                    model = track.artwork.uri,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            scaleX = 1.35f
+                            scaleY = 1.35f
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                renderEffect = BlurEffect(125f, 125f, TileMode.Decal)
+                            }
+                            alpha = 0.82f
+                        },
+                )
+            }
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -275,14 +291,14 @@ fun ExpandedNowPlayingOverlay(
                     }
                     IconButton(onClick = onToggleFavorite, modifier = Modifier.size(44.dp)) {
                         Icon(
-                            imageVector = if (isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                            painter = painterResource(if (isFavorite) R.drawable.ic_player_favorite_fill else R.drawable.ic_player_favorite_empty),
                             contentDescription = "Favorite",
                             tint = if (isFavorite) Color(0xFFFF4245) else Color.White,
                         )
                     }
                     Box {
                         IconButton(onClick = { showMoreMenu = true }, modifier = Modifier.size(44.dp)) {
-                            Icon(Icons.Rounded.MoreHoriz, contentDescription = "More options", tint = Color.White)
+                            Icon(painterResource(R.drawable.ic_more), contentDescription = "More options", tint = Color.White)
                         }
                         PlayerOverflowMenu(
                             expanded = showMoreMenu,
@@ -342,14 +358,14 @@ fun ExpandedNowPlayingOverlay(
                                 }
                                 IconButton(onClick = onToggleFavorite, modifier = Modifier.size(44.dp)) {
                                     Icon(
-                                        imageVector = if (isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                                        painter = painterResource(if (isFavorite) R.drawable.ic_player_favorite_fill else R.drawable.ic_player_favorite_empty),
                                         contentDescription = "Favorite",
                                         tint = if (isFavorite) Color(0xFFFF4245) else Color.White,
                                     )
                                 }
                                 Box {
                                     IconButton(onClick = { showMoreMenu = true }, modifier = Modifier.size(44.dp)) {
-                                        Icon(Icons.Rounded.MoreHoriz, contentDescription = "More options", tint = Color.White)
+                                        Icon(painterResource(R.drawable.ic_more), contentDescription = "More options", tint = Color.White)
                                     }
                                     PlayerOverflowMenu(
                                         expanded = showMoreMenu,
@@ -384,10 +400,10 @@ fun ExpandedNowPlayingOverlay(
                                             .padding(horizontal = 16.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
-                                        Icon(Icons.Rounded.MenuBook, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+                                        Icon(painterResource(R.drawable.ic_booklet_player_metadata), contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
                                         Spacer(Modifier.width(14.dp))
                                         Text("Album Booklet", style = typo.headline, color = Color.White, modifier = Modifier.weight(1f))
-                                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = Color.White.copy(alpha = 0.7f))
+                                        Icon(painterResource(R.drawable.ic_chevron_small), contentDescription = null, tint = Color.White.copy(alpha = 0.7f))
                                     }
                                 }
                             }
@@ -464,7 +480,7 @@ fun ExpandedNowPlayingOverlay(
                                     IconButton(onClick = onCycleRepeat, modifier = Modifier.size(48.dp)) {
                                         val tint = if (playback.repeatMode == RepeatMode.OFF) Color.White.copy(alpha = 0.5f) else Color(0xFFFF4245)
                                         Icon(
-                                            imageVector = if (playback.repeatMode == RepeatMode.ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+                                            painter = painterResource(when (playback.repeatMode) { RepeatMode.ONE -> R.drawable.ic_player_repeat_one_selected; RepeatMode.ALL -> R.drawable.ic_player_repeat_all_selected; RepeatMode.OFF -> R.drawable.ic_player_repeat }),
                                             contentDescription = "Repeat",
                                             tint = tint,
                                         )
@@ -543,18 +559,18 @@ fun ExpandedNowPlayingOverlay(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = onPrev, modifier = Modifier.size(64.dp)) {
-                    Icon(Icons.Rounded.FastRewind, contentDescription = "Previous track", tint = Color.White, modifier = Modifier.size(38.dp))
+                    Icon(painterResource(R.drawable.ic_rewind), contentDescription = "Previous track", tint = Color.White, modifier = Modifier.size(38.dp))
                 }
                 IconButton(onClick = onTogglePlay, modifier = Modifier.size(64.dp)) {
                     Icon(
-                        imageVector = if (playback.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        painter = painterResource(if (playback.isPlaying) R.drawable.ic_pause else R.drawable.ic_play),
                         contentDescription = if (playback.isPlaying) "Pause" else "Play",
                         tint = Color.White,
                         modifier = Modifier.size(46.dp),
                     )
                 }
                 IconButton(onClick = onNext, modifier = Modifier.size(64.dp)) {
-                    Icon(Icons.Rounded.FastForward, contentDescription = "Next track", tint = Color.White, modifier = Modifier.size(38.dp))
+                    Icon(painterResource(R.drawable.ic_forward), contentDescription = "Next track", tint = Color.White, modifier = Modifier.size(38.dp))
                 }
             }
 
@@ -567,24 +583,24 @@ fun ExpandedNowPlayingOverlay(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 PlayerBottomToggleIcon(
-                    icon = Icons.Rounded.Info,
+                    iconRes = if (tabMode == PlayerTabMode.INFO) R.drawable.ic_player_info_selected else R.drawable.ic_player_info,
                     contentDescription = "Info",
                     selected = tabMode == PlayerTabMode.INFO,
                     onClick = { onToggleMode(PlayerTabMode.INFO) },
                 )
                 if (track.listeningGuide.isNotEmpty()) {
                     PlayerBottomToggleIcon(
-                        icon = Icons.Rounded.MenuBook,
+                        iconRes = if (tabMode == PlayerTabMode.LISTENING_GUIDE) R.drawable.ic_player_listening_guide_selected else R.drawable.ic_player_listening_guide,
                         contentDescription = "Listening Guide",
                         selected = tabMode == PlayerTabMode.LISTENING_GUIDE,
                         onClick = { onToggleMode(PlayerTabMode.LISTENING_GUIDE) },
                     )
                 }
                 IconButton(onClick = onOpenCast, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.Rounded.Cast, contentDescription = "Cast", tint = Color.White.copy(alpha = 0.78f), modifier = Modifier.size(26.dp))
+                    Icon(painterResource(R.drawable.ic_cast), contentDescription = "Cast", tint = Color.White.copy(alpha = 0.78f), modifier = Modifier.size(26.dp))
                 }
                 PlayerBottomToggleIcon(
-                    icon = Icons.AutoMirrored.Rounded.QueueMusic,
+                    iconRes = if (tabMode == PlayerTabMode.QUEUE) R.drawable.ic_player_queue_selected else R.drawable.ic_player_queue,
                     contentDescription = "Queue",
                     selected = tabMode == PlayerTabMode.QUEUE,
                     onClick = { onToggleMode(PlayerTabMode.QUEUE) },
@@ -596,7 +612,7 @@ fun ExpandedNowPlayingOverlay(
 
 @Composable
 private fun PlayerBottomToggleIcon(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    iconRes: Int,
     contentDescription: String,
     selected: Boolean,
     onClick: () -> Unit,
@@ -610,7 +626,7 @@ private fun PlayerBottomToggleIcon(
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            imageVector = icon,
+            painter = painterResource(iconRes),
             contentDescription = contentDescription,
             tint = if (selected) Color.White else Color.White.copy(alpha = 0.72f),
             modifier = Modifier.size(26.dp),

@@ -67,6 +67,8 @@ import com.classical.clone.ui.components.formatTimecode
 import com.classical.clone.ui.theme.ClassicalDimens
 import com.classical.clone.ui.theme.LocalClassicalColors
 import com.classical.clone.ui.theme.LocalClassicalTypography
+import androidx.compose.ui.res.painterResource
+import com.classical.clone.R
 
 @Composable
 fun ComposerDetailScreen(
@@ -201,7 +203,7 @@ fun ComposerDetailScreen(
                         }
                         Text(work.recordingsCount.toString(), style = typo.subhead, color = colors.labelSecondary)
                         Spacer(Modifier.width(6.dp))
-                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = colors.labelTertiary, modifier = Modifier.size(18.dp))
+                        Icon(painterResource(R.drawable.ic_chevron_small), contentDescription = null, tint = colors.labelTertiary, modifier = Modifier.size(18.dp))
                     }
                     ClassicalDivider()
                 }
@@ -227,7 +229,7 @@ fun ComposerDetailScreen(
                             Text(rec.title, style = typo.headline, color = colors.labelPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text("${rec.artists} · ${rec.year}", style = typo.footnote, color = colors.labelSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = colors.labelTertiary)
+                        Icon(painterResource(R.drawable.ic_chevron_small), contentDescription = null, tint = colors.labelTertiary)
                     }
                     ClassicalDivider(startIndent = 84.dp)
                 }
@@ -245,10 +247,10 @@ fun ComposerDetailScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = Color.White)
+                Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back", tint = Color.White)
             }
             IconButton(onClick = { onMessage("Shared ${composer.name}") }, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.Rounded.Share, contentDescription = "Share", tint = Color.White, modifier = Modifier.size(22.dp))
+                Icon(painterResource(R.drawable.ic_share), contentDescription = "Share", tint = Color.White, modifier = Modifier.size(22.dp))
             }
         }
     }
@@ -285,10 +287,10 @@ fun WorkDetailScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = colors.accentPink)
+                Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back", tint = colors.accentPink)
             }
             IconButton(onClick = { onMessage("Shared ${work.title}") }, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.Rounded.Share, contentDescription = "Share", tint = colors.accentPink, modifier = Modifier.size(22.dp))
+                Icon(painterResource(R.drawable.ic_share), contentDescription = "Share", tint = colors.accentPink, modifier = Modifier.size(22.dp))
             }
         }
 
@@ -303,7 +305,7 @@ fun WorkDetailScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(work.composerName, style = typo.title3, color = colors.accentPink)
-                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = colors.accentPink, modifier = Modifier.size(20.dp))
+                        Icon(painterResource(R.drawable.ic_chevron_small), contentDescription = null, tint = colors.accentPink, modifier = Modifier.size(20.dp))
                     }
                     Spacer(Modifier.height(4.dp))
                     Text(work.title, style = typo.largeTitleSerif, color = colors.labelPrimary)
@@ -346,7 +348,7 @@ fun WorkDetailScreen(
                             Text(editorsChoice.artists, style = typo.headline, color = colors.labelPrimary, maxLines = 1)
                             if (editorsChoice.traits.contains(AudioTrait.LISTENING_GUIDE)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Rounded.MenuBook, contentDescription = null, tint = colors.labelSecondary, modifier = Modifier.size(13.dp))
+                                    Icon(painterResource(R.drawable.ic_booklet_player_metadata), contentDescription = null, tint = colors.labelSecondary, modifier = Modifier.size(13.dp))
                                     Spacer(Modifier.width(4.dp))
                                     Text("Listening Guides", style = typo.caption1, color = colors.labelSecondary)
                                 }
@@ -379,7 +381,7 @@ fun WorkDetailScreen(
                         Text(rec.artists, style = typo.headline, color = colors.labelPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text("${rec.year} · ${rec.tracks.size} track${if (rec.tracks.size == 1) "" else "s"}", style = typo.footnote, color = colors.labelSecondary)
                     }
-                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = colors.labelTertiary)
+                    Icon(painterResource(R.drawable.ic_chevron_small), contentDescription = null, tint = colors.labelTertiary)
                 }
                 ClassicalDivider(startIndent = 82.dp)
             }
@@ -424,22 +426,22 @@ fun RecordingDetailScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = colors.accentPink)
+                Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back", tint = colors.accentPink)
             }
             Spacer(Modifier.weight(1f))
             IconButton(onClick = onOpenCast, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.Rounded.Cast, contentDescription = "Cast", tint = colors.accentPink, modifier = Modifier.size(22.dp))
+                Icon(painterResource(R.drawable.ic_cast), contentDescription = "Cast", tint = colors.accentPink, modifier = Modifier.size(22.dp))
             }
             IconButton(onClick = onToggleLibrary, modifier = Modifier.size(48.dp)) {
                 Icon(
-                    imageVector = if (inLibrary) Icons.Rounded.Check else Icons.Rounded.Add,
+                    painter = painterResource(if (inLibrary) R.drawable.ic_added_to_library else R.drawable.ic_add),
                     contentDescription = if (inLibrary) "Remove from library" else "Add to library",
                     tint = colors.accentPink,
                 )
             }
             Box {
                 IconButton(onClick = { showTopMore = true }, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.Rounded.MoreVert, contentDescription = "More options", tint = colors.accentPink)
+                    Icon(painterResource(R.drawable.ic_more), contentDescription = "More options", tint = colors.accentPink)
                 }
                 DropdownMenu(
                     expanded = showTopMore,
@@ -563,7 +565,7 @@ fun RecordingDetailScreen(
                     )
                     Box {
                         IconButton(onClick = { showTrackMenu = true }, modifier = Modifier.size(48.dp)) {
-                            Icon(Icons.Rounded.MoreHoriz, contentDescription = "Track options", tint = colors.labelSecondary)
+                            Icon(painterResource(R.drawable.ic_more), contentDescription = "Track options", tint = colors.labelSecondary)
                         }
                         DropdownMenu(
                             expanded = showTrackMenu,
@@ -697,7 +699,7 @@ fun PlaylistDetailScreen(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
                         )
-                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = colors.labelTertiary, modifier = Modifier.size(16.dp))
+                        Icon(painterResource(R.drawable.ic_chevron_small), contentDescription = null, tint = colors.labelTertiary, modifier = Modifier.size(16.dp))
                     }
                     // Track row with 48dp thumb + duration + overflow menu
                     Row(
@@ -729,7 +731,7 @@ fun PlaylistDetailScreen(
                         Text(formatTimecode(track.durationMs), style = typo.timecode, color = colors.labelSecondary)
                         Box {
                             IconButton(onClick = { showTrackMenu = true }, modifier = Modifier.size(48.dp)) {
-                                Icon(Icons.Rounded.MoreHoriz, contentDescription = "Track options", tint = colors.labelSecondary)
+                                Icon(painterResource(R.drawable.ic_more), contentDescription = "Track options", tint = colors.labelSecondary)
                             }
                             DropdownMenu(
                                 expanded = showTrackMenu,
@@ -771,15 +773,15 @@ fun PlaylistDetailScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = Color.White)
+                Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back", tint = Color.White)
             }
             Spacer(Modifier.weight(1f))
             IconButton(onClick = onOpenCast, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.Rounded.Cast, contentDescription = "Cast", tint = Color.White, modifier = Modifier.size(22.dp))
+                Icon(painterResource(R.drawable.ic_cast), contentDescription = "Cast", tint = Color.White, modifier = Modifier.size(22.dp))
             }
             Box {
                 IconButton(onClick = { showTopMore = true }, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.Rounded.MoreVert, contentDescription = "More options", tint = Color.White)
+                    Icon(painterResource(R.drawable.ic_more), contentDescription = "More options", tint = Color.White)
                 }
                 DropdownMenu(
                     expanded = showTopMore,
@@ -822,7 +824,7 @@ fun SeeAllRecordingsScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = colors.accentPink)
+                Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back", tint = colors.accentPink)
             }
             Text(title, style = typo.headlineBold, color = colors.labelPrimary)
         }
@@ -846,7 +848,7 @@ fun SeeAllRecordingsScreen(
                         Text(rec.title, style = typo.headline, color = colors.labelPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text("${rec.composerName} · ${rec.artists}", style = typo.footnote, color = colors.labelSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = colors.labelTertiary)
+                    Icon(painterResource(R.drawable.ic_chevron_small), contentDescription = null, tint = colors.labelTertiary)
                 }
                 ClassicalDivider(startIndent = 84.dp)
             }
