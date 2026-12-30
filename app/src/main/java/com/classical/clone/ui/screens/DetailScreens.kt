@@ -20,16 +20,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Cast
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.MenuBook
-import androidx.compose.material.icons.rounded.MoreHoriz
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.Share
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -42,14 +33,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.classical.clone.AppUiState
 import com.classical.clone.ClassicalRoute
+import com.classical.clone.R
 import com.classical.clone.data.AudioTrait
 import com.classical.clone.data.ClassicalDemoCatalog
 import com.classical.clone.data.ClassicalPlaylist
@@ -60,6 +56,7 @@ import com.classical.clone.data.Work
 import com.classical.clone.ui.components.AudioTraitsInlineRow
 import com.classical.clone.ui.components.ClassicalArtwork
 import com.classical.clone.ui.components.ClassicalDivider
+import com.classical.clone.ui.components.ClassicalMenuIcon
 import com.classical.clone.ui.components.ClassicalPlayPill
 import com.classical.clone.ui.components.ClassicalSectionHeading
 import com.classical.clone.ui.components.DancingEqualizerBars
@@ -67,9 +64,6 @@ import com.classical.clone.ui.components.formatTimecode
 import com.classical.clone.ui.theme.ClassicalDimens
 import com.classical.clone.ui.theme.LocalClassicalColors
 import com.classical.clone.ui.theme.LocalClassicalTypography
-import androidx.compose.ui.res.painterResource
-import com.classical.clone.R
-import com.classical.clone.ui.components.ClassicalMenuIcon
 
 @Composable
 fun ComposerDetailScreen(
@@ -97,7 +91,6 @@ fun ComposerDetailScreen(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 160.dp),
         ) {
-            // Exact 301dp portrait header (artistHeaderUberArtwork) with feathered scrim
             item(key = "comp_header") {
                 Box(
                     modifier = Modifier
@@ -141,7 +134,6 @@ fun ComposerDetailScreen(
                 }
             }
 
-            // Bio preview + MORE
             item(key = "comp_bio") {
                 Column(
                     modifier = Modifier
@@ -150,11 +142,10 @@ fun ComposerDetailScreen(
                         .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 14.dp),
                 ) {
                     Text(composer.bio, style = typo.subhead, color = colors.labelSecondary, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                    Text("MORE", style = typo.caption2Bold, color = colors.accentPink, modifier = Modifier.align(Alignment.End))
+                    Text("MORE", style = typo.caption2Bold, color = colors.labelPrimary, modifier = Modifier.align(Alignment.End))
                 }
             }
 
-            // Editor's Choice (listItemPlayable: 102dp art + Play pill)
             if (featuredPl != null) {
                 item(key = "comp_editors_choice") {
                     Row(
@@ -288,10 +279,10 @@ fun WorkDetailScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back", tint = colors.accentPink)
+                Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back", tint = colors.labelPrimary)
             }
             IconButton(onClick = { onMessage("Shared ${work.title}") }, modifier = Modifier.size(48.dp)) {
-                Icon(painterResource(R.drawable.ic_share), contentDescription = "Share", tint = colors.accentPink, modifier = Modifier.size(22.dp))
+                Icon(painterResource(R.drawable.ic_share), contentDescription = "Share", tint = colors.labelPrimary, modifier = Modifier.size(22.dp))
             }
         }
 
@@ -305,8 +296,8 @@ fun WorkDetailScreen(
                         modifier = Modifier.clickable { onNavigate(ClassicalRoute.ComposerDetail(work.composerId)) },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(work.composerName, style = typo.title3, color = colors.accentPink)
-                        Icon(painterResource(R.drawable.ic_chevron_small), contentDescription = null, tint = colors.accentPink, modifier = Modifier.size(20.dp))
+                        Text(work.composerName, style = typo.title3, color = colors.labelPrimary)
+                        Icon(painterResource(R.drawable.ic_chevron_small), contentDescription = null, tint = colors.labelSecondary, modifier = Modifier.size(20.dp))
                     }
                     Spacer(Modifier.height(4.dp))
                     Text(work.title, style = typo.largeTitleSerif, color = colors.labelPrimary)
@@ -321,7 +312,7 @@ fun WorkDetailScreen(
                             maxLines = 4,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        Text("MORE", style = typo.caption2Bold, color = colors.accentPink, modifier = Modifier.align(Alignment.End))
+                        Text("MORE", style = typo.caption2Bold, color = colors.labelPrimary, modifier = Modifier.align(Alignment.End))
                     }
                 }
             }
@@ -419,6 +410,7 @@ fun RecordingDetailScreen(
             .background(colors.background)
             .statusBarsPadding(),
     ) {
+        // Exact Recording Detail top bar (1000149585): Black Back, Cast, Add, More icons
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -427,22 +419,22 @@ fun RecordingDetailScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back", tint = colors.accentPink)
+                Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back", tint = colors.labelPrimary)
             }
             Spacer(Modifier.weight(1f))
             IconButton(onClick = onOpenCast, modifier = Modifier.size(48.dp)) {
-                Icon(painterResource(R.drawable.ic_cast), contentDescription = "Cast", tint = colors.accentPink, modifier = Modifier.size(22.dp))
+                Icon(painterResource(R.drawable.ic_cast), contentDescription = "Cast", tint = colors.labelPrimary, modifier = Modifier.size(22.dp))
             }
             IconButton(onClick = onToggleLibrary, modifier = Modifier.size(48.dp)) {
                 Icon(
                     painter = painterResource(if (inLibrary) R.drawable.ic_added_to_library else R.drawable.ic_add),
                     contentDescription = if (inLibrary) "Remove from library" else "Add to library",
-                    tint = colors.accentPink,
+                    tint = colors.labelPrimary,
                 )
             }
             Box {
                 IconButton(onClick = { showTopMore = true }, modifier = Modifier.size(48.dp)) {
-                    Icon(painterResource(R.drawable.ic_more), contentDescription = "More options", tint = colors.accentPink)
+                    Icon(painterResource(R.drawable.ic_more), contentDescription = "More options", tint = colors.labelPrimary)
                 }
                 DropdownMenu(
                     expanded = showTopMore,
@@ -451,24 +443,24 @@ fun RecordingDetailScreen(
                 ) {
                     DropdownMenuItem(
                         text = { Text(if (inLibrary) "Remove from Library" else "Add to Library", style = typo.body, color = colors.labelPrimary) },
-                        leadingIcon = { ClassicalMenuIcon(if (inLibrary) R.drawable.ic_menu_checkmark else R.drawable.ic_add) },
+                        trailingIcon = { ClassicalMenuIcon(if (inLibrary) R.drawable.ic_menu_checkmark else R.drawable.ic_add) },
                         onClick = { showTopMore = false; onToggleLibrary() },
                     )
                     if (recording.booklet != null) {
                         DropdownMenuItem(
                             text = { Text("View Album Booklet", style = typo.body, color = colors.labelPrimary) },
-                            leadingIcon = { ClassicalMenuIcon(R.drawable.ic_booklet_menu) },
+                            trailingIcon = { ClassicalMenuIcon(R.drawable.ic_booklet_menu) },
                             onClick = { showTopMore = false; onOpenBooklet() },
                         )
                     }
                     DropdownMenuItem(
                         text = { Text("Go to Composer", style = typo.body, color = colors.labelPrimary) },
-                        leadingIcon = { ClassicalMenuIcon(R.drawable.ic_composers_small) },
+                        trailingIcon = { ClassicalMenuIcon(R.drawable.ic_composers_small) },
                         onClick = { showTopMore = false; onNavigate(ClassicalRoute.ComposerDetail(recording.composerId)) },
                     )
                     DropdownMenuItem(
                         text = { Text("Share", style = typo.body, color = colors.labelPrimary) },
-                        leadingIcon = { ClassicalMenuIcon(R.drawable.ic_share) },
+                        trailingIcon = { ClassicalMenuIcon(R.drawable.ic_share) },
                         onClick = { showTopMore = false; onMessage("Shared ${recording.title}") },
                     )
                 }
@@ -479,7 +471,7 @@ fun RecordingDetailScreen(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 160.dp),
         ) {
-            // Exact centered 375dp headerRecording (167dp square art + 15dp elevation)
+            // Exact centered headerRecording (1000149585): New York Serif title, black artist name, full-pill black Play button
             item(key = "rec_header") {
                 Column(
                     modifier = Modifier
@@ -505,7 +497,7 @@ fun RecordingDetailScreen(
                     Spacer(Modifier.height(4.dp))
                     Text(
                         text = recording.title,
-                        style = typo.title3Bold,
+                        style = typo.title2BoldSerif,
                         color = colors.labelPrimary,
                         textAlign = TextAlign.Center,
                     )
@@ -513,7 +505,7 @@ fun RecordingDetailScreen(
                     Text(
                         text = recording.artists,
                         style = typo.title3,
-                        color = colors.accentPink,
+                        color = colors.labelPrimary,
                         textAlign = TextAlign.Center,
                     )
                     Spacer(Modifier.height(8.dp))
@@ -529,7 +521,33 @@ fun RecordingDetailScreen(
                 ClassicalDivider(startIndent = 0.dp)
             }
 
-            // Movement tracklist (75.4dp base row, x = 35dp start, tabular duration, 48dp overflow)
+            // Bold composer/work group heading above tracklist (1000149585)
+            item(key = "rec_work_group_hdr") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onNavigate(ClassicalRoute.WorkDetail(recording.workId)) }
+                        .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "${recording.composerShort}: ${recording.title}",
+                        style = typo.subhead.copy(fontWeight = FontWeight.Bold),
+                        color = colors.labelPrimary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Icon(
+                        painter = painterResource(R.drawable.ic_chevron_small),
+                        contentDescription = null,
+                        tint = colors.labelTertiary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+
+            // Movement tracklist
             itemsIndexed(recording.tracks, key = { _, t -> t.id }) { idx, track ->
                 val isActive = track.id == currentTrackId
                 var showTrackMenu by remember { mutableStateOf(false) }
@@ -580,22 +598,22 @@ fun RecordingDetailScreen(
                             val isFav = uiState.favoriteTrackIds.contains(track.id)
                             DropdownMenuItem(
                                 text = { Text(if (isFav) "Undo Favorite" else "Favorite", style = typo.body, color = colors.labelPrimary) },
-                                leadingIcon = { ClassicalMenuIcon(if (isFav) R.drawable.ic_favorite_fill else R.drawable.ic_favorite_empty, tint = if (isFav) colors.accentPink else colors.labelPrimary) },
+                                trailingIcon = { ClassicalMenuIcon(if (isFav) R.drawable.ic_favorite_fill else R.drawable.ic_favorite_empty, tint = if (isFav) colors.accentPink else colors.labelPrimary) },
                                 onClick = { showTrackMenu = false; onToggleFavoriteTrack(track.id) },
                             )
                             DropdownMenuItem(
                                 text = { Text("Play Next", style = typo.body, color = colors.labelPrimary) },
-                                leadingIcon = { ClassicalMenuIcon(R.drawable.ic_play_next) },
+                                trailingIcon = { ClassicalMenuIcon(R.drawable.ic_play_next) },
                                 onClick = { showTrackMenu = false; onPlayNext(track); onMessage("Playing next") },
                             )
                             DropdownMenuItem(
                                 text = { Text("Add to a Playlist…", style = typo.body, color = colors.labelPrimary) },
-                                leadingIcon = { ClassicalMenuIcon(R.drawable.ic_add_playlist) },
+                                trailingIcon = { ClassicalMenuIcon(R.drawable.ic_add_playlist) },
                                 onClick = { showTrackMenu = false; onMessage("Added to Classical Favorites") },
                             )
                             DropdownMenuItem(
                                 text = { Text("Share", style = typo.body, color = colors.labelPrimary) },
-                                leadingIcon = { ClassicalMenuIcon(R.drawable.ic_share) },
+                                trailingIcon = { ClassicalMenuIcon(R.drawable.ic_share) },
                                 onClick = { showTrackMenu = false; onMessage("Shared ${track.title}") },
                             )
                         }
@@ -633,7 +651,6 @@ fun PlaylistDetailScreen(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 160.dp),
         ) {
-            // Exact 3:4 full-bleed headerUberArtwork
             item(key = "pl_header") {
                 Box(
                     modifier = Modifier
@@ -663,9 +680,9 @@ fun PlaylistDetailScreen(
                             .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 12.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        Text(playlist.title, style = typo.title2Bold, color = colors.labelPrimary, textAlign = TextAlign.Center)
+                        Text(playlist.title, style = typo.title2BoldSerif, color = colors.labelPrimary, textAlign = TextAlign.Center)
                         Spacer(Modifier.height(2.dp))
-                        Text(playlist.curator, style = typo.title3, color = colors.accentPink)
+                        Text(playlist.curator, style = typo.title3, color = colors.labelPrimary)
                         Spacer(Modifier.height(4.dp))
                         Text(playlist.updatedLabel, style = typo.caption2Bold, color = colors.labelSecondary)
                         Spacer(Modifier.height(14.dp))
@@ -682,7 +699,7 @@ fun PlaylistDetailScreen(
                         .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 12.dp),
                 ) {
                     Text(playlist.editorialNotes, style = typo.subhead, color = colors.labelSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text("MORE", style = typo.caption2Bold, color = colors.accentPink, modifier = Modifier.align(Alignment.End))
+                    Text("MORE", style = typo.caption2Bold, color = colors.labelPrimary, modifier = Modifier.align(Alignment.End))
                 }
                 ClassicalDivider(startIndent = 0.dp)
             }
@@ -691,7 +708,6 @@ fun PlaylistDetailScreen(
                 val isActive = track.id == currentTrackId
                 var showTrackMenu by remember { mutableStateOf(false) }
                 Column {
-                    // Exact listItemSubheading (42.3dp) work grouping
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -702,7 +718,7 @@ fun PlaylistDetailScreen(
                     ) {
                         Text(
                             text = "${track.composerShort}: ${track.workTitle}",
-                            style = typo.footnote,
+                            style = typo.footnote.copy(fontWeight = FontWeight.SemiBold),
                             color = colors.labelPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -710,7 +726,6 @@ fun PlaylistDetailScreen(
                         )
                         Icon(painterResource(R.drawable.ic_chevron_small), contentDescription = null, tint = colors.labelTertiary, modifier = Modifier.size(16.dp))
                     }
-                    // Track row with 48dp thumb + duration + overflow menu
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -750,22 +765,22 @@ fun PlaylistDetailScreen(
                                 val isFav = uiState.favoriteTrackIds.contains(track.id)
                                 DropdownMenuItem(
                                     text = { Text(if (isFav) "Undo Favorite" else "Favorite", style = typo.body, color = colors.labelPrimary) },
-                                    leadingIcon = { ClassicalMenuIcon(if (isFav) R.drawable.ic_favorite_fill else R.drawable.ic_favorite_empty, tint = if (isFav) colors.accentPink else colors.labelPrimary) },
+                                    trailingIcon = { ClassicalMenuIcon(if (isFav) R.drawable.ic_favorite_fill else R.drawable.ic_favorite_empty, tint = if (isFav) colors.accentPink else colors.labelPrimary) },
                                     onClick = { showTrackMenu = false; onToggleFavoriteTrack(track.id) },
                                 )
                                 DropdownMenuItem(
                                     text = { Text("Play Next", style = typo.body, color = colors.labelPrimary) },
-                                    leadingIcon = { ClassicalMenuIcon(R.drawable.ic_play_next) },
+                                    trailingIcon = { ClassicalMenuIcon(R.drawable.ic_play_next) },
                                     onClick = { showTrackMenu = false; onPlayNext(track); onMessage("Playing next") },
                                 )
                                 DropdownMenuItem(
                                     text = { Text("Go to Recording", style = typo.body, color = colors.labelPrimary) },
-                                    leadingIcon = { ClassicalMenuIcon(R.drawable.ic_recordings_small) },
+                                    trailingIcon = { ClassicalMenuIcon(R.drawable.ic_recordings_small) },
                                     onClick = { showTrackMenu = false; onNavigate(ClassicalRoute.RecordingDetail(track.recordingId)) },
                                 )
                                 DropdownMenuItem(
                                     text = { Text("Share", style = typo.body, color = colors.labelPrimary) },
-                                    leadingIcon = { ClassicalMenuIcon(R.drawable.ic_share) },
+                                    trailingIcon = { ClassicalMenuIcon(R.drawable.ic_share) },
                                     onClick = { showTrackMenu = false; onMessage("Shared ${track.title}") },
                                 )
                             }
@@ -776,7 +791,7 @@ fun PlaylistDetailScreen(
             }
         }
 
-        // Floating top bar (Back, Cast, Add, More)
+        // Floating top bar (Back, Cast, More)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -801,10 +816,10 @@ fun PlaylistDetailScreen(
                     onDismissRequest = { showTopMore = false },
                     containerColor = colors.surfaceElevated,
                 ) {
-                    DropdownMenuItem(text = { Text("Add", style = typo.body, color = colors.labelPrimary) }, leadingIcon = { ClassicalMenuIcon(R.drawable.ic_add) }, onClick = { showTopMore = false; onMessage("Playlist added to Library") })
-                    DropdownMenuItem(text = { Text("Favorite", style = typo.body, color = colors.labelPrimary) }, leadingIcon = { ClassicalMenuIcon(R.drawable.ic_favorite_empty) }, onClick = { showTopMore = false; onMessage("Playlist favorited") })
-                    DropdownMenuItem(text = { Text("Share", style = typo.body, color = colors.labelPrimary) }, leadingIcon = { ClassicalMenuIcon(R.drawable.ic_share) }, onClick = { showTopMore = false; onMessage("Shared ${playlist.title}") })
-                    DropdownMenuItem(text = { Text("Play Next", style = typo.body, color = colors.labelPrimary) }, leadingIcon = { ClassicalMenuIcon(R.drawable.ic_play_next) }, onClick = { showTopMore = false; tracks.firstOrNull()?.let(onPlayNext); onMessage("Queued next") })
+                    DropdownMenuItem(text = { Text("Add", style = typo.body, color = colors.labelPrimary) }, trailingIcon = { ClassicalMenuIcon(R.drawable.ic_add) }, onClick = { showTopMore = false; onMessage("Playlist added to Library") })
+                    DropdownMenuItem(text = { Text("Favorite", style = typo.body, color = colors.labelPrimary) }, trailingIcon = { ClassicalMenuIcon(R.drawable.ic_favorite_empty) }, onClick = { showTopMore = false; onMessage("Playlist favorited") })
+                    DropdownMenuItem(text = { Text("Share", style = typo.body, color = colors.labelPrimary) }, trailingIcon = { ClassicalMenuIcon(R.drawable.ic_share) }, onClick = { showTopMore = false; onMessage("Shared ${playlist.title}") })
+                    DropdownMenuItem(text = { Text("Play Next", style = typo.body, color = colors.labelPrimary) }, trailingIcon = { ClassicalMenuIcon(R.drawable.ic_play_next) }, onClick = { showTopMore = false; tracks.firstOrNull()?.let(onPlayNext); onMessage("Queued next") })
                 }
             }
         }
@@ -821,7 +836,8 @@ fun SeeAllRecordingsScreen(
 ) {
     val colors = LocalClassicalColors.current
     val typo = LocalClassicalTypography.current
-    val list = if (title == "On This Device") uiState.localLibrary.recordings else uiState.allRecordings
+    val isPlaylists = title == "Updated Playlists"
+    var filterQuery by remember { mutableStateOf("") }
 
     Column(
         modifier = modifier
@@ -837,33 +853,103 @@ fun SeeAllRecordingsScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back", tint = colors.accentPink)
+                Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back", tint = colors.labelPrimary)
             }
-            Text(title, style = typo.headlineBold, color = colors.labelPrimary)
+            Text(title, style = typo.title3, color = colors.labelPrimary)
         }
         ClassicalDivider(startIndent = 0.dp)
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 160.dp),
-        ) {
-            items(list, key = { it.id }) { rec ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(80.dp)
-                        .clickable { onNavigate(ClassicalRoute.RecordingDetail(rec.id)) }
-                        .padding(horizontal = ClassicalDimens.ScreenSideMargin),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ClassicalArtwork(rec.artwork, modifier = Modifier.size(56.dp), shape = RoundedCornerShape(8.dp), monogramSizeSp = 18)
-                    Spacer(Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(rec.title, style = typo.headline, color = colors.labelPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("${rec.composerName} · ${rec.artists}", style = typo.footnote, color = colors.labelSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+
+        // Search pill inside Updated Playlists (matching 1000149584)
+        if (isPlaylists) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 10.dp)
+                    .height(44.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(colors.groupedFill)
+                    .padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                    if (filterQuery.isEmpty()) {
+                        Text("Search in $title", style = typo.body, color = colors.labelSecondary, maxLines = 1)
                     }
-                    Icon(painterResource(R.drawable.ic_chevron_small), contentDescription = null, tint = colors.labelTertiary)
+                    BasicTextField(
+                        value = filterQuery,
+                        onValueChange = { filterQuery = it },
+                        singleLine = true,
+                        textStyle = typo.body.copy(color = colors.labelPrimary),
+                        cursorBrush = SolidColor(colors.systemBlue),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                 }
-                ClassicalDivider(startIndent = 84.dp)
+                if (filterQuery.isNotEmpty()) {
+                    IconButton(onClick = { filterQuery = "" }, modifier = Modifier.size(28.dp)) {
+                        Icon(painterResource(R.drawable.ic_clear), contentDescription = "Clear", tint = colors.labelSecondary, modifier = Modifier.size(16.dp))
+                    }
+                }
+            }
+        }
+
+        if (isPlaylists) {
+            val q = filterQuery.trim().lowercase()
+            val playlists = if (q.isBlank()) {
+                ClassicalDemoCatalog.playlists
+            } else {
+                ClassicalDemoCatalog.playlists.filter {
+                    it.title.lowercase().contains(q) || it.curator.lowercase().contains(q)
+                }
+            }
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 160.dp),
+            ) {
+                items(playlists, key = { it.id }) { pl ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(80.dp)
+                            .clickable { onNavigate(ClassicalRoute.PlaylistDetail(pl.id)) }
+                            .padding(horizontal = ClassicalDimens.ScreenSideMargin),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ClassicalArtwork(pl.artwork, modifier = Modifier.size(56.dp), shape = RoundedCornerShape(8.dp), monogramSizeSp = 18)
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(pl.title, style = typo.headline, color = colors.labelPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("${pl.curator} · ${pl.updatedLabel}", style = typo.footnote, color = colors.labelSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Icon(painterResource(R.drawable.ic_chevron_small), contentDescription = null, tint = colors.labelTertiary)
+                    }
+                    ClassicalDivider(startIndent = 84.dp)
+                }
+            }
+        } else {
+            val list = if (title == "On This Device") uiState.localLibrary.recordings else uiState.allRecordings
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 160.dp),
+            ) {
+                items(list, key = { it.id }) { rec ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(80.dp)
+                            .clickable { onNavigate(ClassicalRoute.RecordingDetail(rec.id)) }
+                            .padding(horizontal = ClassicalDimens.ScreenSideMargin),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ClassicalArtwork(rec.artwork, modifier = Modifier.size(56.dp), shape = RoundedCornerShape(8.dp), monogramSizeSp = 18)
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(rec.title, style = typo.headline, color = colors.labelPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("${rec.composerName} · ${rec.artists}", style = typo.footnote, color = colors.labelSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        Icon(painterResource(R.drawable.ic_chevron_small), contentDescription = null, tint = colors.labelTertiary)
+                    }
+                    ClassicalDivider(startIndent = 84.dp)
+                }
             }
         }
     }

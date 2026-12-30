@@ -1,5 +1,6 @@
 package com.classical.clone.ui.screens
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,52 +18,45 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.Cast
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.classical.clone.AppUiState
 import com.classical.clone.ClassicalRoute
+import com.classical.clone.R
 import com.classical.clone.data.BrowseCategory
 import com.classical.clone.data.ClassicalDemoCatalog
 import com.classical.clone.data.MovementTrack
 import com.classical.clone.ui.components.ClassicalArtwork
+import com.classical.clone.ui.components.ClassicalCollapsingTopBar
 import com.classical.clone.ui.components.ClassicalDivider
 import com.classical.clone.ui.components.ClassicalSectionHeading
+import com.classical.clone.ui.components.classicalPressScale
 import com.classical.clone.ui.theme.ClassicalDimens
+import com.classical.clone.ui.theme.ClassicalMotion
 import com.classical.clone.ui.theme.LocalClassicalColors
 import com.classical.clone.ui.theme.LocalClassicalTypography
-import androidx.compose.ui.res.painterResource
-import com.classical.clone.R
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.runtime.derivedStateOf
-import com.classical.clone.ui.components.ClassicalCollapsingTopBar
-import com.classical.clone.ui.components.classicalPressScale
-import com.classical.clone.ui.theme.ClassicalMotion
 
 @Composable
 fun SearchScreen(
@@ -77,8 +71,17 @@ fun SearchScreen(
     val colors = LocalClassicalColors.current
     val typo = LocalClassicalTypography.current
     val browseListState = rememberLazyListState()
-    val showCollapsedTitle by remember {
-        derivedStateOf { browseListState.firstVisibleItemIndex > 0 || browseListState.firstVisibleItemScrollOffset > 70 }
+    val collapseFraction by remember {
+        derivedStateOf {
+            if (browseListState.firstVisibleItemIndex > 0) {
+                1f
+            } else {
+                (browseListState.firstVisibleItemScrollOffset / 100f).coerceIn(0f, 1f)
+            }
+        }
+    }
+    val recentComposerIds = remember {
+        mutableStateListOf("comp_bach", "comp_beethoven", "comp_debussy", "comp_chaminade")
     }
 
     Column(
@@ -90,72 +93,151 @@ fun SearchScreen(
         if (!uiState.isSearchActive) {
             ClassicalCollapsingTopBar(
                 title = "Search",
-                collapsed = showCollapsedTitle,
+                collapseFraction = collapseFraction,
                 onOpenCast = onOpenCast,
                 onOpenSettings = { onNavigate(ClassicalRoute.Settings) },
             )
-            if (!showCollapsedTitle) {
-                Text(
-                    text = "Search",
-                    style = typo.largeTitle,
-                    color = colors.labelPrimary,
-                    modifier = Modifier.padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 4.dp),
-                )
-            }
+            Text(
+                text = "Search",
+                style = typo.largeTitleSerif,
+                color = colors.labelPrimary,
+                modifier = Modifier
+                    .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 2.dp)
+                    .graphicsLayer { alpha = (1f - collapseFraction).coerceIn(0f, 1f) },
+            )
         }
 
-        // Exact 56dp search bar with Clear + Cancel when active
+        // Exact 46dp Search pill (1000149583): NO leading magnifying glass icon inside the field
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (uiState.isSearchActive) {
+                IconButton(
+                    onClick = { onSetActive(false) },
+                    modifier = Modifier.size(40.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_arrow_back),
+                        contentDescription = "Back",
+                        tint = colors.labelPrimary,
+                    )
+                }
+                Spacer(Modifier.width(4.dp))
+            }
             Row(
                 modifier = Modifier
                     .weight(1f)
-                    .height(48.dp)
+                    .height(46.dp)
                     .clip(RoundedCornerShape(10.dp))
                     .background(colors.groupedFill)
                     .clickable { onSetActive(true) }
-                    .padding(horizontal = 12.dp),
+                    .padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(painterResource(R.drawable.ic_tab_search), contentDescription = null, tint = colors.labelSecondary, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
                 Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                     if (uiState.searchQuery.isEmpty()) {
-                        Text("Composers, Works & More", style = typo.body, color = colors.labelSecondary, maxLines = 1)
+                        Text(
+                            text = "Composers, Works & More",
+                            style = typo.body,
+                            color = colors.labelSecondary,
+                            maxLines = 1,
+                        )
                     }
                     BasicTextField(
                         value = uiState.searchQuery,
                         onValueChange = onQueryChange,
                         singleLine = true,
                         textStyle = typo.body.copy(color = colors.labelPrimary),
-                        cursorBrush = SolidColor(colors.accentPink),
+                        cursorBrush = SolidColor(colors.systemBlue),
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
                 if (uiState.searchQuery.isNotEmpty()) {
                     IconButton(onClick = { onQueryChange("") }, modifier = Modifier.size(32.dp)) {
-                        Icon(painterResource(R.drawable.ic_clear), contentDescription = "Clear", tint = colors.labelSecondary, modifier = Modifier.size(18.dp))
+                        Icon(
+                            painter = painterResource(R.drawable.ic_clear),
+                            contentDescription = "Clear",
+                            tint = colors.labelSecondary,
+                            modifier = Modifier.size(18.dp),
+                        )
                     }
                 }
             }
-            if (uiState.isSearchActive) {
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    text = "Cancel",
-                    style = typo.callout,
-                    color = colors.accentPink,
-                    modifier = Modifier
-                        .clickable { onSetActive(false) }
-                        .padding(vertical = 8.dp),
-                )
-            }
         }
 
-        if (uiState.isSearchActive && uiState.searchQuery.isNotBlank()) {
+        if (uiState.isSearchActive && uiState.searchQuery.isBlank()) {
+            // Recently Searched view matching 1000149594 (replaces Browse grid when search bar is active)
+            val recentComposers = recentComposerIds.mapNotNull { id ->
+                uiState.allComposers.find { it.id == id }
+            }
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 160.dp),
+            ) {
+                if (recentComposers.isNotEmpty()) {
+                    item(key = "recent_hdr") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "Recently Searched",
+                                style = typo.title2BoldSerif,
+                                color = colors.labelPrimary,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Text(
+                                text = "Clear",
+                                style = typo.callout,
+                                color = colors.accentPink,
+                                modifier = Modifier
+                                    .clickable { recentComposerIds.clear() }
+                                    .padding(vertical = 4.dp, horizontal = 4.dp),
+                            )
+                        }
+                    }
+                    items(recentComposers, key = { "rec_srch_${it.id}" }) { comp ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(72.dp)
+                                .clickable { onNavigate(ClassicalRoute.ComposerDetail(comp.id)) }
+                                .padding(horizontal = ClassicalDimens.ScreenSideMargin),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            ClassicalArtwork(
+                                palette = comp.artwork,
+                                modifier = Modifier.size(52.dp),
+                                shape = CircleShape,
+                                monogramSizeSp = 17,
+                                isPerson = true,
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(comp.name, style = typo.headline, color = colors.labelPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(comp.role, style = typo.footnote, color = colors.labelSecondary, maxLines = 1)
+                            }
+                            Icon(painterResource(R.drawable.ic_chevron_small), contentDescription = null, tint = colors.labelTertiary)
+                        }
+                        ClassicalDivider(startIndent = 80.dp)
+                    }
+                } else {
+                    item(key = "recent_empty") {
+                        Text(
+                            text = "Search for composers, works, conductors, instruments, or catalog numbers.",
+                            style = typo.subhead,
+                            color = colors.labelSecondary,
+                            modifier = Modifier.padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 20.dp),
+                        )
+                    }
+                }
+            }
+        } else if (uiState.isSearchActive && uiState.searchQuery.isNotBlank()) {
             val q = uiState.searchQuery.trim().lowercase()
             val matchedComposers = uiState.allComposers.filter {
                 it.name.lowercase().contains(q) || it.period.lowercase().contains(q)
@@ -172,13 +254,16 @@ fun SearchScreen(
                 contentPadding = PaddingValues(bottom = 160.dp),
             ) {
                 if (matchedComposers.isNotEmpty()) {
-                    item(key = "srch_comp_hdr") { ClassicalSectionHeading("Composers") }
+                    item(key = "srch_comp_hdr") { ClassicalSectionHeading("Composers", showChevron = false) }
                     items(matchedComposers, key = { "sc_${it.id}" }) { comp ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(76.dp)
-                                .clickable { onNavigate(ClassicalRoute.ComposerDetail(comp.id)) }
+                                .clickable {
+                                    if (!recentComposerIds.contains(comp.id)) recentComposerIds.add(0, comp.id)
+                                    onNavigate(ClassicalRoute.ComposerDetail(comp.id))
+                                }
                                 .padding(horizontal = ClassicalDimens.ScreenSideMargin),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -194,7 +279,7 @@ fun SearchScreen(
                     }
                 }
                 if (matchedWorks.isNotEmpty()) {
-                    item(key = "srch_work_hdr") { ClassicalSectionHeading("Works") }
+                    item(key = "srch_work_hdr") { ClassicalSectionHeading("Works", showChevron = false) }
                     items(matchedWorks, key = { "sw_${it.id}" }) { work ->
                         Row(
                             modifier = Modifier
@@ -247,7 +332,7 @@ fun SearchScreen(
                 }
             }
         } else {
-            // Exact 2-column Browse Catalog Grid (106dp card height, 12dp gutters)
+            // Exact 2-column Browse Catalog Grid with minimalist dark gradient + sculptural vector emblems (A2)
             val rows = ClassicalDemoCatalog.browseCategories.chunked(2)
             LazyColumn(
                 state = browseListState,
@@ -287,29 +372,66 @@ private fun BrowseCategoryCard(
     modifier: Modifier = Modifier,
 ) {
     val typo = LocalClassicalTypography.current
+    val basePrimary = category.palette.primary
+    val baseSecondary = category.palette.secondary
+    val emblemIcon = when (category.id) {
+        "composers" -> R.drawable.ic_composers_small
+        "periods" -> R.drawable.ic_works_small
+        "genres" -> R.drawable.ic_recordings_small
+        "conductors" -> R.drawable.ic_artists_small
+        "ensembles" -> R.drawable.ic_people_group_placeholder
+        "instruments" -> R.drawable.ic_tracks_small
+        "playlists" -> R.drawable.ic_playlists_small
+        else -> R.drawable.ic_albums_small
+    }
+
     Box(
         modifier = modifier
             .height(106.dp)
             .classicalPressScale(ClassicalMotion.PressScaleCard, onClick = onClick)
-            .clip(RoundedCornerShape(ClassicalDimens.CornerRadiusL)),
-    ) {
-        ClassicalArtwork(
-            palette = category.palette,
-            modifier = Modifier.fillMaxSize(),
-            shape = RoundedCornerShape(ClassicalDimens.CornerRadiusL),
-            showMonogram = false,
-        )
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color.Black.copy(alpha = 0.08f),
-                            Color.Black.copy(alpha = 0.68f),
+            .clip(RoundedCornerShape(ClassicalDimens.CornerRadiusL))
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(
+                        Color(
+                            red = basePrimary.red * 0.42f + 0.06f,
+                            green = basePrimary.green * 0.42f + 0.06f,
+                            blue = basePrimary.blue * 0.42f + 0.07f,
+                            alpha = 1f,
+                        ),
+                        Color(
+                            red = baseSecondary.red * 0.30f + 0.04f,
+                            green = baseSecondary.green * 0.30f + 0.04f,
+                            blue = baseSecondary.blue * 0.30f + 0.05f,
+                            alpha = 1f,
                         ),
                     ),
                 ),
+            ),
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val cx = size.width * 0.82f
+            val cy = size.height * 0.36f
+            drawCircle(
+                color = Color.White.copy(alpha = 0.07f),
+                radius = size.height * 0.56f,
+                center = Offset(cx, cy),
+                style = Stroke(width = 1.5.dp.toPx()),
+            )
+            drawCircle(
+                color = Color.White.copy(alpha = 0.05f),
+                radius = size.height * 0.36f,
+                center = Offset(cx, cy),
+            )
+        }
+        Icon(
+            painter = painterResource(emblemIcon),
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.28f),
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(top = 12.dp, end = 14.dp)
+                .size(36.dp),
         )
         Text(
             text = category.title,
@@ -349,9 +471,9 @@ fun BrowseCategoryListScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back", tint = colors.accentPink)
+                Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back", tint = colors.labelPrimary)
             }
-            Text(title, style = typo.headlineBold, color = colors.labelPrimary)
+            Text(title, style = typo.title3, color = colors.labelPrimary)
         }
         ClassicalDivider(startIndent = 0.dp)
 
@@ -369,7 +491,7 @@ fun BrowseCategoryListScreen(
                             .padding(horizontal = ClassicalDimens.ScreenSideMargin),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        ClassicalArtwork(comp.artwork, modifier = Modifier.size(56.dp), shape = CircleShape, monogramSizeSp = 18)
+                        ClassicalArtwork(comp.artwork, modifier = Modifier.size(56.dp), shape = CircleShape, monogramSizeSp = 18, isPerson = true)
                         Spacer(Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(comp.name, style = typo.headline, color = colors.labelPrimary)

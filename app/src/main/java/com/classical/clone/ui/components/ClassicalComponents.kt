@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -46,7 +47,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -81,7 +81,7 @@ fun formatTimecode(ms: Long): String {
 
 /**
  * Authentic Apple Music Classical pz1 press-scale spring modifier
- * (dampingRatio = 0.63246f, stiffness = 288.0f).
+ * (dampingRatio = 0.63246f, stiffness = 288.0f), zero rectangular ripple.
  */
 fun Modifier.classicalPressScale(
     targetScale: Float = ClassicalMotion.PressScaleCard,
@@ -150,10 +150,14 @@ fun ClassicalMenuIcon(
     )
 }
 
+/**
+ * Scroll-linked collapsing header matching original Apple Music Classical v4.1:
+ * Black Cast & More icons on light screens, smooth GPU alpha crossfade (zero layout jump).
+ */
 @Composable
 fun ClassicalCollapsingTopBar(
     title: String,
-    collapsed: Boolean,
+    collapseFraction: Float,
     onOpenCast: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
@@ -162,8 +166,8 @@ fun ClassicalCollapsingTopBar(
     val typo = LocalClassicalTypography.current
     var showMoreMenu by remember { mutableStateOf(false) }
     val barAlpha by animateFloatAsState(
-        targetValue = if (collapsed) 1f else 0f,
-        animationSpec = tween(180, easing = ClassicalMotion.StandardEasing),
+        targetValue = collapseFraction.coerceIn(0f, 1f),
+        animationSpec = tween(140, easing = ClassicalMotion.StandardEasing),
         label = "collapsingBarAlpha",
     )
 
@@ -177,28 +181,28 @@ fun ClassicalCollapsingTopBar(
         ) {
             Text(
                 text = title,
-                style = typo.headlineBold,
+                style = typo.headlineBoldSerif,
                 color = colors.labelPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .weight(1f)
-                    .alpha(barAlpha),
+                    .graphicsLayer { alpha = barAlpha },
             )
-            IconButton(onClick = onOpenCast, modifier = Modifier.size(48.dp)) {
+            ClassicalPressIconButton(onClick = onOpenCast, modifier = Modifier.size(48.dp)) {
                 Icon(
                     painter = painterResource(R.drawable.ic_cast),
                     contentDescription = "Chromecast",
-                    tint = colors.accentPink,
+                    tint = colors.labelPrimary,
                     modifier = Modifier.size(24.dp),
                 )
             }
             Box {
-                IconButton(onClick = { showMoreMenu = true }, modifier = Modifier.size(48.dp)) {
+                ClassicalPressIconButton(onClick = { showMoreMenu = true }, modifier = Modifier.size(48.dp)) {
                     Icon(
                         painter = painterResource(R.drawable.ic_more),
                         contentDescription = "More options",
-                        tint = colors.accentPink,
+                        tint = colors.labelPrimary,
                         modifier = Modifier.size(26.dp),
                     )
                 }
@@ -209,7 +213,7 @@ fun ClassicalCollapsingTopBar(
                 ) {
                     DropdownMenuItem(
                         text = { Text("Settings", style = typo.body, color = colors.labelPrimary) },
-                        leadingIcon = { ClassicalMenuIcon(R.drawable.ic_player_info) },
+                        trailingIcon = { ClassicalMenuIcon(R.drawable.ic_player_info) },
                         onClick = {
                             showMoreMenu = false
                             onOpenSettings()
@@ -220,7 +224,7 @@ fun ClassicalCollapsingTopBar(
         }
         HorizontalDivider(
             thickness = 0.5.dp,
-            color = colors.divider.copy(alpha = barAlpha),
+            color = colors.divider.copy(alpha = barAlpha * 0.45f),
         )
     }
 }
@@ -246,34 +250,35 @@ fun ClassicalArtwork(
             .border(ClassicalDimens.ImageBorderWidth, colors.labelQuaternary, shape),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            painter = painterResource(if (isPerson) R.drawable.ic_people_placeholder else R.drawable.bg_placeholder),
-            contentDescription = null,
-            tint = Color.White.copy(alpha = 0.22f),
-            modifier = Modifier.fillMaxSize(0.56f),
-        )
-        if (palette.uri.isNullOrBlank() && showMonogram) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.radialGradient(
-                            colors = listOf(palette.accent.copy(alpha = 0.28f), Color.Transparent),
+        if (palette.uri.isNullOrBlank()) {
+            Icon(
+                painter = painterResource(if (isPerson) R.drawable.ic_people_placeholder else R.drawable.bg_placeholder),
+                contentDescription = null,
+                tint = Color.White.copy(alpha = 0.24f),
+                modifier = Modifier.fillMaxSize(0.56f),
+            )
+            if (showMonogram) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.radialGradient(
+                                colors = listOf(palette.accent.copy(alpha = 0.28f), Color.Transparent),
+                            ),
                         ),
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = palette.monogram,
-                    fontFamily = NewYorkSerifFamily,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = monogramSizeSp.sp,
-                    color = palette.accent.copy(alpha = 0.92f),
-                    maxLines = 1,
-                )
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = palette.monogram,
+                        fontFamily = NewYorkSerifFamily,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = monogramSizeSp.sp,
+                        color = palette.accent.copy(alpha = 0.92f),
+                        maxLines = 1,
+                    )
+                }
             }
-        }
-        if (!palette.uri.isNullOrBlank()) {
+        } else {
             val ctx = LocalContext.current
             AsyncImage(
                 model = remember(palette.uri) {
@@ -303,29 +308,43 @@ fun ClassicalSectionHeading(
         modifier = modifier
             .fillMaxWidth()
             .height(48.dp)
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onClick,
+                    )
+                } else {
+                    Modifier
+                },
+            )
             .padding(horizontal = ClassicalDimens.ScreenSideMargin),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = title,
-            style = typo.title2Bold,
+            style = typo.title2BoldSerif,
             color = colors.labelPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
         if (showChevron) {
-            Spacer(Modifier.width(4.dp))
+            Spacer(Modifier.width(6.dp))
             Icon(
                 painter = painterResource(R.drawable.ic_chevron_small),
                 contentDescription = null,
                 tint = colors.labelSecondary,
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(16.dp),
             )
         }
     }
 }
 
+/**
+ * Exact full-pill CircleShape light-gray Play button with black icon & black label
+ * matching original Apple Music Classical v4.1 (1000149585.png).
+ */
 @Composable
 fun ClassicalPlayPill(
     label: String = "Play",
@@ -341,7 +360,7 @@ fun ClassicalPlayPill(
             .classicalPressScale(ClassicalMotion.PressScaleButton, onClick = onClick)
             .width(width)
             .height(48.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(CircleShape)
             .background(colors.groupedFill),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
@@ -349,14 +368,14 @@ fun ClassicalPlayPill(
         Icon(
             painter = painterResource(R.drawable.ic_play_small),
             contentDescription = label,
-            tint = colors.accentPink,
-            modifier = Modifier.size(22.dp),
+            tint = colors.labelPrimary,
+            modifier = Modifier.size(20.dp),
         )
         Spacer(Modifier.width(6.dp))
         Text(
             text = label,
             style = typo.headline,
-            color = colors.accentPink,
+            color = colors.labelPrimary,
         )
     }
 }
@@ -467,7 +486,7 @@ fun ClassicalDivider(
     HorizontalDivider(
         modifier = modifier.padding(start = startIndent),
         thickness = 0.5.dp,
-        color = LocalClassicalColors.current.divider,
+        color = LocalClassicalColors.current.divider.copy(alpha = 0.45f),
     )
 }
 
@@ -478,7 +497,7 @@ fun CastDeviceDialog(onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = colors.surfaceElevated,
-        icon = { Icon(painterResource(R.drawable.ic_cast), contentDescription = null, tint = colors.accentPink, modifier = Modifier.size(24.dp)) },
+        icon = { Icon(painterResource(R.drawable.ic_cast), contentDescription = null, tint = colors.systemBlue, modifier = Modifier.size(24.dp)) },
         title = { Text("Cast to", style = typo.headlineBold, color = colors.labelPrimary) },
         text = {
             Row(
@@ -488,14 +507,14 @@ fun CastDeviceDialog(onDismiss: () -> Unit) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(20.dp),
                     strokeWidth = 2.dp,
-                    color = colors.accentPink,
+                    color = colors.systemBlue,
                 )
                 Text("Looking for devices...", style = typo.subhead, color = colors.labelSecondary)
             }
         },
         confirmButton = {
             TextButton(onClick = onDismiss) {
-                Text("Close", style = typo.headline, color = colors.accentPink)
+                Text("Close", style = typo.headline, color = colors.systemBlue)
             }
         },
     )
@@ -527,12 +546,12 @@ fun EditorialNotesModalSheet(
             ) {
                 Text(
                     text = data.title,
-                    style = typo.title2Bold,
+                    style = typo.title2BoldSerif,
                     color = colors.labelPrimary,
                     modifier = Modifier.weight(1f),
                 )
                 TextButton(onClick = onDismiss) {
-                    Text("Done", style = typo.headline, color = colors.accentPink)
+                    Text("Done", style = typo.headline, color = colors.systemBlue)
                 }
             }
             Spacer(Modifier.height(12.dp))
@@ -570,7 +589,7 @@ fun AudioTraitInfoSheet(
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 32.dp),
         ) {
-            Text(trait.label, style = typo.title2Bold, color = colors.labelPrimary)
+            Text(trait.label, style = typo.title2BoldSerif, color = colors.labelPrimary)
             Spacer(Modifier.height(10.dp))
             Text(description, style = typo.body, color = colors.labelSecondary)
             Spacer(Modifier.height(16.dp))
@@ -578,12 +597,12 @@ fun AudioTraitInfoSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(44.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(CircleShape)
                     .background(colors.groupedFill)
                     .clickable(onClick = onDismiss),
                 contentAlignment = Alignment.Center,
             ) {
-                Text("Done", style = typo.headline, color = colors.accentPink)
+                Text("Done", style = typo.headline, color = colors.labelPrimary)
             }
         }
     }

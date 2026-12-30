@@ -24,8 +24,6 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -44,9 +42,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.classical.clone.AppUiState
 import com.classical.clone.ClassicalRoute
+import com.classical.clone.R
 import com.classical.clone.data.AlbumBooklet
 import com.classical.clone.data.ThemeMode
 import com.classical.clone.ui.components.ClassicalDivider
@@ -54,8 +55,6 @@ import com.classical.clone.ui.theme.ClassicalDimens
 import com.classical.clone.ui.theme.LocalClassicalColors
 import com.classical.clone.ui.theme.LocalClassicalTypography
 import kotlinx.coroutines.launch
-import androidx.compose.ui.res.painterResource
-import com.classical.clone.R
 
 @Composable
 fun SettingsScreen(
@@ -87,7 +86,7 @@ fun SettingsScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back", tint = colors.accentPink)
+                Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back", tint = colors.labelPrimary)
             }
             Text("Settings", style = typo.title3, color = colors.labelPrimary)
         }
@@ -97,7 +96,7 @@ fun SettingsScreen(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 140.dp),
         ) {
-            // Section 1: Library / Local Source
+            // Section 1: Library / Local Source (System Blue header)
             item(key = "sec_library") {
                 SettingsSectionHeader("Library & Audio Source")
                 Column(
@@ -106,7 +105,7 @@ fun SettingsScreen(
                         .clickable(onClick = onRequestLocalScan)
                         .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 14.dp),
                 ) {
-                    Text("Rescan Local Audio Library", style = typo.body, color = colors.accentPink)
+                    Text("Rescan Local Audio Library", style = typo.body, color = colors.labelPrimary)
                     Spacer(Modifier.height(2.dp))
                     Text(
                         "${uiState.localLibrary.tracks.size} local tracks detected · Curated Classical catalog active as fallback.",
@@ -114,10 +113,10 @@ fun SettingsScreen(
                         color = colors.labelSecondary,
                     )
                 }
-                ClassicalDivider()
+                ClassicalDivider(startIndent = 0.dp)
             }
 
-            // Section 2: Audio
+            // Section 2: Audio (1000149591: clean single label, NO trailing chevron or "Lossless" text)
             item(key = "sec_audio") {
                 SettingsSectionHeader("Audio")
                 Row(
@@ -129,23 +128,17 @@ fun SettingsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text("Audio Quality", style = typo.body, color = colors.labelPrimary, modifier = Modifier.weight(1f))
-                    Text(
-                        if (uiState.losslessAudioEnabled) "Lossless" else "Standard",
-                        style = typo.subhead,
-                        color = colors.labelSecondary,
-                    )
-                    Icon(painterResource(R.drawable.ic_chevron_small), contentDescription = null, tint = colors.labelTertiary)
                 }
-                ClassicalDivider()
+                ClassicalDivider(startIndent = 0.dp)
             }
 
-            // Section 3: Display Options
+            // Section 3: Display Options (1000149591: NO chevrons, clean subtitle rows)
             item(key = "sec_display") {
                 SettingsSectionHeader("Display Options")
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(67.dp)
+                        .height(64.dp)
                         .clickable { onSetAnimatedArt(!uiState.animatedArtEnabled) }
                         .padding(horizontal = ClassicalDimens.ScreenSideMargin),
                     verticalAlignment = Alignment.CenterVertically,
@@ -157,14 +150,13 @@ fun SettingsScreen(
                     Switch(
                         checked = uiState.animatedArtEnabled,
                         onCheckedChange = onSetAnimatedArt,
-                        colors = SwitchDefaults.colors(checkedTrackColor = colors.accentPink),
+                        colors = SwitchDefaults.colors(checkedTrackColor = colors.systemBlue),
                     )
                 }
-                ClassicalDivider()
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(67.dp)
+                        .height(64.dp)
                         .clickable { showThemeDialog = true }
                         .padding(horizontal = ClassicalDimens.ScreenSideMargin),
                     verticalAlignment = Alignment.CenterVertically,
@@ -173,18 +165,17 @@ fun SettingsScreen(
                         Text("Theme", style = typo.body, color = colors.labelPrimary)
                         Text(uiState.themeMode.label, style = typo.footnote, color = colors.labelSecondary)
                     }
-                    Icon(painterResource(R.drawable.ic_chevron_small), contentDescription = null, tint = colors.labelTertiary)
                 }
-                ClassicalDivider()
+                ClassicalDivider(startIndent = 0.dp)
             }
 
-            // Section 4: Diagnostics
+            // Section 4: Diagnostics (1000149591: System Blue switch, NO chevrons)
             item(key = "sec_diag") {
                 SettingsSectionHeader("Diagnostics")
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(74.dp)
+                        .height(64.dp)
                         .padding(horizontal = ClassicalDimens.ScreenSideMargin),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -192,28 +183,25 @@ fun SettingsScreen(
                     Switch(
                         checked = uiState.diagnosticsAutoSend,
                         onCheckedChange = onSetDiagnostics,
-                        colors = SwitchDefaults.colors(checkedTrackColor = colors.accentPink),
+                        colors = SwitchDefaults.colors(checkedTrackColor = colors.systemBlue),
                     )
                 }
-                ClassicalDivider()
                 SettingsSimpleRow("About Diagnostics & Privacy") { onMessage("No diagnostic data is collected") }
-                ClassicalDivider()
+                ClassicalDivider(startIndent = 0.dp)
             }
 
-            // Section 5: About
+            // Section 5: About (1000149591: NO chevrons, verbatim "4.1 (262)")
             item(key = "sec_about") {
                 SettingsSectionHeader("About")
                 SettingsSimpleRow("About Classical & Privacy") { onMessage("100% local & private playback") }
-                ClassicalDivider()
                 SettingsSimpleRow("Acknowledgements") { onMessage("Built with Jetpack Compose & Media3 ExoPlayer") }
-                ClassicalDivider()
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 14.dp),
                 ) {
                     Text("Version", style = typo.body, color = colors.labelPrimary)
-                    Text("4.1.0-clone (262)", style = typo.footnote, color = colors.labelSecondary)
+                    Text("4.1 (262)", style = typo.footnote, color = colors.labelSecondary)
                 }
             }
         }
@@ -239,7 +227,7 @@ fun SettingsScreen(
                         ) {
                             Text(mode.label, style = typo.body, color = colors.labelPrimary, modifier = Modifier.weight(1f))
                             if (uiState.themeMode == mode) {
-                                Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.accentPink)
+                                Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.systemBlue)
                             }
                         }
                     }
@@ -247,7 +235,7 @@ fun SettingsScreen(
             },
             confirmButton = {
                 TextButton(onClick = { showThemeDialog = false }) {
-                    Text("Close", style = typo.headline, color = colors.accentPink)
+                    Text("Close", style = typo.headline, color = colors.systemBlue)
                 }
             },
         )
@@ -281,7 +269,7 @@ fun AudioQualitySettingsScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back", tint = colors.accentPink)
+                Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back", tint = colors.labelPrimary)
             }
             Text("Audio Quality", style = typo.title3, color = colors.labelPrimary)
         }
@@ -306,15 +294,15 @@ fun AudioQualitySettingsScreen(
             Switch(
                 checked = uiState.losslessAudioEnabled,
                 onCheckedChange = onSetLossless,
-                colors = SwitchDefaults.colors(checkedTrackColor = colors.accentPink),
+                colors = SwitchDefaults.colors(checkedTrackColor = colors.systemBlue),
             )
         }
-        ClassicalDivider()
+        ClassicalDivider(startIndent = 0.dp)
 
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(67.dp)
+                .height(64.dp)
                 .clickable { showCellularDialog = true }
                 .padding(horizontal = ClassicalDimens.ScreenSideMargin),
             verticalAlignment = Alignment.CenterVertically,
@@ -323,9 +311,8 @@ fun AudioQualitySettingsScreen(
                 Text("Cellular Streaming", style = typo.body, color = colors.labelPrimary)
                 Text(uiState.cellularStreamingQuality, style = typo.footnote, color = colors.labelSecondary)
             }
-            Icon(painterResource(R.drawable.ic_chevron_small), contentDescription = null, tint = colors.labelTertiary)
         }
-        ClassicalDivider()
+        ClassicalDivider(startIndent = 0.dp)
     }
 
     if (showCellularDialog) {
@@ -348,7 +335,7 @@ fun AudioQualitySettingsScreen(
                         ) {
                             Text(opt, style = typo.subhead, color = colors.labelPrimary, modifier = Modifier.weight(1f))
                             if (uiState.cellularStreamingQuality == opt) {
-                                Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.accentPink)
+                                Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.systemBlue)
                             }
                         }
                     }
@@ -356,7 +343,7 @@ fun AudioQualitySettingsScreen(
             },
             confirmButton = {
                 TextButton(onClick = { showCellularDialog = false }) {
-                    Text("Close", style = typo.headline, color = colors.accentPink)
+                    Text("Close", style = typo.headline, color = colors.systemBlue)
                 }
             },
         )
@@ -369,8 +356,8 @@ private fun SettingsSectionHeader(title: String) {
     val typo = LocalClassicalTypography.current
     Text(
         text = title,
-        style = typo.footnote,
-        color = colors.accentPink,
+        style = typo.subhead.copy(fontWeight = FontWeight.SemiBold),
+        color = colors.systemBlue,
         modifier = Modifier.padding(start = ClassicalDimens.ScreenSideMargin, top = 20.dp, bottom = 6.dp),
     )
 }
@@ -388,7 +375,6 @@ private fun SettingsSimpleRow(title: String, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(title, style = typo.body, color = colors.labelPrimary, modifier = Modifier.weight(1f))
-        Icon(painterResource(R.drawable.ic_chevron_small), contentDescription = null, tint = colors.labelTertiary)
     }
 }
 
@@ -455,7 +441,6 @@ fun AlbumBookletScreen(
             }
         }
 
-        // Exact 63dp thumbnail strip + publisher attribution (e.g. "Booklet provided by BIS")
         LazyRow(
             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),

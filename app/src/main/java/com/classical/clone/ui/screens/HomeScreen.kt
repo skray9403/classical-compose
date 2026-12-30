@@ -1,12 +1,10 @@
 package com.classical.clone.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,41 +19,31 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Cast
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.classical.clone.AppUiState
 import com.classical.clone.ClassicalRoute
 import com.classical.clone.data.ClassicalDemoCatalog
 import com.classical.clone.data.ClassicalPlaylist
 import com.classical.clone.data.Recording
 import com.classical.clone.ui.components.ClassicalArtwork
-import com.classical.clone.ui.components.ClassicalDivider
+import com.classical.clone.ui.components.ClassicalCollapsingTopBar
 import com.classical.clone.ui.components.ClassicalSectionHeading
+import com.classical.clone.ui.components.classicalPressScale
 import com.classical.clone.ui.theme.ClassicalDimens
+import com.classical.clone.ui.theme.ClassicalMotion
 import com.classical.clone.ui.theme.LocalClassicalColors
 import com.classical.clone.ui.theme.LocalClassicalTypography
-import androidx.compose.ui.res.painterResource
-import com.classical.clone.R
-import com.classical.clone.ui.components.ClassicalCollapsingTopBar
-import com.classical.clone.ui.components.classicalPressScale
-import com.classical.clone.ui.theme.ClassicalMotion
 
 @Composable
 fun HomeScreen(
@@ -67,8 +55,14 @@ fun HomeScreen(
     val colors = LocalClassicalColors.current
     val typo = LocalClassicalTypography.current
     val listState = rememberLazyListState()
-    val showCollapsedTitle by remember {
-        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 90 }
+    val collapseFraction by remember {
+        derivedStateOf {
+            if (listState.firstVisibleItemIndex > 0) {
+                1f
+            } else {
+                (listState.firstVisibleItemScrollOffset / 110f).coerceIn(0f, 1f)
+            }
+        }
     }
 
     Column(
@@ -79,7 +73,7 @@ fun HomeScreen(
     ) {
         ClassicalCollapsingTopBar(
             title = "Home",
-            collapsed = showCollapsedTitle,
+            collapseFraction = collapseFraction,
             onOpenCast = onOpenCast,
             onOpenSettings = { onNavigate(ClassicalRoute.Settings) },
         )
@@ -89,13 +83,15 @@ fun HomeScreen(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 160.dp),
         ) {
-            // Exact 34/41sp Large Title
+            // Exact New York Serif Large Title (1000149581) with smooth scroll-linked fade
             item(key = "home_large_title") {
                 Text(
                     text = "Home",
-                    style = typo.largeTitle,
+                    style = typo.largeTitleSerif,
                     color = colors.labelPrimary,
-                    modifier = Modifier.padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 4.dp),
+                    modifier = Modifier
+                        .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 2.dp)
+                        .graphicsLayer { alpha = (1f - collapseFraction).coerceIn(0f, 1f) },
                 )
             }
 
@@ -156,12 +152,12 @@ fun HomeScreen(
                 )
             }
 
-            // Updated Playlists Shelf
+            // Updated Playlists Shelf (tapping header opens Updated Playlists list with in-list search)
             item(key = "home_updated_playlists") {
                 Spacer(Modifier.height(18.dp))
                 ClassicalSectionHeading(
                     title = "Updated Playlists",
-                    showChevron = false,
+                    onClick = { onNavigate(ClassicalRoute.SeeAllRecordings("Updated Playlists")) },
                 )
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = ClassicalDimens.ScreenSideMargin),
@@ -175,8 +171,7 @@ fun HomeScreen(
                         ) {
                             ClassicalArtwork(
                                 palette = pl.artwork,
-                                modifier = Modifier
-                                    .size(ClassicalDimens.ShelfCardWidth),
+                                modifier = Modifier.size(ClassicalDimens.ShelfCardWidth),
                                 shape = RoundedCornerShape(ClassicalDimens.CornerRadiusL),
                                 monogramSizeSp = 36,
                             )
@@ -223,7 +218,7 @@ private fun HeroPlaylistCard(
         )
         Text(
             text = playlist.title,
-            style = typo.title3,
+            style = typo.headlineBoldSerif.copy(fontSize = 20.sp, lineHeight = 25.sp),
             color = colors.labelPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -239,7 +234,7 @@ private fun HeroPlaylistCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .aspectRatio(1.5f), // Exact 3:2 editorial ratio from kit
+                .aspectRatio(1.5f),
         ) {
             ClassicalArtwork(
                 palette = playlist.artwork,
@@ -250,7 +245,7 @@ private fun HeroPlaylistCard(
             Text(
                 text = playlist.updatedLabel,
                 style = typo.caption2Bold,
-                color = Color.White.copy(alpha = 0.85f),
+                color = Color.White.copy(alpha = 0.88f),
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .padding(14.dp),

@@ -10,13 +10,15 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -26,10 +28,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.LibraryMusic
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -38,9 +36,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -69,11 +72,7 @@ import com.classical.clone.ui.theme.ClassicalMotion
 import com.classical.clone.ui.theme.ClassicalTheme
 import com.classical.clone.ui.theme.LocalClassicalColors
 import com.classical.clone.ui.theme.LocalClassicalTypography
-import androidx.compose.ui.res.painterResource
-import com.classical.clone.R
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.core.tween
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -93,6 +92,7 @@ private fun ClassicalCloneRoot(
     val playback by vm.playbackState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
 
     val audioPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         Manifest.permission.READ_MEDIA_AUDIO
@@ -133,10 +133,29 @@ private fun ClassicalCloneRoot(
     ClassicalTheme(themeMode = uiState.themeMode) {
         val colors = LocalClassicalColors.current
         val typo = LocalClassicalTypography.current
+        val density = LocalDensity.current
         val route = uiState.currentRoute
         val hideChrome = route is ClassicalRoute.BookletViewer || route is ClassicalRoute.Settings || route is ClassicalRoute.AudioQualitySettings
 
-        Box(modifier = Modifier.fillMaxSize().background(colors.background)) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(colors.background),
+        ) {
+            val screenHeightPx = constraints.maxHeight.toFloat().coerceAtLeast(1f)
+            val flingThresholdPx = with(density) { ClassicalMotion.SheetFlingVelocityThreshold.toPx() }
+            val sheetOffsetY = remember { Animatable(screenHeightPx) }
+
+            LaunchedEffect(uiState.isPlayerExpanded, screenHeightPx) {
+                val target = if (uiState.isPlayerExpanded) 0f else screenHeightPx
+                if (sheetOffsetY.value != target) {
+                    sheetOffsetY.animateTo(
+                        targetValue = target,
+                        animationSpec = ClassicalMotion.sheetSpring(),
+                    )
+                }
+            }
+
             when (route) {
                 ClassicalRoute.Root -> {
                     when (uiState.activeTab) {
@@ -286,7 +305,7 @@ private fun ClassicalCloneRoot(
                 }
             }
 
-            // Docked 64dp Mini-Player + 80dp 3-Tab Bottom Navigation Bar
+            // Docked 64dp Mini-Player + 80dp 3-Tab Bottom Navigation Bar (System Blue active, zero Material ripple)
             if (!hideChrome) {
                 Column(
                     modifier = Modifier
@@ -300,6 +319,33 @@ private fun ClassicalCloneRoot(
                         onExpand = { vm.openPlayer() },
                         onTogglePlay = vm.playbackController::togglePlayPause,
                         onNext = vm.playbackController::skipNext,
+                        onDragUpDelta = { delta ->
+                            scope.launch {
+                                val next = (sheetOffsetY.value + delta).coerceIn(0f, screenHeightPx)
+                                sheetOffsetY.snapTo(next)
+                            }
+                        },
+                        onDragUpEnd = { velY ->
+                            val shouldOpen = velY < -flingThresholdPx || sheetOffsetY.value < screenHeightPx * 0.85f
+                            if (shouldOpen) {
+                                vm.openPlayer()
+                                scope.launch {
+                                    sheetOffsetY.animateTo(0f, animationSpec = ClassicalMotion.sheetSpring())
+                                }
+                            } else {
+                                scope.launch {
+                                    sheetOffsetY.animateTo(screenHeightPx, animationSpec = ClassicalMotion.sheetSpring())
+                                }
+                            }
+                        },
+                        onDragUpCancel = {
+                            scope.launch {
+                                sheetOffsetY.animateTo(
+                                    if (uiState.isPlayerExpanded) 0f else screenHeightPx,
+                                    animationSpec = ClassicalMotion.sheetSpring(),
+                                )
+                            }
+                        },
                     )
                     ClassicalDivider(startIndent = 0.dp)
                     Row(
@@ -310,17 +356,32 @@ private fun ClassicalCloneRoot(
                     ) {
                         RootTab.entries.forEach { tab ->
                             val selected = uiState.activeTab == tab
-                            val tint = if (selected) colors.accentPink else colors.labelSecondary
+                            val tint = if (selected) colors.systemBlue else colors.labelSecondary
                             val iconRes = when (tab) {
                                 RootTab.HOME -> R.drawable.ic_tab_home
                                 RootTab.LIBRARY -> R.drawable.ic_tab_library
                                 RootTab.SEARCH -> R.drawable.ic_tab_search
                             }
+                            val interactionSource = remember { MutableInteractionSource() }
+                            val isPressed by interactionSource.collectIsPressedAsState()
+                            val tabScale by animateFloatAsState(
+                                targetValue = if (isPressed) 0.92f else 1f,
+                                animationSpec = ClassicalMotion.crispSpring(),
+                                label = "navTabScale",
+                            )
                             Column(
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(ClassicalDimens.BottomBarHeight)
-                                    .clickable { vm.selectTab(tab) },
+                                    .graphicsLayer {
+                                        scaleX = tabScale
+                                        scaleY = tabScale
+                                    }
+                                    .clickable(
+                                        interactionSource = interactionSource,
+                                        indication = null,
+                                        onClick = { vm.selectTab(tab) },
+                                    ),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center,
                             ) {
@@ -333,18 +394,51 @@ private fun ClassicalCloneRoot(
                 }
             }
 
-            // Full-Screen Now Playing Sheet Overlay
-            AnimatedVisibility(
-                visible = uiState.isPlayerExpanded,
-                enter = slideInVertically(animationSpec = ClassicalMotion.bouncySpring()) { it } + fadeIn(tween(180)),
-                exit = slideOutVertically(animationSpec = ClassicalMotion.crispSpring()) { it } + fadeOut(tween(150)),
-            ) {
+            // 1:1 Finger-Tracked Full-Screen Now Playing Sheet Overlay (exact 125.dp/s fling & 50% detent thresholds)
+            val sheetVisible = uiState.isPlayerExpanded || sheetOffsetY.value < screenHeightPx - 1f
+            if (sheetVisible) {
+                val expandFraction = (1f - (sheetOffsetY.value / screenHeightPx)).coerceIn(0f, 1f)
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.45f * expandFraction)),
+                )
                 val curId = playback.currentTrack?.id
                 ExpandedNowPlayingOverlay(
                     playback = playback,
                     tabMode = uiState.playerTabMode,
                     isFavorite = curId != null && uiState.favoriteTrackIds.contains(curId),
-                    onCollapse = vm::closePlayer,
+                    onCollapse = {
+                        vm.closePlayer()
+                        scope.launch {
+                            sheetOffsetY.animateTo(screenHeightPx, animationSpec = ClassicalMotion.sheetSpring())
+                        }
+                    },
+                    onSheetDragDelta = { delta ->
+                        scope.launch {
+                            val next = (sheetOffsetY.value + delta).coerceIn(0f, screenHeightPx)
+                            sheetOffsetY.snapTo(next)
+                        }
+                    },
+                    onSheetDragEnd = { velY ->
+                        val shouldDismiss = velY > flingThresholdPx ||
+                            sheetOffsetY.value > screenHeightPx * ClassicalMotion.SheetPositionalThreshold
+                        if (shouldDismiss) {
+                            vm.closePlayer()
+                            scope.launch {
+                                sheetOffsetY.animateTo(screenHeightPx, animationSpec = ClassicalMotion.sheetSpring())
+                            }
+                        } else {
+                            scope.launch {
+                                sheetOffsetY.animateTo(0f, animationSpec = ClassicalMotion.sheetSpring())
+                            }
+                        }
+                    },
+                    onSheetDragCancel = {
+                        scope.launch {
+                            sheetOffsetY.animateTo(0f, animationSpec = ClassicalMotion.sheetSpring())
+                        }
+                    },
                     onToggleMode = vm::togglePlayerMode,
                     onTogglePlay = vm.playbackController::togglePlayPause,
                     onPrev = vm.playbackController::skipPrevious,
@@ -361,6 +455,9 @@ private fun ClassicalCloneRoot(
                         vm.navigate(dest)
                     },
                     onMessage = vm::showMessage,
+                    modifier = Modifier.graphicsLayer {
+                        translationY = sheetOffsetY.value
+                    },
                 )
             }
 

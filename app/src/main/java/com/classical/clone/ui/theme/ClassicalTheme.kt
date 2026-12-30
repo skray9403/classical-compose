@@ -21,6 +21,10 @@ import androidx.compose.ui.unit.sp
 import com.classical.clone.R
 import com.classical.clone.data.ThemeMode
 
+/**
+ * Verbatim Compose ColorScheme extracted from ul0.smali -> Ltl0;
+ * in Apple Music Classical v4.1 (com.apple.android.music.classical, 262).
+ */
 @Immutable
 data class ClassicalColorPalette(
     val isDark: Boolean,
@@ -28,9 +32,11 @@ data class ClassicalColorPalette(
     val surface: Color,
     val surfaceElevated: Color,
     val groupedFill: Color,
+    val groupedBackground: Color,
     val secondaryFill: Color,
     val tertiaryFill: Color,
     val divider: Color,
+    val dividerOpaque: Color,
     val labelPrimary: Color,
     val labelSecondary: Color,
     val labelTertiary: Color,
@@ -40,6 +46,10 @@ data class ClassicalColorPalette(
     val systemBlue: Color,
     val navBarBackground: Color,
     val miniPlayerBackground: Color,
+    val darkMenuSurface: Color,
+    val darkMenuDivider: Color,
+    val glassCardScrim: Color,
+    val hairlineShadow: Color,
 )
 
 val ClassicalLightPalette = ClassicalColorPalette(
@@ -47,10 +57,12 @@ val ClassicalLightPalette = ClassicalColorPalette(
     background = Color(0xFFFFFFFF),
     surface = Color(0xFFFFFFFF),
     surfaceElevated = Color(0xFFFFFFFF),
-    groupedFill = Color(0xFFEEEEF0),
+    groupedFill = Color(0xFFF2F2F2),
+    groupedBackground = Color(0xFFF3F2F8),
     secondaryFill = Color(0x29787880),
     tertiaryFill = Color(0x1F767680),
-    divider = Color(0xFFE5E5EA),
+    divider = Color(0x4A3C3C43),
+    dividerOpaque = Color(0xFFC6C6C8),
     labelPrimary = Color(0xFF000000),
     labelSecondary = Color(0x993C3C43),
     labelTertiary = Color(0x4D3C3C43),
@@ -60,6 +72,10 @@ val ClassicalLightPalette = ClassicalColorPalette(
     systemBlue = Color(0xFF0088FF),
     navBarBackground = Color(0xFFFFFFFF),
     miniPlayerBackground = Color(0xFFFBFBFD),
+    darkMenuSurface = Color(0xFF1C1B1D),
+    darkMenuDivider = Color(0xFF38383A),
+    glassCardScrim = Color(0x4D131314),
+    hairlineShadow = Color(0x0D000000),
 )
 
 val ClassicalDarkPalette = ClassicalColorPalette(
@@ -68,18 +84,24 @@ val ClassicalDarkPalette = ClassicalColorPalette(
     surface = Color(0xFF000000),
     surfaceElevated = Color(0xFF1C1C1E),
     groupedFill = Color(0xFF1C1C1E),
+    groupedBackground = Color(0xFF000000),
     secondaryFill = Color(0x52787880),
     tertiaryFill = Color(0x3D767680),
-    divider = Color(0xFF2C2C2E),
+    divider = Color(0xA6545458),
+    dividerOpaque = Color(0xFF38383A),
     labelPrimary = Color(0xFFFFFFFF),
     labelSecondary = Color(0x99EBEBF5),
     labelTertiary = Color(0x4DEBEBF5),
     labelQuaternary = Color(0x2EEBEBF5),
-    accentPink = Color(0xFFFF4245),
-    accentPinkSoft = Color(0x26FF4245),
+    accentPink = Color(0xFFFA233B),
+    accentPinkSoft = Color(0x26FA2D48),
     systemBlue = Color(0xFF0091FF),
     navBarBackground = Color(0xFF1C1C1E),
     miniPlayerBackground = Color(0xFF1C1C1E),
+    darkMenuSurface = Color(0xFF1C1B1D),
+    darkMenuDivider = Color(0xFF38383A),
+    glassCardScrim = Color(0x4D131314),
+    hairlineShadow = Color(0x0D000000),
 )
 
 val SfProFamily = FontFamily(
@@ -107,10 +129,12 @@ data class ClassicalTypeRoles(
     val title1Bold: TextStyle,
     val title2: TextStyle,
     val title2Bold: TextStyle,
+    val title2BoldSerif: TextStyle,
     val title3: TextStyle,
     val title3Bold: TextStyle,
     val headline: TextStyle,
     val headlineBold: TextStyle,
+    val headlineBoldSerif: TextStyle,
     val body: TextStyle,
     val callout: TextStyle,
     val subhead: TextStyle,
@@ -121,7 +145,7 @@ data class ClassicalTypeRoles(
     val timecode: TextStyle,
 )
 
-// Exact 11-tier Dynamic Type scale decoded verbatim from wm0.smali
+// Exact 11-tier Dynamic Type scale decoded verbatim from wm0.smali & nn.smali
 val ClassicalTypography = ClassicalTypeRoles(
     largeTitle = TextStyle(fontFamily = SfProFamily, fontWeight = FontWeight.Bold, fontSize = 34.sp, lineHeight = 41.sp),
     largeTitleSerif = TextStyle(fontFamily = NewYorkSerifFamily, fontWeight = FontWeight.Bold, fontSize = 34.sp, lineHeight = 41.sp),
@@ -129,10 +153,12 @@ val ClassicalTypography = ClassicalTypeRoles(
     title1Bold = TextStyle(fontFamily = NewYorkSerifFamily, fontWeight = FontWeight.Bold, fontSize = 28.sp, lineHeight = 34.sp),
     title2 = TextStyle(fontFamily = SfProFamily, fontWeight = FontWeight.Normal, fontSize = 22.sp, lineHeight = 28.sp),
     title2Bold = TextStyle(fontFamily = SfProFamily, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 28.sp),
+    title2BoldSerif = TextStyle(fontFamily = NewYorkSerifFamily, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 28.sp),
     title3 = TextStyle(fontFamily = SfProFamily, fontWeight = FontWeight.Normal, fontSize = 20.sp, lineHeight = 24.sp),
     title3Bold = TextStyle(fontFamily = NewYorkSerifFamily, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, lineHeight = 24.sp),
     headline = TextStyle(fontFamily = SfProFamily, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, lineHeight = 22.sp),
     headlineBold = TextStyle(fontFamily = SfProFamily, fontWeight = FontWeight.Bold, fontSize = 17.sp, lineHeight = 22.sp),
+    headlineBoldSerif = TextStyle(fontFamily = NewYorkSerifFamily, fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 23.sp),
     body = TextStyle(fontFamily = SfProFamily, fontWeight = FontWeight.Normal, fontSize = 17.sp, lineHeight = 22.sp),
     callout = TextStyle(fontFamily = SfProFamily, fontWeight = FontWeight.Normal, fontSize = 16.sp, lineHeight = 21.sp),
     subhead = TextStyle(fontFamily = SfProFamily, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 20.sp),
@@ -171,13 +197,21 @@ object ClassicalDimens {
 }
 
 object ClassicalMotion {
-    // Exact extracted pz1.smali spring (dampingRatio = 0.63246f, stiffness = 288.0f)
+    // Exact extracted pz1.smali scrubber & bouncy spring (dampingRatio = 0.63246f, stiffness = 288.0f)
     fun <T> bouncySpring(): SpringSpec<T> = spring(dampingRatio = 0.63246f, stiffness = 288.0f)
-    // Secondary extracted spring (dampingRatio = 0.78076f, stiffness = 500.0f)
+    // Secondary extracted pz1.smali crisp settle spring (dampingRatio = 0.78076f, stiffness = 500.0f)
     fun <T> crispSpring(): SpringSpec<T> = spring(dampingRatio = 0.78076f, stiffness = 500.0f)
+    // Standard M3 Expressive spatial spring from e04.smali (dampingRatio = 0.9f, stiffness = 700.0f)
+    fun <T> sheetSpring(): SpringSpec<T> = spring(dampingRatio = 0.9f, stiffness = 700.0f)
     val StandardEasing = CubicBezierEasing(0.25f, 0.1f, 0.25f, 1.0f)
     const val PressScaleCard = 0.97f
     const val PressScaleButton = 0.95f
+    // Exact DEX constants from Lsu2;->b, Lpz1;->a, t9.smali, pa.smali
+    const val ArtworkPausedScale = 0.73f
+    const val ScrubberDragScale = 1.05f
+    const val ScrubberHeightRatio = 16f / 7f
+    val SheetFlingVelocityThreshold = 125.dp
+    const val SheetPositionalThreshold = 0.5f
 }
 
 val LocalClassicalColors = staticCompositionLocalOf { ClassicalLightPalette }
@@ -196,7 +230,7 @@ fun ClassicalTheme(
     val palette = if (isDark) ClassicalDarkPalette else ClassicalLightPalette
     val m3Scheme = if (isDark) {
         darkColorScheme(
-            primary = palette.accentPink,
+            primary = palette.systemBlue,
             onPrimary = Color.White,
             background = palette.background,
             onBackground = palette.labelPrimary,
@@ -208,7 +242,7 @@ fun ClassicalTheme(
         )
     } else {
         lightColorScheme(
-            primary = palette.accentPink,
+            primary = palette.systemBlue,
             onPrimary = Color.White,
             background = palette.background,
             onBackground = palette.labelPrimary,

@@ -18,29 +18,19 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.rounded.QueueMusic
-import androidx.compose.material.icons.rounded.Album
-import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.FilterList
 import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material.icons.rounded.LibraryMusic
-import androidx.compose.material.icons.rounded.MenuBook
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.MusicNote
-import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.RecordVoiceOver
-import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,31 +38,27 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.classical.clone.AppUiState
 import com.classical.clone.ClassicalRoute
-import com.classical.clone.RootTab
+import com.classical.clone.R
 import com.classical.clone.data.ClassicalDemoCatalog
 import com.classical.clone.data.LibraryCategory
 import com.classical.clone.data.LibraryFilter
 import com.classical.clone.data.LibrarySort
 import com.classical.clone.ui.components.ClassicalArtwork
+import com.classical.clone.ui.components.ClassicalCollapsingTopBar
 import com.classical.clone.ui.components.ClassicalDivider
 import com.classical.clone.ui.components.ClassicalSectionHeading
+import com.classical.clone.ui.components.classicalPressScale
 import com.classical.clone.ui.theme.ClassicalDimens
+import com.classical.clone.ui.theme.ClassicalMotion
 import com.classical.clone.ui.theme.LocalClassicalColors
 import com.classical.clone.ui.theme.LocalClassicalTypography
-import androidx.compose.ui.res.painterResource
-import com.classical.clone.R
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.runtime.derivedStateOf
-import com.classical.clone.ui.components.ClassicalCollapsingTopBar
-import com.classical.clone.ui.components.classicalPressScale
-import com.classical.clone.ui.theme.ClassicalMotion
 
 private fun iconResForCategory(category: LibraryCategory): Int = when (category) {
     LibraryCategory.ALBUMS -> R.drawable.ic_albums_small
@@ -95,8 +81,14 @@ fun LibraryScreen(
     val colors = LocalClassicalColors.current
     val typo = LocalClassicalTypography.current
     val listState = rememberLazyListState()
-    val showCollapsedTitle by remember {
-        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 90 }
+    val collapseFraction by remember {
+        derivedStateOf {
+            if (listState.firstVisibleItemIndex > 0) {
+                1f
+            } else {
+                (listState.firstVisibleItemScrollOffset / 110f).coerceIn(0f, 1f)
+            }
+        }
     }
 
     Column(
@@ -107,7 +99,7 @@ fun LibraryScreen(
     ) {
         ClassicalCollapsingTopBar(
             title = "Library",
-            collapsed = showCollapsedTitle,
+            collapseFraction = collapseFraction,
             onOpenCast = onOpenCast,
             onOpenSettings = { onNavigate(ClassicalRoute.Settings) },
         )
@@ -120,9 +112,11 @@ fun LibraryScreen(
             item(key = "lib_title") {
                 Text(
                     text = "Library",
-                    style = typo.largeTitle,
+                    style = typo.largeTitleSerif,
                     color = colors.labelPrimary,
-                    modifier = Modifier.padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 4.dp),
+                    modifier = Modifier
+                        .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 2.dp)
+                        .graphicsLayer { alpha = (1f - collapseFraction).coerceIn(0f, 1f) },
                 )
             }
 
@@ -141,23 +135,23 @@ fun LibraryScreen(
                     Icon(
                         imageVector = Icons.Rounded.FolderOpen,
                         contentDescription = null,
-                        tint = colors.accentPink,
+                        tint = colors.labelPrimary,
                         modifier = Modifier.size(22.dp),
                     )
                     Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = if (uiState.localLibrary.tracks.isNotEmpty()) {
-                                "${uiState.localLibrary.tracks.size} Local Tracks Loaded"
+                                "${uiState.localLibrary.tracks.size} Local Audio Tracks"
                             } else {
-                                "Scan On-Device Audio Library"
+                                "Scan Device Audio Library"
                             },
-                            style = typo.headline,
+                            style = typo.subhead,
                             color = colors.labelPrimary,
                         )
                         Text(
-                            text = if (uiState.isScanningLocal) "Scanning MediaStore…" else "Tap to scan local FLAC/MP3/M4A files",
-                            style = typo.caption1,
+                            text = if (uiState.hasAudioPermission) "Tap to rescan MediaStore" else "Grant audio permission to load local files",
+                            style = typo.footnote,
                             color = colors.labelSecondary,
                         )
                     }
@@ -182,7 +176,7 @@ fun LibraryScreen(
                             tint = colors.accentPink,
                             modifier = Modifier.size(24.dp),
                         )
-                        Spacer(Modifier.width(21.dp)) // 16 + 24 + 21 = 61dp exact!
+                        Spacer(Modifier.width(21.dp)) // 16 + 24 + 21 = 61dp exact
                         Text(
                             text = category.title,
                             style = typo.title3,
@@ -281,7 +275,7 @@ fun LibrarySubListScreen(
             .background(colors.background)
             .statusBarsPadding(),
     ) {
-        // Exact Library sub-screen top bar: Back, Title, Cast, Filters, Sort by
+        // Exact Library sub-screen top bar (1000149582): Black Back, Title, Cast, Filters, Sort by
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -290,20 +284,20 @@ fun LibrarySubListScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back", tint = colors.accentPink)
+                Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back", tint = colors.labelPrimary)
             }
             Text(
                 text = category.title,
-                style = typo.headlineBold,
+                style = typo.title3,
                 color = colors.labelPrimary,
                 modifier = Modifier.weight(1f),
             )
             IconButton(onClick = onOpenCast, modifier = Modifier.size(48.dp)) {
-                Icon(painterResource(R.drawable.ic_cast), contentDescription = "Cast", tint = colors.accentPink, modifier = Modifier.size(22.dp))
+                Icon(painterResource(R.drawable.ic_cast), contentDescription = "Cast", tint = colors.labelPrimary, modifier = Modifier.size(22.dp))
             }
             Box {
                 IconButton(onClick = { showFilterMenu = true }, modifier = Modifier.size(48.dp)) {
-                    Icon(painterResource(R.drawable.ic_filter), contentDescription = "Filters", tint = colors.accentPink)
+                    Icon(painterResource(R.drawable.ic_filter), contentDescription = "Filters", tint = colors.labelPrimary)
                 }
                 DropdownMenu(
                     expanded = showFilterMenu,
@@ -315,7 +309,7 @@ fun LibrarySubListScreen(
                         DropdownMenuItem(
                             text = { Text(label, style = typo.body, color = colors.labelPrimary) },
                             trailingIcon = if (uiState.libraryFilter == f) {
-                                { Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.accentPink) }
+                                { Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.systemBlue) }
                             } else null,
                             onClick = {
                                 onSetFilter(f)
@@ -327,7 +321,7 @@ fun LibrarySubListScreen(
             }
             Box {
                 IconButton(onClick = { showSortMenu = true }, modifier = Modifier.size(48.dp)) {
-                    Icon(painterResource(R.drawable.ic_sort), contentDescription = "Sort by", tint = colors.accentPink)
+                    Icon(painterResource(R.drawable.ic_sort), contentDescription = "Sort by", tint = colors.labelPrimary)
                 }
                 DropdownMenu(
                     expanded = showSortMenu,
@@ -338,7 +332,7 @@ fun LibrarySubListScreen(
                         DropdownMenuItem(
                             text = { Text(s.label, style = typo.body, color = colors.labelPrimary) },
                             trailingIcon = if (uiState.librarySort == s) {
-                                { Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.accentPink) }
+                                { Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.systemBlue) }
                             } else null,
                             onClick = {
                                 onSetSort(s)
@@ -352,7 +346,7 @@ fun LibrarySubListScreen(
         ClassicalDivider(startIndent = 0.dp)
 
         if (baseRecordings.isEmpty()) {
-            // Exact emptyScreen spec from 07a_lib_albums.xml (100dp icon, title, subtitle, 185x48dp Browse the Catalog button)
+            // Exact emptyScreen spec from 1000149582 (100dp icon, New York Serif title, full-pill light-gray Browse the Catalog button)
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -364,10 +358,10 @@ fun LibrarySubListScreen(
                         painter = painterResource(iconResForCategory(category)),
                         contentDescription = null,
                         tint = colors.labelTertiary,
-                        modifier = Modifier.size(100.dp),
+                        modifier = Modifier.size(86.dp),
                     )
                     Spacer(Modifier.height(16.dp))
-                    Text("No ${category.title}", style = typo.title2Bold, color = colors.labelPrimary)
+                    Text("No ${category.title}", style = typo.title2BoldSerif, color = colors.labelPrimary)
                     Spacer(Modifier.height(6.dp))
                     Text(
                         "${category.title} you add will appear here.",
@@ -378,14 +372,14 @@ fun LibrarySubListScreen(
                     Spacer(Modifier.height(20.dp))
                     Box(
                         modifier = Modifier
-                            .width(185.dp)
                             .height(48.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(colors.accentPink)
-                            .clickable(onClick = onBrowseCatalog),
+                            .clip(CircleShape)
+                            .background(colors.groupedFill)
+                            .clickable(onClick = onBrowseCatalog)
+                            .padding(horizontal = 24.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text("Browse the Catalog", style = typo.headline, color = Color.White)
+                        Text("Browse the Catalog", style = typo.headline, color = colors.labelPrimary)
                     }
                 }
             }
@@ -405,7 +399,7 @@ fun LibrarySubListScreen(
                                     .padding(horizontal = ClassicalDimens.ScreenSideMargin),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                ClassicalArtwork(comp.artwork, modifier = Modifier.size(56.dp), shape = RoundedCornerShape(28.dp), monogramSizeSp = 18)
+                                ClassicalArtwork(comp.artwork, modifier = Modifier.size(56.dp), shape = CircleShape, monogramSizeSp = 18, isPerson = true)
                                 Spacer(Modifier.width(10.dp))
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(comp.name, style = typo.headline, color = colors.labelPrimary, maxLines = 1)
