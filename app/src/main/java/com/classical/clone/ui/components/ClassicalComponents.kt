@@ -117,7 +117,7 @@ fun ClassicalPressIconButton(
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (pressed) targetScale else 1f,
-        animationSpec = ClassicalMotion.bouncySpring(),
+        animationSpec = ClassicalMotion.spatialFast(),
         label = "classicalIconPressScale",
     )
     Box(

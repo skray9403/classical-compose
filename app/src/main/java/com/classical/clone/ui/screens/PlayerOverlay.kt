@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.CompositingStrategy
 import com.classical.clone.data.ClassicalDemoCatalog
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
@@ -70,6 +71,7 @@ import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -251,6 +253,11 @@ fun ExpandedNowPlayingOverlay(
             ),
             label = "bgRotation",
         )
+        val dynamicBlurRadius by animateFloatAsState(
+            targetValue = if (tabMode == PlayerTabMode.ARTWORK) ClassicalMotion.BackdropBlurArtwork else ClassicalMotion.BackdropBlurOverlay,
+            animationSpec = ClassicalMotion.effectsSlow(),
+            label = "of1DynamicBlur",
+        )
         val bgBreath by infiniteTransition.animateFloat(
             initialValue = 1.38f,
             targetValue = 1.62f,
@@ -287,7 +294,7 @@ fun ExpandedNowPlayingOverlay(
                             scaleY = s
                             rotationZ = if (animatedArtEnabled) bgRotation * 0.35f else 0f
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                renderEffect = BlurEffect(145f, 145f, TileMode.Decal)
+                                renderEffect = BlurEffect(dynamicBlurRadius, dynamicBlurRadius, TileMode.Decal)
                             }
                             alpha = 0.90f
                         },
@@ -409,7 +416,7 @@ fun ExpandedNowPlayingOverlay(
             // Center Mode Switcher (Artwork / Info / Listening Guide / Queue)
             AnimatedContent(
                 targetState = tabMode,
-                transitionSpec = { fadeIn() togetherWith fadeOut() },
+                transitionSpec = { (fadeIn(animationSpec = ClassicalMotion.effectsDefault()) + scaleIn(initialScale = 0.96f, animationSpec = ClassicalMotion.spatialFast())) togetherWith fadeOut(animationSpec = ClassicalMotion.effectsFast()) },
                 modifier = Modifier.weight(1f),
                 label = "playerModeContent",
             ) { mode ->
@@ -549,7 +556,7 @@ fun ExpandedNowPlayingOverlay(
                                                 modifier = Modifier.size(22.dp),
                                             )
                                             Spacer(Modifier.width(14.dp))
-                                            Text("Album Booklet", style = typo.headline, color = Color.White, modifier = Modifier.weight(1f))
+                                            Text(stringResource(R.string.player_album_booklet), style = typo.headline, color = Color.White, modifier = Modifier.weight(1f))
                                             Icon(
                                                 painter = painterResource(R.drawable.ic_chevron_small),
                                                 contentDescription = null,
@@ -562,7 +569,7 @@ fun ExpandedNowPlayingOverlay(
                             }
                             item(key = "info_composer") {
                                 PlayerGlassCard(onClick = { val cid = ClassicalDemoCatalog.composers.find { it.name == track.composerName }?.id ?: ClassicalDemoCatalog.composers.first().id; onNavigateFromPlayer(ClassicalRoute.ComposerDetail(cid)) }) {
-                                    Text("COMPOSER", style = typo.caption2Bold, color = Color.White.copy(alpha = 0.62f))
+                                    Text(stringResource(R.string.player_composer), style = typo.caption2Bold, color = Color.White.copy(alpha = 0.62f))
                                     Spacer(Modifier.height(10.dp))
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         ClassicalArtwork(
@@ -587,7 +594,7 @@ fun ExpandedNowPlayingOverlay(
                                 PlayerGlassCard(onClick = { onNavigateFromPlayer(ClassicalRoute.WorkDetail(track.workId)) }) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Column(modifier = Modifier.weight(1f)) {
-                                            Text("WORK", style = typo.caption2Bold, color = Color.White.copy(alpha = 0.62f))
+                                            Text(stringResource(R.string.player_work), style = typo.caption2Bold, color = Color.White.copy(alpha = 0.62f))
                                             Spacer(Modifier.height(4.dp))
                                             Text(track.workTitle, style = typo.headlineBoldSerif, color = Color.White)
                                             Spacer(Modifier.height(2.dp))
@@ -604,7 +611,7 @@ fun ExpandedNowPlayingOverlay(
                             }
                             item(key = "info_artists") {
                                 PlayerGlassCard(onClick = { onNavigateFromPlayer(ClassicalRoute.RecordingDetail(track.recordingId)) }) {
-                                    Text("PERFORMING ARTISTS", style = typo.caption2Bold, color = Color.White.copy(alpha = 0.62f))
+                                    Text(stringResource(R.string.player_performing_artists), style = typo.caption2Bold, color = Color.White.copy(alpha = 0.62f))
                                     Spacer(Modifier.height(10.dp))
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         ClassicalArtwork(
@@ -633,7 +640,7 @@ fun ExpandedNowPlayingOverlay(
                             if (track.conductor.isNotBlank()) {
                                 item(key = "info_conductor") {
                                     PlayerGlassCard {
-                                        Text("CONDUCTOR", style = typo.caption2Bold, color = Color.White.copy(alpha = 0.62f))
+                                        Text(stringResource(R.string.player_conductor), style = typo.caption2Bold, color = Color.White.copy(alpha = 0.62f))
                                         Spacer(Modifier.height(6.dp))
                                         Text(track.conductor, style = typo.headline, color = Color.White)
                                     }
@@ -650,7 +657,7 @@ fun ExpandedNowPlayingOverlay(
                                         )
                                         Spacer(Modifier.width(12.dp))
                                         Column {
-                                            Text("RECORD LABEL", style = typo.caption2Bold, color = Color.White.copy(alpha = 0.62f))
+                                            Text(stringResource(R.string.player_record_label), style = typo.caption2Bold, color = Color.White.copy(alpha = 0.62f))
                                             Spacer(Modifier.height(2.dp))
                                             Text(track.recordLabel, style = typo.subhead, color = Color.White)
                                         }
@@ -715,7 +722,7 @@ fun ExpandedNowPlayingOverlay(
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Text("Continue playing", style = typo.headlineBold, color = Color.White)
+                                            Text(stringResource(R.string.player_continue_playing), style = typo.headlineBold, color = Color.White)
                                             if (playback.repeatMode != RepeatMode.OFF) {
                                                 Spacer(Modifier.width(8.dp))
                                                 Icon(
@@ -732,7 +739,7 @@ fun ExpandedNowPlayingOverlay(
                                                 )
                                             }
                                         }
-                                        Text("Classical Station", style = typo.footnote, color = Color.White.copy(alpha = 0.65f))
+                                        Text(stringResource(R.string.player_classical_station), style = typo.footnote, color = Color.White.copy(alpha = 0.65f))
                                     }
                                     ClassicalPressIconButton(onClick = onCycleRepeat, modifier = Modifier.size(44.dp)) {
                                         val tint = if (playback.repeatMode == RepeatMode.OFF) Color.White.copy(alpha = 0.65f) else Color.White
@@ -917,12 +924,13 @@ private fun TranslucentCircleAction(
     contentDescription: String,
     content: @Composable () -> Unit,
 ) {
+    val colors = LocalClassicalColors.current
     ClassicalPressIconButton(onClick = onClick, modifier = Modifier.size(36.dp), targetScale = 0.88f) {
         Box(
             modifier = Modifier
                 .size(32.dp)
                 .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.14f)),
+                .background(colors.whiteOverlay22),
             contentAlignment = Alignment.Center,
         ) {
             content()
@@ -941,7 +949,7 @@ private fun PlayerGlassCard(
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
             .background(colors.glassCardScrim)
-            .background(Color.White.copy(alpha = 0.08f))
+            .background(colors.whiteOverlay10)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(16.dp),
     ) {
@@ -1085,12 +1093,12 @@ private fun PlayerOverflowMenu(
         modifier = Modifier.widthIn(min = 230.dp),
     ) {
         DropdownMenuItem(
-            text = { Text("Add", style = typo.body, color = Color.White) },
-            trailingIcon = { Icon(painterResource(R.drawable.ic_add), contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp)) },
+            text = { Text(stringResource(R.string.action_add), style = typo.body, color = Color.White) },
+            trailingIcon = { Icon(painterResource(R.drawable.ic_menu_add), contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp)) },
             onClick = { onDismiss(); onMessage("Added to Library") },
         )
         DropdownMenuItem(
-            text = { Text(if (isFavorite) "Undo Favorite" else "Favorite", style = typo.body, color = Color.White) },
+            text = { Text(stringResource(if (isFavorite) R.string.action_undo_favorite else R.string.action_favorite), style = typo.body, color = Color.White) },
             trailingIcon = {
                 Icon(
                     painter = painterResource(if (isFavorite) R.drawable.ic_favorite_fill else R.drawable.ic_favorite_empty),
@@ -1102,37 +1110,37 @@ private fun PlayerOverflowMenu(
             onClick = { onDismiss(); onToggleFavorite() },
         )
         DropdownMenuItem(
-            text = { Text("Share", style = typo.body, color = Color.White) },
+            text = { Text(stringResource(R.string.action_share), style = typo.body, color = Color.White) },
             trailingIcon = { Icon(painterResource(R.drawable.ic_share), contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp)) },
             onClick = { onDismiss(); onMessage("Shared ${track.title}") },
         )
         HorizontalDivider(color = colors.darkMenuDivider, thickness = 1.dp)
         DropdownMenuItem(
-            text = { Text("Add to a Playlist…", style = typo.body, color = Color.White) },
-            trailingIcon = { Icon(painterResource(R.drawable.ic_add_playlist), contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp)) },
+            text = { Text(stringResource(R.string.action_add_to_playlist), style = typo.body, color = Color.White) },
+            trailingIcon = { Icon(painterResource(R.drawable.ic_menu_playlist), contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp)) },
             onClick = { onDismiss(); onMessage("Added to Classical Favorites") },
         )
         HorizontalDivider(color = colors.darkMenuDivider, thickness = 1.dp)
         DropdownMenuItem(
-            text = { Text("Go to Album", style = typo.body, color = Color.White) },
+            text = { Text(stringResource(R.string.action_go_to_album), style = typo.body, color = Color.White) },
             trailingIcon = { Icon(painterResource(R.drawable.ic_albums_small), contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp)) },
             onClick = { onDismiss(); onNavigateFromPlayer(ClassicalRoute.RecordingDetail(track.recordingId)) },
         )
         DropdownMenuItem(
-            text = { Text("Go to Recording", style = typo.body, color = Color.White) },
+            text = { Text(stringResource(R.string.action_go_to_recording), style = typo.body, color = Color.White) },
             trailingIcon = { Icon(painterResource(R.drawable.ic_recordings_small), contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp)) },
             onClick = { onDismiss(); onNavigateFromPlayer(ClassicalRoute.RecordingDetail(track.recordingId)) },
         )
         if (track.booklet != null) {
             DropdownMenuItem(
-                text = { Text("View Album Booklet", style = typo.body, color = Color.White) },
+                text = { Text(stringResource(R.string.action_view_album_booklet), style = typo.body, color = Color.White) },
                 trailingIcon = { Icon(painterResource(R.drawable.ic_booklet_menu), contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp)) },
                 onClick = { onDismiss(); onOpenBooklet(track.booklet) },
             )
         }
         HorizontalDivider(color = colors.darkMenuDivider, thickness = 1.dp)
         DropdownMenuItem(
-            text = { Text("Share Album…", style = typo.body, color = Color.White) },
+            text = { Text(stringResource(R.string.action_share_album), style = typo.body, color = Color.White) },
             trailingIcon = { Icon(painterResource(R.drawable.ic_share), contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp)) },
             onClick = { onDismiss(); onMessage("Shared ${track.workTitle}") },
         )

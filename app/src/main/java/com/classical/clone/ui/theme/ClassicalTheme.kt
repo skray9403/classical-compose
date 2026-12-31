@@ -22,7 +22,7 @@ import com.classical.clone.R
 import com.classical.clone.data.ThemeMode
 
 /**
- * Verbatim Compose ColorScheme extracted from ul0.smali -> Ltl0;
+ * 100% Verbatim Compose ColorScheme extracted from ul0.smali -> Ltl0;
  * in Apple Music Classical v4.1 (com.apple.android.music.classical, 262).
  */
 @Immutable
@@ -31,10 +31,14 @@ data class ClassicalColorPalette(
     val background: Color,
     val surface: Color,
     val surfaceElevated: Color,
+    val tertiaryBackground: Color,
+    val elevatedBackground: Color,
     val groupedFill: Color,
     val groupedBackground: Color,
+    val systemFill1: Color,
     val secondaryFill: Color,
     val tertiaryFill: Color,
+    val systemFill4: Color,
     val divider: Color,
     val dividerOpaque: Color,
     val labelPrimary: Color,
@@ -42,13 +46,23 @@ data class ClassicalColorPalette(
     val labelTertiary: Color,
     val labelQuaternary: Color,
     val accentPink: Color,
+    val brandRedAlt: Color,
     val accentPinkSoft: Color,
     val systemBlue: Color,
+    val systemRed: Color,
+    val systemYellow: Color,
+    val systemIndigo: Color,
+    val systemOrange: Color,
     val navBarBackground: Color,
     val miniPlayerBackground: Color,
     val darkMenuSurface: Color,
     val darkMenuDivider: Color,
     val glassCardScrim: Color,
+    val overlayLight: Color,
+    val whiteOverlay22: Color,
+    val whiteOverlay10: Color,
+    val blackOverlay08: Color,
+    val blackOverlay15: Color,
     val hairlineShadow: Color,
 )
 
@@ -57,10 +71,14 @@ val ClassicalLightPalette = ClassicalColorPalette(
     background = Color(0xFFFFFFFF),
     surface = Color(0xFFFFFFFF),
     surfaceElevated = Color(0xFFFFFFFF),
+    tertiaryBackground = Color(0xFFF2F2F2),
+    elevatedBackground = Color(0xFFFFFFFF),
     groupedFill = Color(0xFFF2F2F2),
     groupedBackground = Color(0xFFF3F2F8),
+    systemFill1 = Color(0x33787880),
     secondaryFill = Color(0x29787880),
     tertiaryFill = Color(0x1F767680),
+    systemFill4 = Color(0x14747480),
     divider = Color(0x4A3C3C43),
     dividerOpaque = Color(0xFFC6C6C8),
     labelPrimary = Color(0xFF000000),
@@ -68,13 +86,23 @@ val ClassicalLightPalette = ClassicalColorPalette(
     labelTertiary = Color(0x4D3C3C43),
     labelQuaternary = Color(0x2E3C3C43),
     accentPink = Color(0xFFFA233B),
+    brandRedAlt = Color(0xFFE00922),
     accentPinkSoft = Color(0x1FFA233B),
     systemBlue = Color(0xFF0088FF),
+    systemRed = Color(0xFFFF3B30),
+    systemYellow = Color(0xFFFFCC00),
+    systemIndigo = Color(0xFF6155F5),
+    systemOrange = Color(0xFFFF8D28),
     navBarBackground = Color(0xFFFFFFFF),
     miniPlayerBackground = Color(0xFFFBFBFD),
     darkMenuSurface = Color(0xFF1C1B1D),
     darkMenuDivider = Color(0xFF38383A),
     glassCardScrim = Color(0x4D131314),
+    overlayLight = Color(0x1A3C3C43),
+    whiteOverlay22 = Color.White.copy(alpha = 0.22f),
+    whiteOverlay10 = Color.White.copy(alpha = 0.10f),
+    blackOverlay08 = Color.Black.copy(alpha = 0.08f),
+    blackOverlay15 = Color.Black.copy(alpha = 0.15f),
     hairlineShadow = Color(0x0D000000),
 )
 
@@ -83,10 +111,14 @@ val ClassicalDarkPalette = ClassicalColorPalette(
     background = Color(0xFF000000),
     surface = Color(0xFF000000),
     surfaceElevated = Color(0xFF1C1C1E),
+    tertiaryBackground = Color(0xFF2C2C2E),
+    elevatedBackground = Color(0xFF3A3A3C),
     groupedFill = Color(0xFF1C1C1E),
     groupedBackground = Color(0xFF000000),
+    systemFill1 = Color(0x5C787880),
     secondaryFill = Color(0x52787880),
     tertiaryFill = Color(0x3D767680),
+    systemFill4 = Color(0x2E747480),
     divider = Color(0xA6545458),
     dividerOpaque = Color(0xFF38383A),
     labelPrimary = Color(0xFFFFFFFF),
@@ -94,13 +126,23 @@ val ClassicalDarkPalette = ClassicalColorPalette(
     labelTertiary = Color(0x4DEBEBF5),
     labelQuaternary = Color(0x2EEBEBF5),
     accentPink = Color(0xFFFA233B),
+    brandRedAlt = Color(0xFFFA2D48),
     accentPinkSoft = Color(0x26FA2D48),
     systemBlue = Color(0xFF0091FF),
+    systemRed = Color(0xFFFF453A),
+    systemYellow = Color(0xFFFFD600),
+    systemIndigo = Color(0xFF6B5DFF),
+    systemOrange = Color(0xFFFF9230),
     navBarBackground = Color(0xFF1C1C1E),
     miniPlayerBackground = Color(0xFF1C1C1E),
     darkMenuSurface = Color(0xFF1C1B1D),
     darkMenuDivider = Color(0xFF38383A),
     glassCardScrim = Color(0x4D131314),
+    overlayLight = Color(0x1AFFFFFF),
+    whiteOverlay22 = Color.White.copy(alpha = 0.22f),
+    whiteOverlay10 = Color.White.copy(alpha = 0.10f),
+    blackOverlay08 = Color.Black.copy(alpha = 0.08f),
+    blackOverlay15 = Color.Black.copy(alpha = 0.15f),
     hairlineShadow = Color(0x0D000000),
 )
 
@@ -169,40 +211,89 @@ val ClassicalTypography = ClassicalTypeRoles(
     timecode = TextStyle(fontFamily = TabularNumbersFamily, fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp),
 )
 
+// 100% Verbatim ClassicalTokens.kt dimensions, radii, and elevations
 object ClassicalDimens {
     val ScreenSideMargin = 16.dp
     val PlayerSideMargin = 24.dp
     val PlayerMetaSideMargin = 32.dp
     val MiniPlayerHeight = 64.dp
     val BottomBarHeight = 80.dp
+    val ListItemHeight = 66.dp
     val LibraryRowHeight = 44.dp
     val ShelfCardWidth = 170.dp
     val ShelfCardGutter = 10.dp
     val HeroCardGutter = 10.dp
     val BrowseGridGutter = 12.dp
+    val ButtonMaxWidth = 265.dp
+    val ComposeMenuItemWidth = 170.dp
     val ComposerHeaderHeight = 301.dp
+    val HeaderArtistImageHeight = 390.dp
+    val HeaderVisualImageHeight = 240.dp
     val RecordingArtSize = 167.dp
     val PlayableArtSize = 102.dp
     val RecordingRowArtSize = 56.dp
     val TrackRowArtSize = 48.dp
+    val RowImageSizeExtraSmall = 40.dp
+    val RowImageSizeMedium = 64.dp
+    val RowImageSizeLarge = 102.dp
+    val PlayerExpandedMiniArtworkSize = 60.dp
+    val PlayerBottomMaskHeight = 70.dp
+    val PlayerAudioMetadataIconSize = 25.dp
+    val PlayerInfoTabsBottomSpacing = 30.dp
+    val PlayerQueueTopSpacing = 10.dp
+    val DancingProgressBarSize = 16.dp
+    val DancingProgressSingleBarWidth = 4.dp
+    val DancingProgressBarSpaceWidth = 1.dp
     val CornerRadiusL = 10.dp
     val CornerRadiusM = 7.dp
     val CornerRadiusS = 5.dp
     val CardPrimaryRadius = 16.dp
     val CardSecondaryRadius = 12.dp
+    val BottomSheetCornerRadius = 16.dp
+    val SystemDialogCornerRadius = 16.dp
+    val BookletThumbnailCornerRadius = 2.dp
+    val BookletThumbnailSelectedCornerRadius = 3.dp
+    val SquareHeaderArtworkElevation = 15.dp
+    val DefaultElevation = 4.dp
     val ImageBorderWidth = 0.5.dp
     val ListeningGuidePlatterPadding = 15.dp
     val ListeningGuideSegmentSpacing = 50.dp
     val ListeningGuideEyebrowSpacing = 8.dp
 }
 
+// Verbatim values-sw600dp/ tablet breakpoints
+object ClassicalTabletDimens {
+    const val GridItemsNumber = 3
+    const val ShelfCircleItems = 4.0f
+    const val ShelfSquareItems = 3.0f
+    const val ShelfFeaturedItems = 1.5f
+    val ShelfItemGutter = 12.dp
+    val MarginScreenSide = 20.dp
+    val SquareHeaderArtworkSize = 400.dp
+    val PlayerMarginLarge = 96.dp
+    val PlayerMetadataGroupBottomMargin = 60.dp
+    val PlayerNowPlayingAlbumArtMarginTop = 50.dp
+    val RowImageSizeLarge = 103.dp
+}
+
+/**
+ * 100% Verbatim DEX MotionScheme extracted from pz1.smali, e04.smali (b..g),
+ * Lsu2;->b, Lpz1;->a, t9.smali, and pa.smali.
+ */
 object ClassicalMotion {
-    // Exact extracted pz1.smali scrubber & bouncy spring (dampingRatio = 0.63246f, stiffness = 288.0f)
+    // pz1.smali:1071 bouncy scrubber/artwork spring
     fun <T> bouncySpring(): SpringSpec<T> = spring(dampingRatio = 0.63246f, stiffness = 288.0f)
-    // Secondary extracted pz1.smali crisp settle spring (dampingRatio = 0.78076f, stiffness = 500.0f)
+    // pz1.smali:1092 crisp damped scrubber settle spring
     fun <T> crispSpring(): SpringSpec<T> = spring(dampingRatio = 0.78076f, stiffness = 500.0f)
-    // Standard M3 Expressive spatial spring from e04.smali (dampingRatio = 0.9f, stiffness = 700.0f)
-    fun <T> sheetSpring(): SpringSpec<T> = spring(dampingRatio = 0.9f, stiffness = 700.0f)
+    // All 6 e04.smali M3 Expressive MotionScheme springs (b..g)
+    fun <T> spatialDefault(): SpringSpec<T> = spring(dampingRatio = 0.9f, stiffness = 700.0f)   // e04.b
+    fun <T> spatialFast(): SpringSpec<T> = spring(dampingRatio = 0.9f, stiffness = 1400.0f)     // e04.c
+    fun <T> spatialSlow(): SpringSpec<T> = spring(dampingRatio = 0.9f, stiffness = 300.0f)      // e04.d
+    fun <T> effectsDefault(): SpringSpec<T> = spring(dampingRatio = 1.0f, stiffness = 1600.0f)  // e04.e
+    fun <T> effectsFast(): SpringSpec<T> = spring(dampingRatio = 1.0f, stiffness = 3800.0f)     // e04.f
+    fun <T> effectsSlow(): SpringSpec<T> = spring(dampingRatio = 1.0f, stiffness = 800.0f)      // e04.g
+    // Alias for sheet transitions (e04.b)
+    fun <T> sheetSpring(): SpringSpec<T> = spatialDefault()
     val StandardEasing = CubicBezierEasing(0.25f, 0.1f, 0.25f, 1.0f)
     const val PressScaleCard = 0.97f
     const val PressScaleButton = 0.95f
@@ -212,6 +303,9 @@ object ClassicalMotion {
     const val ScrubberHeightRatio = 16f / 7f
     val SheetFlingVelocityThreshold = 125.dp
     const val SheetPositionalThreshold = 0.5f
+    // of1.smali:710 dynamic BlurEffect radii
+    const val BackdropBlurArtwork = 145f
+    const val BackdropBlurOverlay = 185f
 }
 
 val LocalClassicalColors = staticCompositionLocalOf { ClassicalLightPalette }
@@ -232,6 +326,9 @@ fun ClassicalTheme(
         darkColorScheme(
             primary = palette.systemBlue,
             onPrimary = Color.White,
+            secondary = palette.accentPink,
+            onSecondary = Color.White,
+            error = palette.systemRed,
             background = palette.background,
             onBackground = palette.labelPrimary,
             surface = palette.surface,
@@ -244,6 +341,9 @@ fun ClassicalTheme(
         lightColorScheme(
             primary = palette.systemBlue,
             onPrimary = Color.White,
+            secondary = palette.accentPink,
+            onSecondary = Color.White,
+            error = palette.systemRed,
             background = palette.background,
             onBackground = palette.labelPrimary,
             surface = palette.surface,

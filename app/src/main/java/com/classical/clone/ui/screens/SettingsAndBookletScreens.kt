@@ -43,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.classical.clone.AppUiState
@@ -118,7 +119,7 @@ fun SettingsScreen(
 
             // Section 2: Audio (1000149591: clean single label, NO trailing chevron or "Lossless" text)
             item(key = "sec_audio") {
-                SettingsSectionHeader("Audio")
+                SettingsSectionHeader(stringResource(R.string.settings_audio))
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -134,7 +135,7 @@ fun SettingsScreen(
 
             // Section 3: Display Options (1000149591: NO chevrons, clean subtitle rows)
             item(key = "sec_display") {
-                SettingsSectionHeader("Display Options")
+                SettingsSectionHeader(stringResource(R.string.settings_display_options))
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -171,7 +172,7 @@ fun SettingsScreen(
 
             // Section 4: Diagnostics (1000149591: System Blue switch, NO chevrons)
             item(key = "sec_diag") {
-                SettingsSectionHeader("Diagnostics")
+                SettingsSectionHeader(stringResource(R.string.settings_diagnostics))
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -192,7 +193,7 @@ fun SettingsScreen(
 
             // Section 5: About (1000149591: NO chevrons, verbatim "4.1 (262)")
             item(key = "sec_about") {
-                SettingsSectionHeader("About")
+                SettingsSectionHeader(stringResource(R.string.settings_about))
                 SettingsSimpleRow("About Classical & Privacy") { onMessage("100% local & private playback") }
                 SettingsSimpleRow("Acknowledgements") { onMessage("Built with Jetpack Compose & Media3 ExoPlayer") }
                 Column(
