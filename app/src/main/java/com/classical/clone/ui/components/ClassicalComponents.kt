@@ -71,6 +71,9 @@ import com.classical.clone.ui.theme.ClassicalMotion
 import com.classical.clone.ui.theme.LocalClassicalColors
 import com.classical.clone.ui.theme.LocalClassicalTypography
 import com.classical.clone.ui.theme.NewYorkSerifFamily
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 
 fun formatTimecode(ms: Long): String {
     val totalSec = (ms / 1000L).coerceAtLeast(0L)
@@ -85,13 +88,15 @@ fun formatTimecode(ms: Long): String {
  */
 fun Modifier.classicalPressScale(
     targetScale: Float = ClassicalMotion.PressScaleCard,
+    haptic: Boolean = false,
     onClick: () -> Unit,
 ): Modifier = composed {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
+    val hapticFeedback = LocalHapticFeedback.current
     val scale by animateFloatAsState(
         targetValue = if (pressed) targetScale else 1f,
-        animationSpec = ClassicalMotion.bouncySpring(),
+        animationSpec = if (pressed) ClassicalMotion.spatialFast() else ClassicalMotion.crispSpring(),
         label = "classicalPressScale",
     )
     this
@@ -102,7 +107,52 @@ fun Modifier.classicalPressScale(
         .clickable(
             interactionSource = interaction,
             indication = null,
-            onClick = onClick,
+            onClick = {
+                if (haptic) hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            },
+        )
+}
+
+fun Modifier.classicalRowPress(
+    targetScale: Float = 0.985f,
+    highlightColor: Color = Color.Unspecified,
+    haptic: Boolean = false,
+    onClick: () -> Unit,
+): Modifier = composed {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val hapticFeedback = LocalHapticFeedback.current
+    val fallbackHighlight = LocalClassicalColors.current.labelPrimary
+    val resolvedHighlight = if (highlightColor != Color.Unspecified) highlightColor else fallbackHighlight
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) targetScale else 1f,
+        animationSpec = if (pressed) ClassicalMotion.spatialFast() else ClassicalMotion.crispSpring(),
+        label = "classicalRowPressScale",
+    )
+    val scrimAlpha by animateFloatAsState(
+        targetValue = if (pressed) 0.08f else 0f,
+        animationSpec = tween(durationMillis = if (pressed) 90 else 160),
+        label = "classicalRowPressScrim",
+    )
+    this
+        .graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        }
+        .drawWithContent {
+            drawContent()
+            if (scrimAlpha > 0.001f) {
+                drawRect(color = resolvedHighlight.copy(alpha = scrimAlpha))
+            }
+        }
+        .clickable(
+            interactionSource = interaction,
+            indication = null,
+            onClick = {
+                if (haptic) hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            },
         )
 }
 
@@ -111,13 +161,15 @@ fun ClassicalPressIconButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     targetScale: Float = ClassicalMotion.PressScaleButton,
+    haptic: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
+    val hapticFeedback = LocalHapticFeedback.current
     val scale by animateFloatAsState(
         targetValue = if (pressed) targetScale else 1f,
-        animationSpec = ClassicalMotion.spatialFast(),
+        animationSpec = if (pressed) ClassicalMotion.spatialFast() else ClassicalMotion.crispSpring(),
         label = "classicalIconPressScale",
     )
     Box(
@@ -129,7 +181,10 @@ fun ClassicalPressIconButton(
             .clickable(
                 interactionSource = interaction,
                 indication = null,
-                onClick = onClick,
+                onClick = {
+                    if (haptic) hapticFeedback.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onClick()
+                },
             ),
         contentAlignment = Alignment.Center,
     ) {
@@ -310,9 +365,8 @@ fun ClassicalSectionHeading(
             .height(48.dp)
             .then(
                 if (onClick != null) {
-                    Modifier.clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
+                    Modifier.classicalPressScale(
+                        targetScale = 0.98f,
                         onClick = onClick,
                     )
                 } else {

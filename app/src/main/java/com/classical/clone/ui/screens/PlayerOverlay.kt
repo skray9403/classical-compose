@@ -108,6 +108,13 @@ import com.classical.clone.ui.theme.ClassicalDimens
 import com.classical.clone.ui.theme.ClassicalMotion
 import com.classical.clone.ui.theme.LocalClassicalColors
 import com.classical.clone.ui.theme.LocalClassicalTypography
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.scaleOut
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import com.classical.clone.ui.components.classicalPressScale
+import com.classical.clone.ui.components.classicalRowPress
 
 // Exact 64.0dp Mini-Player docked directly above the 80dp bottom nav bar, with 1:1 drag-up gesture
 @Composable
@@ -150,9 +157,10 @@ fun ClassicalMiniPlayer(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(ClassicalDimens.MiniPlayerHeight)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
+                .classicalRowPress(
+                    targetScale = 0.985f,
+                    highlightColor = colors.labelPrimary,
+                    haptic = true,
                     onClick = onExpand,
                 )
                 .padding(start = 16.dp, end = 4.dp),
@@ -181,15 +189,24 @@ fun ClassicalMiniPlayer(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            ClassicalPressIconButton(onClick = onTogglePlay, modifier = Modifier.size(48.dp)) {
-                Icon(
-                    painter = painterResource(if (playback.isPlaying) R.drawable.ic_pause else R.drawable.ic_play),
-                    contentDescription = if (playback.isPlaying) "Pause" else "Play",
-                    tint = colors.labelPrimary,
-                    modifier = Modifier.size(28.dp),
-                )
+            ClassicalPressIconButton(onClick = onTogglePlay, modifier = Modifier.size(48.dp), haptic = true) {
+                AnimatedContent(
+                    targetState = playback.isPlaying,
+                    transitionSpec = {
+                        (scaleIn(initialScale = 0.82f, animationSpec = tween(140)) + fadeIn(tween(140))) togetherWith
+                            (scaleOut(targetScale = 0.82f, animationSpec = tween(110)) + fadeOut(tween(110)))
+                    },
+                    label = "miniPlayPauseIcon",
+                ) { playing ->
+                    Icon(
+                        painter = painterResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play),
+                        contentDescription = if (playing) "Pause" else "Play",
+                        tint = colors.labelPrimary,
+                        modifier = Modifier.size(28.dp),
+                    )
+                }
             }
-            ClassicalPressIconButton(onClick = onNext, modifier = Modifier.size(48.dp)) {
+            ClassicalPressIconButton(onClick = onNext, modifier = Modifier.size(48.dp), haptic = true) {
                 Icon(
                     painter = painterResource(R.drawable.ic_forward_small),
                     contentDescription = "Next track",
@@ -472,14 +489,7 @@ fun ExpandedNowPlayingOverlay(
                         onClick = onToggleFavorite,
                         contentDescription = "Favorite",
                     ) {
-                        Icon(
-                            painter = painterResource(
-                                if (isFavorite) R.drawable.ic_player_favorite_fill else R.drawable.ic_player_favorite_empty,
-                            ),
-                            contentDescription = "Favorite",
-                            tint = Color.White,
-                            modifier = Modifier.size(18.dp),
-                        )
+                        AnimatedFavoriteStarIcon(isFavorite = isFavorite)
                     }
                     Spacer(Modifier.width(8.dp))
                     Box {
@@ -584,14 +594,7 @@ fun ExpandedNowPlayingOverlay(
                                     onClick = onToggleFavorite,
                                     contentDescription = "Favorite",
                                 ) {
-                                    Icon(
-                                        painter = painterResource(
-                                            if (isFavorite) R.drawable.ic_player_favorite_fill else R.drawable.ic_player_favorite_empty,
-                                        ),
-                                        contentDescription = "Favorite",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(18.dp),
-                                    )
+                                    AnimatedFavoriteStarIcon(isFavorite = isFavorite)
                                 }
                                 Spacer(Modifier.width(8.dp))
                                 Box {
@@ -823,7 +826,7 @@ fun ExpandedNowPlayingOverlay(
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(14.dp))
                                         .background(if (isActive) Color.White.copy(alpha = 0.14f) else Color.Transparent)
-                                        .clickable { onSeek(seg.startTimeMs) }
+                                        .classicalRowPress(targetScale = 0.985f, highlightColor = Color.White, haptic = true, onClick = { onSeek(seg.startTimeMs) })
                                         .padding(ClassicalDimens.ListeningGuidePlatterPadding),
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -923,7 +926,7 @@ fun ExpandedNowPlayingOverlay(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clickable { onNavigateFromPlayer(ClassicalRoute.WorkDetail(qTrack.workId)) }
+                                            .classicalPressScale(targetScale = 0.98f, onClick = { onNavigateFromPlayer(ClassicalRoute.WorkDetail(qTrack.workId)) })
                                             .padding(bottom = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
@@ -966,7 +969,7 @@ fun ExpandedNowPlayingOverlay(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clip(RoundedCornerShape(10.dp))
-                                            .clickable { onPlayQueueIndex(idx) }
+                                            .classicalRowPress(targetScale = 0.985f, highlightColor = Color.White, haptic = true, onClick = { onPlayQueueIndex(idx) })
                                             .padding(vertical = 6.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
@@ -1044,18 +1047,27 @@ fun ExpandedNowPlayingOverlay(
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ClassicalPressIconButton(onClick = onPrev, modifier = Modifier.size(64.dp), targetScale = 0.90f) {
+                ClassicalPressIconButton(onClick = onPrev, modifier = Modifier.size(64.dp), targetScale = 0.90f, haptic = true) {
                     Icon(painterResource(R.drawable.ic_rewind), contentDescription = "Previous track", tint = Color.White, modifier = Modifier.size(38.dp))
                 }
-                ClassicalPressIconButton(onClick = onTogglePlay, modifier = Modifier.size(64.dp), targetScale = 0.90f) {
-                    Icon(
-                        painter = painterResource(if (playback.isPlaying) R.drawable.ic_pause else R.drawable.ic_play),
-                        contentDescription = if (playback.isPlaying) "Pause" else "Play",
-                        tint = Color.White,
-                        modifier = Modifier.size(50.dp),
-                    )
+                ClassicalPressIconButton(onClick = onTogglePlay, modifier = Modifier.size(64.dp), targetScale = 0.90f, haptic = true) {
+                    AnimatedContent(
+                        targetState = playback.isPlaying,
+                        transitionSpec = {
+                            (scaleIn(initialScale = 0.82f, animationSpec = tween(150)) + fadeIn(tween(150))) togetherWith
+                                (scaleOut(targetScale = 0.82f, animationSpec = tween(110)) + fadeOut(tween(110)))
+                        },
+                        label = "expandedPlayPauseIcon",
+                    ) { playing ->
+                        Icon(
+                            painter = painterResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play),
+                            contentDescription = if (playing) "Pause" else "Play",
+                            tint = Color.White,
+                            modifier = Modifier.size(50.dp),
+                        )
+                    }
                 }
-                ClassicalPressIconButton(onClick = onNext, modifier = Modifier.size(64.dp), targetScale = 0.90f) {
+                ClassicalPressIconButton(onClick = onNext, modifier = Modifier.size(64.dp), targetScale = 0.90f, haptic = true) {
                     Icon(painterResource(R.drawable.ic_forward), contentDescription = "Next track", tint = Color.White, modifier = Modifier.size(38.dp))
                 }
             }
@@ -1161,9 +1173,9 @@ fun ExpandedNowPlayingOverlay(
                 .shadow(artElevation, RoundedCornerShape(8.dp))
                 .then(
                     if (tabMode != PlayerTabMode.ARTWORK) {
-                        Modifier.clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
+                        Modifier.classicalPressScale(
+                            targetScale = 0.94f,
+                            haptic = true,
                             onClick = { onToggleMode(tabMode) },
                         )
                     } else {
@@ -1183,7 +1195,7 @@ private fun TranslucentCircleAction(
     content: @Composable () -> Unit,
 ) {
     val colors = LocalClassicalColors.current
-    ClassicalPressIconButton(onClick = onClick, modifier = Modifier.size(36.dp), targetScale = 0.88f) {
+    ClassicalPressIconButton(onClick = onClick, modifier = Modifier.size(36.dp), targetScale = 0.88f, haptic = true) {
         Box(
             modifier = Modifier
                 .size(32.dp)
@@ -1208,7 +1220,7 @@ private fun PlayerGlassCard(
             .clip(RoundedCornerShape(14.dp))
             .background(Color.Black.copy(alpha = 0.14f))
             .background(Color.White.copy(alpha = 0.11f))
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .then(if (onClick != null) Modifier.classicalRowPress(targetScale = 0.975f, highlightColor = Color.White, onClick = onClick) else Modifier)
             .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
         content()
@@ -1224,22 +1236,25 @@ private fun ExpandedPlayerScrubber(
     modifier: Modifier = Modifier,
 ) {
     val typo = LocalClassicalTypography.current
+    val haptic = LocalHapticFeedback.current
+    var isPressed by remember { mutableStateOf(false) }
     var isDragging by remember { mutableStateOf(false) }
     var dragValue by remember { mutableFloatStateOf(value) }
     var barWidthPx by remember { mutableFloatStateOf(1f) }
+    val isActive = isPressed || isDragging
     val displayValue = if (isDragging) dragValue else value.coerceIn(0f, 1f)
 
     // Exact pz1 springs: bouncy (0.63246f, 288f) on expand, crisp (0.78076f, 500f) on release
     val idleHeight = 6.dp
-    val dragHeight = idleHeight * ClassicalMotion.ScrubberHeightRatio // 3.5 * 16/7 = 8.0.dp
+    val dragHeight = idleHeight * ClassicalMotion.ScrubberHeightRatio // expands immediately on pointer-down
     val trackHeight by animateDpAsState(
-        targetValue = if (isDragging) dragHeight else idleHeight,
-        animationSpec = if (isDragging) ClassicalMotion.bouncySpring() else ClassicalMotion.crispSpring(),
+        targetValue = if (isActive) dragHeight else idleHeight,
+        animationSpec = if (isActive) ClassicalMotion.bouncySpring() else ClassicalMotion.crispSpring(),
         label = "scrubber_progress_height",
     )
     val scale by animateFloatAsState(
-        targetValue = if (isDragging) ClassicalMotion.ScrubberDragScale else 1.0f,
-        animationSpec = if (isDragging) ClassicalMotion.bouncySpring() else ClassicalMotion.crispSpring(),
+        targetValue = if (isActive) ClassicalMotion.ScrubberDragScale else 1.0f,
+        animationSpec = if (isActive) ClassicalMotion.bouncySpring() else ClassicalMotion.crispSpring(),
         label = "scrubber_info_scale_animation",
     )
 
@@ -1255,10 +1270,18 @@ private fun ExpandedPlayerScrubber(
                 .height(28.dp)
                 .onSizeChanged { barWidthPx = it.width.toFloat().coerceAtLeast(1f) }
                 .pointerInput(Unit) {
-                    detectTapGestures { offset ->
-                        val frac = (offset.x / barWidthPx).coerceIn(0f, 1f)
-                        onValueChange(frac)
-                    }
+                    detectTapGestures(
+                        onPress = {
+                            isPressed = true
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            tryAwaitRelease()
+                            isPressed = false
+                        },
+                        onTap = { offset ->
+                            val frac = (offset.x / barWidthPx).coerceIn(0f, 1f)
+                            onValueChange(frac)
+                        },
+                    )
                 }
                 .pointerInput(Unit) {
                     detectHorizontalDragGestures(
@@ -1290,7 +1313,7 @@ private fun ExpandedPlayerScrubber(
                         .fillMaxWidth(displayValue.coerceIn(0f, 1f))
                         .fillMaxHeight()
                         .clip(CircleShape)
-                        .background(if (isDragging) Color.White else Color.White.copy(alpha = 0.72f)),
+                        .background(if (isActive) Color.White else Color.White.copy(alpha = 0.72f)),
                 )
             }
         }
@@ -1302,14 +1325,47 @@ private fun ExpandedPlayerScrubber(
             Text(
                 text = formatTimecode(activePos),
                 style = typo.timecode,
-                color = Color.White.copy(alpha = if (isDragging) 0.96f else 0.48f),
+                color = Color.White.copy(alpha = if (isActive) 0.96f else 0.48f),
             )
             Text(
                 text = "-${formatTimecode((durationMs - activePos).coerceAtLeast(0L))}",
                 style = typo.timecode,
-                color = Color.White.copy(alpha = if (isDragging) 0.96f else 0.48f),
+                color = Color.White.copy(alpha = if (isActive) 0.96f else 0.48f),
             )
         }
+    }
+}
+
+@Composable
+private fun AnimatedFavoriteStarIcon(isFavorite: Boolean) {
+    val popScale = remember { Animatable(1f) }
+    LaunchedEffect(isFavorite) {
+        if (isFavorite) {
+            popScale.snapTo(1.24f)
+            popScale.animateTo(1f, animationSpec = ClassicalMotion.bouncySpring())
+        } else {
+            popScale.snapTo(0.88f)
+            popScale.animateTo(1f, animationSpec = ClassicalMotion.crispSpring())
+        }
+    }
+    AnimatedContent(
+        targetState = isFavorite,
+        transitionSpec = { fadeIn(tween(140)) togetherWith fadeOut(tween(110)) },
+        label = "favoriteStarIcon",
+    ) { fav ->
+        Icon(
+            painter = painterResource(
+                if (fav) R.drawable.ic_player_favorite_fill else R.drawable.ic_player_favorite_empty,
+            ),
+            contentDescription = "Favorite",
+            tint = Color.White,
+            modifier = Modifier
+                .size(18.dp)
+                .graphicsLayer {
+                    scaleX = popScale.value
+                    scaleY = popScale.value
+                },
+        )
     }
 }
 
@@ -1320,11 +1376,16 @@ private fun PlayerBottomToggleIcon(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    ClassicalPressIconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
+    val animatedTint by animateColorAsState(
+        targetValue = if (selected) Color.White else Color.White.copy(alpha = 0.72f),
+        animationSpec = tween(160),
+        label = "playerBottomToggleTint",
+    )
+    ClassicalPressIconButton(onClick = onClick, modifier = Modifier.size(48.dp), haptic = true) {
         Icon(
             painter = painterResource(iconRes),
             contentDescription = contentDescription,
-            tint = if (selected) Color.White else Color.White.copy(alpha = 0.72f),
+            tint = animatedTint,
             modifier = Modifier.size(26.dp),
         )
     }

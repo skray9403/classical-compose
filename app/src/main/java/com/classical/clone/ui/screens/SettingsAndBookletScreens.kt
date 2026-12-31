@@ -56,6 +56,8 @@ import com.classical.clone.ui.theme.ClassicalDimens
 import com.classical.clone.ui.theme.LocalClassicalColors
 import com.classical.clone.ui.theme.LocalClassicalTypography
 import kotlinx.coroutines.launch
+import com.classical.clone.ui.components.ClassicalPressIconButton
+import com.classical.clone.ui.components.classicalRowPress
 
 @Composable
 fun SettingsScreen(
@@ -86,7 +88,7 @@ fun SettingsScreen(
                 .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+            ClassicalPressIconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
                 Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back", tint = colors.labelPrimary)
             }
             Text("Settings", style = typo.title3, color = colors.labelPrimary)
@@ -103,7 +105,7 @@ fun SettingsScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable(onClick = onRequestLocalScan)
+                        .classicalRowPress(onClick = onRequestLocalScan)
                         .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 14.dp),
                 ) {
                     Text("Rescan Local Audio Library", style = typo.body, color = colors.labelPrimary)
@@ -124,7 +126,7 @@ fun SettingsScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(50.dp)
-                        .clickable { onNavigate(ClassicalRoute.AudioQualitySettings) }
+                        .classicalRowPress { onNavigate(ClassicalRoute.AudioQualitySettings) }
                         .padding(horizontal = ClassicalDimens.ScreenSideMargin),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -140,7 +142,7 @@ fun SettingsScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(64.dp)
-                        .clickable { onSetAnimatedArt(!uiState.animatedArtEnabled) }
+                        .classicalRowPress { onSetAnimatedArt(!uiState.animatedArtEnabled) }
                         .padding(horizontal = ClassicalDimens.ScreenSideMargin),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -158,7 +160,7 @@ fun SettingsScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(64.dp)
-                        .clickable { showThemeDialog = true }
+                        .classicalRowPress { showThemeDialog = true }
                         .padding(horizontal = ClassicalDimens.ScreenSideMargin),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -220,7 +222,7 @@ fun SettingsScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(48.dp)
-                                .clickable {
+                                .classicalRowPress {
                                     onSetThemeMode(mode)
                                     showThemeDialog = false
                                 },
@@ -269,7 +271,7 @@ fun AudioQualitySettingsScreen(
                 .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+            ClassicalPressIconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
                 Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back", tint = colors.labelPrimary)
             }
             Text("Audio Quality", style = typo.title3, color = colors.labelPrimary)
@@ -304,7 +306,7 @@ fun AudioQualitySettingsScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(64.dp)
-                .clickable { showCellularDialog = true }
+                .classicalRowPress { showCellularDialog = true }
                 .padding(horizontal = ClassicalDimens.ScreenSideMargin),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -328,7 +330,7 @@ fun AudioQualitySettingsScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(48.dp)
-                                .clickable {
+                                .classicalRowPress {
                                     onSetCellular(opt)
                                     showCellularDialog = false
                                 },
@@ -371,7 +373,7 @@ private fun SettingsSimpleRow(title: String, onClick: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .height(50.dp)
-            .clickable(onClick = onClick)
+            .classicalRowPress(onClick = onClick)
             .padding(horizontal = ClassicalDimens.ScreenSideMargin),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -403,7 +405,7 @@ fun AlbumBookletScreen(
                 .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+            ClassicalPressIconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
                 Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back", tint = Color.White)
             }
             Text(booklet.title, style = typo.headlineBold, color = Color.White, modifier = Modifier.weight(1f))
@@ -459,7 +461,7 @@ fun AlbumBookletScreen(
                             color = if (selected) Color(0xFFFF4245) else Color.White.copy(alpha = 0.3f),
                             shape = RoundedCornerShape(if (selected) 4.dp else 2.dp),
                         )
-                        .clickable { scope.launch { pagerState.animateScrollToPage(idx) } },
+                        .classicalRowPress { scope.launch { pagerState.animateScrollToPage(idx) } },
                     contentAlignment = Alignment.Center,
                 ) {
                     Text("${page.pageNumber}", style = typo.timecode, color = Color.White)

@@ -83,6 +83,17 @@ import com.classical.clone.ui.theme.ClassicalTheme
 import com.classical.clone.ui.theme.LocalClassicalColors
 import com.classical.clone.ui.theme.LocalClassicalTypography
 import kotlinx.coroutines.launch
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -180,7 +191,26 @@ private fun ClassicalCloneRoot(
                 }
             }
 
-            when (route) {
+            AnimatedContent(
+                targetState = route to uiState.currentStack.size,
+                contentKey = { it.first },
+                transitionSpec = {
+                    val isPush = targetState.second >= initialState.second
+                    if (isPush) {
+                        (slideInHorizontally(animationSpec = tween(240, easing = FastOutSlowInEasing)) { it / 3 } +
+                            fadeIn(animationSpec = tween(180))) togetherWith
+                            (slideOutHorizontally(animationSpec = tween(220, easing = FastOutSlowInEasing)) { -it / 6 } +
+                                fadeOut(animationSpec = tween(160)))
+                    } else {
+                        (slideInHorizontally(animationSpec = tween(220, easing = FastOutSlowInEasing)) { -it / 6 } +
+                            fadeIn(animationSpec = tween(180))) togetherWith
+                            (slideOutHorizontally(animationSpec = tween(200, easing = FastOutSlowInEasing)) { it / 3 } +
+                                fadeOut(animationSpec = tween(150)))
+                    }
+                },
+                label = "classicalRouteTransition",
+            ) { (activeRoute, _) ->
+            when (activeRoute) {
                 ClassicalRoute.Root -> {
                     when (uiState.activeTab) {
                         RootTab.HOME -> HomeScreen(
@@ -205,7 +235,7 @@ private fun ClassicalCloneRoot(
                     }
                 }
                 is ClassicalRoute.ComposerDetail -> {
-                    val comp = vm.findComposer(route.composerId)
+                    val comp = vm.findComposer(activeRoute.composerId)
                     if (comp != null) {
                         ComposerDetailScreen(
                             composer = comp,
@@ -219,7 +249,7 @@ private fun ClassicalCloneRoot(
                     }
                 }
                 is ClassicalRoute.WorkDetail -> {
-                    val work = vm.findWork(route.workId)
+                    val work = vm.findWork(activeRoute.workId)
                     if (work != null) {
                         WorkDetailScreen(
                             work = work,
@@ -233,7 +263,7 @@ private fun ClassicalCloneRoot(
                     }
                 }
                 is ClassicalRoute.RecordingDetail -> {
-                    val rec = vm.findRecording(route.recordingId)
+                    val rec = vm.findRecording(activeRoute.recordingId)
                     if (rec != null) {
                         RecordingDetailScreen(
                             recording = rec,
@@ -254,7 +284,7 @@ private fun ClassicalCloneRoot(
                     }
                 }
                 is ClassicalRoute.PlaylistDetail -> {
-                    val pl = vm.findPlaylist(route.playlistId)
+                    val pl = vm.findPlaylist(activeRoute.playlistId)
                     if (pl != null) {
                         PlaylistDetailScreen(
                             playlist = pl,
@@ -274,7 +304,7 @@ private fun ClassicalCloneRoot(
                 }
                 is ClassicalRoute.LibraryCategoryList -> {
                     LibrarySubListScreen(
-                        category = route.category,
+                        category = activeRoute.category,
                         uiState = uiState,
                         onBack = { vm.popBack() },
                         onOpenCast = { vm.setShowCastDialog(true) },
@@ -286,8 +316,8 @@ private fun ClassicalCloneRoot(
                 }
                 is ClassicalRoute.BrowseCategoryList -> {
                     BrowseCategoryListScreen(
-                        categoryId = route.categoryId,
-                        title = route.title,
+                        categoryId = activeRoute.categoryId,
+                        title = activeRoute.title,
                         uiState = uiState,
                         onBack = { vm.popBack() },
                         onNavigate = vm::navigate,
@@ -295,7 +325,7 @@ private fun ClassicalCloneRoot(
                 }
                 is ClassicalRoute.SeeAllRecordings -> {
                     SeeAllRecordingsScreen(
-                        title = route.title,
+                        title = activeRoute.title,
                         uiState = uiState,
                         onBack = { vm.popBack() },
                         onNavigate = vm::navigate,
@@ -323,10 +353,11 @@ private fun ClassicalCloneRoot(
                 }
                 is ClassicalRoute.BookletViewer -> {
                     AlbumBookletScreen(
-                        booklet = route.booklet,
+                        booklet = activeRoute.booklet,
                         onBack = { vm.popBack() },
                     )
                 }
+            }
             }
 
             val expandFractionProvider = remember(collapsedSheetY) { { (1f - (sheetOffsetY.value / collapsedSheetY)).coerceIn(0f, 1f) } }
@@ -496,9 +527,14 @@ private fun ClassicalCloneRoot(
                             .height(ClassicalDimens.BottomBarHeight),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        val navHaptic = LocalHapticFeedback.current
                         RootTab.entries.forEach { tab ->
                             val selected = uiState.activeTab == tab
-                            val tint = if (selected) colors.systemBlue else colors.labelSecondary
+                            val tint by animateColorAsState(
+                                targetValue = if (selected) colors.systemBlue else colors.labelSecondary,
+                                animationSpec = tween(160),
+                                label = "navTabTint",
+                            )
                             val iconRes = when (tab) {
                                 RootTab.HOME -> R.drawable.ic_tab_home
                                 RootTab.LIBRARY -> R.drawable.ic_tab_library
@@ -522,7 +558,10 @@ private fun ClassicalCloneRoot(
                                     .clickable(
                                         interactionSource = interactionSource,
                                         indication = null,
-                                        onClick = { vm.selectTab(tab) },
+                                        onClick = {
+                                            if (!selected) navHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            vm.selectTab(tab)
+                                        },
                                     ),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center,

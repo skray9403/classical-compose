@@ -59,6 +59,8 @@ import com.classical.clone.ui.theme.ClassicalDimens
 import com.classical.clone.ui.theme.ClassicalMotion
 import com.classical.clone.ui.theme.LocalClassicalColors
 import com.classical.clone.ui.theme.LocalClassicalTypography
+import com.classical.clone.ui.components.ClassicalPressIconButton
+import com.classical.clone.ui.components.classicalRowPress
 
 private fun iconResForCategory(category: LibraryCategory): Int = when (category) {
     LibraryCategory.ALBUMS -> R.drawable.ic_albums_small
@@ -128,7 +130,7 @@ fun LibraryScreen(
                         .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 8.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(colors.groupedFill)
-                        .clickable(onClick = onRequestLocalScan)
+                        .classicalRowPress(onClick = onRequestLocalScan)
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -166,7 +168,7 @@ fun LibraryScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(ClassicalDimens.LibraryRowHeight)
-                            .clickable { onNavigate(ClassicalRoute.LibraryCategoryList(category)) }
+                            .classicalRowPress { onNavigate(ClassicalRoute.LibraryCategoryList(category)) }
                             .padding(horizontal = ClassicalDimens.ScreenSideMargin),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -283,7 +285,7 @@ fun LibrarySubListScreen(
                 .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+            ClassicalPressIconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
                 Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back", tint = colors.labelPrimary)
             }
             Text(
@@ -292,11 +294,11 @@ fun LibrarySubListScreen(
                 color = colors.labelPrimary,
                 modifier = Modifier.weight(1f),
             )
-            IconButton(onClick = onOpenCast, modifier = Modifier.size(48.dp)) {
+            ClassicalPressIconButton(onClick = onOpenCast, modifier = Modifier.size(48.dp)) {
                 Icon(painterResource(R.drawable.ic_cast), contentDescription = "Cast", tint = colors.labelPrimary, modifier = Modifier.size(22.dp))
             }
             Box {
-                IconButton(onClick = { showFilterMenu = true }, modifier = Modifier.size(48.dp)) {
+                ClassicalPressIconButton(onClick = { showFilterMenu = true }, modifier = Modifier.size(48.dp)) {
                     Icon(painterResource(R.drawable.ic_filter), contentDescription = "Filters", tint = colors.labelPrimary)
                 }
                 DropdownMenu(
@@ -320,7 +322,7 @@ fun LibrarySubListScreen(
                 }
             }
             Box {
-                IconButton(onClick = { showSortMenu = true }, modifier = Modifier.size(48.dp)) {
+                ClassicalPressIconButton(onClick = { showSortMenu = true }, modifier = Modifier.size(48.dp)) {
                     Icon(painterResource(R.drawable.ic_sort), contentDescription = "Sort by", tint = colors.labelPrimary)
                 }
                 DropdownMenu(
@@ -375,7 +377,7 @@ fun LibrarySubListScreen(
                             .height(48.dp)
                             .clip(CircleShape)
                             .background(colors.groupedFill)
-                            .clickable(onClick = onBrowseCatalog)
+                            .classicalRowPress(onClick = onBrowseCatalog)
                             .padding(horizontal = 24.dp),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -395,7 +397,7 @@ fun LibrarySubListScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(76.dp)
-                                    .clickable { onNavigate(ClassicalRoute.ComposerDetail(comp.id)) }
+                                    .classicalRowPress { onNavigate(ClassicalRoute.ComposerDetail(comp.id)) }
                                     .padding(horizontal = ClassicalDimens.ScreenSideMargin),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
@@ -415,7 +417,7 @@ fun LibrarySubListScreen(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable { onNavigate(ClassicalRoute.WorkDetail(work.id)) }
+                                    .classicalRowPress { onNavigate(ClassicalRoute.WorkDetail(work.id)) }
                                     .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 12.dp),
                             ) {
                                 Text(work.composerShort, style = typo.caption2Bold, color = colors.labelSecondary)
@@ -431,7 +433,7 @@ fun LibrarySubListScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(80.dp)
-                                    .clickable { onNavigate(ClassicalRoute.PlaylistDetail(pl.id)) }
+                                    .classicalRowPress { onNavigate(ClassicalRoute.PlaylistDetail(pl.id)) }
                                     .padding(horizontal = ClassicalDimens.ScreenSideMargin),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
@@ -452,7 +454,7 @@ fun LibrarySubListScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(80.dp)
-                                    .clickable { onNavigate(ClassicalRoute.RecordingDetail(rec.id)) }
+                                    .classicalRowPress { onNavigate(ClassicalRoute.RecordingDetail(rec.id)) }
                                     .padding(horizontal = ClassicalDimens.ScreenSideMargin),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {

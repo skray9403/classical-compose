@@ -64,6 +64,8 @@ import com.classical.clone.ui.components.formatTimecode
 import com.classical.clone.ui.theme.ClassicalDimens
 import com.classical.clone.ui.theme.LocalClassicalColors
 import com.classical.clone.ui.theme.LocalClassicalTypography
+import com.classical.clone.ui.components.ClassicalPressIconButton
+import com.classical.clone.ui.components.classicalRowPress
 
 @Composable
 fun ComposerDetailScreen(
@@ -138,7 +140,7 @@ fun ComposerDetailScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { onShowEditorial(composer.name, composer.bio) }
+                        .classicalRowPress { onShowEditorial(composer.name, composer.bio) }
                         .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 14.dp),
                 ) {
                     Text(composer.bio, style = typo.subhead, color = colors.labelSecondary, maxLines = 3, overflow = TextOverflow.Ellipsis)
@@ -152,7 +154,7 @@ fun ComposerDetailScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(142.dp)
-                            .clickable { onNavigate(ClassicalRoute.PlaylistDetail(featuredPl.id)) }
+                            .classicalRowPress { onNavigate(ClassicalRoute.PlaylistDetail(featuredPl.id)) }
                             .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 18.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -184,7 +186,7 @@ fun ComposerDetailScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(75.dp)
-                            .clickable { onNavigate(ClassicalRoute.WorkDetail(work.id)) }
+                            .classicalRowPress { onNavigate(ClassicalRoute.WorkDetail(work.id)) }
                             .padding(horizontal = ClassicalDimens.ScreenSideMargin),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -211,7 +213,7 @@ fun ComposerDetailScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(80.dp)
-                            .clickable { onNavigate(ClassicalRoute.RecordingDetail(rec.id)) }
+                            .classicalRowPress { onNavigate(ClassicalRoute.RecordingDetail(rec.id)) }
                             .padding(horizontal = ClassicalDimens.ScreenSideMargin),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -238,10 +240,10 @@ fun ComposerDetailScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+            ClassicalPressIconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
                 Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back", tint = Color.White)
             }
-            IconButton(onClick = { onMessage("Shared ${composer.name}") }, modifier = Modifier.size(48.dp)) {
+            ClassicalPressIconButton(onClick = { onMessage("Shared ${composer.name}") }, modifier = Modifier.size(48.dp)) {
                 Icon(painterResource(R.drawable.ic_share), contentDescription = "Share", tint = Color.White, modifier = Modifier.size(22.dp))
             }
         }
@@ -278,10 +280,10 @@ fun WorkDetailScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+            ClassicalPressIconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
                 Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back", tint = colors.labelPrimary)
             }
-            IconButton(onClick = { onMessage("Shared ${work.title}") }, modifier = Modifier.size(48.dp)) {
+            ClassicalPressIconButton(onClick = { onMessage("Shared ${work.title}") }, modifier = Modifier.size(48.dp)) {
                 Icon(painterResource(R.drawable.ic_share), contentDescription = "Share", tint = colors.labelPrimary, modifier = Modifier.size(22.dp))
             }
         }
@@ -293,7 +295,7 @@ fun WorkDetailScreen(
             item(key = "work_hdr") {
                 Column(modifier = Modifier.padding(horizontal = ClassicalDimens.ScreenSideMargin)) {
                     Row(
-                        modifier = Modifier.clickable { onNavigate(ClassicalRoute.ComposerDetail(work.composerId)) },
+                        modifier = Modifier.classicalRowPress { onNavigate(ClassicalRoute.ComposerDetail(work.composerId)) },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(work.composerName, style = typo.title3, color = colors.labelPrimary)
@@ -304,7 +306,7 @@ fun WorkDetailScreen(
                     Spacer(Modifier.height(4.dp))
                     Text(work.catalogNumber, style = typo.title3, color = colors.labelSecondary)
                     Spacer(Modifier.height(14.dp))
-                    Column(modifier = Modifier.clickable { onShowEditorial(work.title, work.editorialNotes) }) {
+                    Column(modifier = Modifier.classicalRowPress { onShowEditorial(work.title, work.editorialNotes) }) {
                         Text(
                             text = work.editorialNotes,
                             style = typo.subhead,
@@ -324,7 +326,7 @@ fun WorkDetailScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(142.dp)
-                            .clickable { onNavigate(ClassicalRoute.RecordingDetail(editorsChoice.id)) }
+                            .classicalRowPress { onNavigate(ClassicalRoute.RecordingDetail(editorsChoice.id)) }
                             .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -363,7 +365,7 @@ fun WorkDetailScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(80.dp)
-                        .clickable { onNavigate(ClassicalRoute.RecordingDetail(rec.id)) }
+                        .classicalRowPress { onNavigate(ClassicalRoute.RecordingDetail(rec.id)) }
                         .padding(horizontal = ClassicalDimens.ScreenSideMargin),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -418,14 +420,14 @@ fun RecordingDetailScreen(
                 .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+            ClassicalPressIconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
                 Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back", tint = colors.labelPrimary)
             }
             Spacer(Modifier.weight(1f))
-            IconButton(onClick = onOpenCast, modifier = Modifier.size(48.dp)) {
+            ClassicalPressIconButton(onClick = onOpenCast, modifier = Modifier.size(48.dp)) {
                 Icon(painterResource(R.drawable.ic_cast), contentDescription = "Cast", tint = colors.labelPrimary, modifier = Modifier.size(22.dp))
             }
-            IconButton(onClick = onToggleLibrary, modifier = Modifier.size(48.dp)) {
+            ClassicalPressIconButton(onClick = onToggleLibrary, modifier = Modifier.size(48.dp)) {
                 Icon(
                     painter = painterResource(if (inLibrary) R.drawable.ic_added_to_library else R.drawable.ic_add),
                     contentDescription = if (inLibrary) "Remove from library" else "Add to library",
@@ -433,7 +435,7 @@ fun RecordingDetailScreen(
                 )
             }
             Box {
-                IconButton(onClick = { showTopMore = true }, modifier = Modifier.size(48.dp)) {
+                ClassicalPressIconButton(onClick = { showTopMore = true }, modifier = Modifier.size(48.dp)) {
                     Icon(painterResource(R.drawable.ic_more), contentDescription = "More options", tint = colors.labelPrimary)
                 }
                 DropdownMenu(
@@ -492,7 +494,7 @@ fun RecordingDetailScreen(
                         text = recording.composerShort,
                         style = typo.caption2Bold,
                         color = colors.labelSecondary,
-                        modifier = Modifier.clickable { onNavigate(ClassicalRoute.ComposerDetail(recording.composerId)) },
+                        modifier = Modifier.classicalRowPress { onNavigate(ClassicalRoute.ComposerDetail(recording.composerId)) },
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
@@ -526,7 +528,7 @@ fun RecordingDetailScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { onNavigate(ClassicalRoute.WorkDetail(recording.workId)) }
+                        .classicalRowPress { onNavigate(ClassicalRoute.WorkDetail(recording.workId)) }
                         .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -554,7 +556,7 @@ fun RecordingDetailScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { onPlayTrackIndex(idx) }
+                        .classicalRowPress { onPlayTrackIndex(idx) }
                         .padding(start = 16.dp, end = 4.dp, top = 11.dp, bottom = 11.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -587,7 +589,7 @@ fun RecordingDetailScreen(
                         color = colors.labelSecondary,
                     )
                     Box {
-                        IconButton(onClick = { showTrackMenu = true }, modifier = Modifier.size(48.dp)) {
+                        ClassicalPressIconButton(onClick = { showTrackMenu = true }, modifier = Modifier.size(48.dp)) {
                             Icon(painterResource(R.drawable.ic_more), contentDescription = "Track options", tint = colors.labelSecondary)
                         }
                         DropdownMenu(
@@ -695,7 +697,7 @@ fun PlaylistDetailScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { onShowEditorial(playlist.title, playlist.editorialNotes) }
+                        .classicalRowPress { onShowEditorial(playlist.title, playlist.editorialNotes) }
                         .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 12.dp),
                 ) {
                     Text(playlist.editorialNotes, style = typo.subhead, color = colors.labelSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -712,7 +714,7 @@ fun PlaylistDetailScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(42.dp)
-                            .clickable { onNavigate(ClassicalRoute.WorkDetail(track.workId)) }
+                            .classicalRowPress { onNavigate(ClassicalRoute.WorkDetail(track.workId)) }
                             .padding(horizontal = ClassicalDimens.ScreenSideMargin),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -729,7 +731,7 @@ fun PlaylistDetailScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { onPlayTracks(tracks, idx) }
+                            .classicalRowPress { onPlayTracks(tracks, idx) }
                             .padding(start = ClassicalDimens.ScreenSideMargin, end = 4.dp, bottom = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -754,7 +756,7 @@ fun PlaylistDetailScreen(
                         Spacer(Modifier.width(6.dp))
                         Text(formatTimecode(track.durationMs), style = typo.timecode, color = colors.labelSecondary)
                         Box {
-                            IconButton(onClick = { showTrackMenu = true }, modifier = Modifier.size(48.dp)) {
+                            ClassicalPressIconButton(onClick = { showTrackMenu = true }, modifier = Modifier.size(48.dp)) {
                                 Icon(painterResource(R.drawable.ic_more), contentDescription = "Track options", tint = colors.labelSecondary)
                             }
                             DropdownMenu(
@@ -800,15 +802,15 @@ fun PlaylistDetailScreen(
                 .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+            ClassicalPressIconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
                 Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back", tint = Color.White)
             }
             Spacer(Modifier.weight(1f))
-            IconButton(onClick = onOpenCast, modifier = Modifier.size(48.dp)) {
+            ClassicalPressIconButton(onClick = onOpenCast, modifier = Modifier.size(48.dp)) {
                 Icon(painterResource(R.drawable.ic_cast), contentDescription = "Cast", tint = Color.White, modifier = Modifier.size(22.dp))
             }
             Box {
-                IconButton(onClick = { showTopMore = true }, modifier = Modifier.size(48.dp)) {
+                ClassicalPressIconButton(onClick = { showTopMore = true }, modifier = Modifier.size(48.dp)) {
                     Icon(painterResource(R.drawable.ic_more), contentDescription = "More options", tint = Color.White)
                 }
                 DropdownMenu(
@@ -852,7 +854,7 @@ fun SeeAllRecordingsScreen(
                 .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+            ClassicalPressIconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
                 Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back", tint = colors.labelPrimary)
             }
             Text(title, style = typo.title3, color = colors.labelPrimary)
@@ -885,7 +887,7 @@ fun SeeAllRecordingsScreen(
                     )
                 }
                 if (filterQuery.isNotEmpty()) {
-                    IconButton(onClick = { filterQuery = "" }, modifier = Modifier.size(28.dp)) {
+                    ClassicalPressIconButton(onClick = { filterQuery = "" }, modifier = Modifier.size(28.dp)) {
                         Icon(painterResource(R.drawable.ic_clear), contentDescription = "Clear", tint = colors.labelSecondary, modifier = Modifier.size(16.dp))
                     }
                 }
@@ -910,7 +912,7 @@ fun SeeAllRecordingsScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(80.dp)
-                            .clickable { onNavigate(ClassicalRoute.PlaylistDetail(pl.id)) }
+                            .classicalRowPress { onNavigate(ClassicalRoute.PlaylistDetail(pl.id)) }
                             .padding(horizontal = ClassicalDimens.ScreenSideMargin),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -936,7 +938,7 @@ fun SeeAllRecordingsScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(80.dp)
-                            .clickable { onNavigate(ClassicalRoute.RecordingDetail(rec.id)) }
+                            .classicalRowPress { onNavigate(ClassicalRoute.RecordingDetail(rec.id)) }
                             .padding(horizontal = ClassicalDimens.ScreenSideMargin),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {

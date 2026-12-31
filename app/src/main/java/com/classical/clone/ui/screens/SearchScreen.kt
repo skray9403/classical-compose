@@ -57,6 +57,14 @@ import com.classical.clone.ui.theme.ClassicalDimens
 import com.classical.clone.ui.theme.ClassicalMotion
 import com.classical.clone.ui.theme.LocalClassicalColors
 import com.classical.clone.ui.theme.LocalClassicalTypography
+import com.classical.clone.ui.components.ClassicalPressIconButton
+import com.classical.clone.ui.components.classicalRowPress
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 
 @Composable
 fun SearchScreen(
@@ -114,18 +122,24 @@ fun SearchScreen(
                 .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (uiState.isSearchActive) {
-                IconButton(
-                    onClick = { onSetActive(false) },
-                    modifier = Modifier.size(40.dp),
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_arrow_back),
-                        contentDescription = "Back",
-                        tint = colors.labelPrimary,
-                    )
+            AnimatedVisibility(
+                visible = uiState.isSearchActive,
+                enter = expandHorizontally(tween(180)) + fadeIn(tween(150)),
+                exit = shrinkHorizontally(tween(150)) + fadeOut(tween(120)),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    ClassicalPressIconButton(
+                        onClick = { onSetActive(false) },
+                        modifier = Modifier.size(40.dp),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_arrow_back),
+                            contentDescription = "Back",
+                            tint = colors.labelPrimary,
+                        )
+                    }
+                    Spacer(Modifier.width(4.dp))
                 }
-                Spacer(Modifier.width(4.dp))
             }
             Row(
                 modifier = Modifier
@@ -133,7 +147,7 @@ fun SearchScreen(
                     .height(46.dp)
                     .clip(RoundedCornerShape(10.dp))
                     .background(colors.groupedFill)
-                    .clickable { onSetActive(true) }
+                    .classicalRowPress { onSetActive(true) }
                     .padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -155,8 +169,12 @@ fun SearchScreen(
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                if (uiState.searchQuery.isNotEmpty()) {
-                    IconButton(onClick = { onQueryChange("") }, modifier = Modifier.size(32.dp)) {
+                AnimatedVisibility(
+                    visible = uiState.searchQuery.isNotEmpty(),
+                    enter = fadeIn(tween(130)),
+                    exit = fadeOut(tween(100)),
+                ) {
+                    ClassicalPressIconButton(onClick = { onQueryChange("") }, modifier = Modifier.size(32.dp)) {
                         Icon(
                             painter = painterResource(R.drawable.ic_clear),
                             contentDescription = "Clear",
@@ -196,7 +214,7 @@ fun SearchScreen(
                                 style = typo.callout,
                                 color = colors.accentPink,
                                 modifier = Modifier
-                                    .clickable { recentComposerIds.clear() }
+                                    .classicalRowPress { recentComposerIds.clear() }
                                     .padding(vertical = 4.dp, horizontal = 4.dp),
                             )
                         }
@@ -206,7 +224,7 @@ fun SearchScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(72.dp)
-                                .clickable { onNavigate(ClassicalRoute.ComposerDetail(comp.id)) }
+                                .classicalRowPress { onNavigate(ClassicalRoute.ComposerDetail(comp.id)) }
                                 .padding(horizontal = ClassicalDimens.ScreenSideMargin),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -260,7 +278,7 @@ fun SearchScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(76.dp)
-                                .clickable {
+                                .classicalRowPress {
                                     if (!recentComposerIds.contains(comp.id)) recentComposerIds.add(0, comp.id)
                                     onNavigate(ClassicalRoute.ComposerDetail(comp.id))
                                 }
@@ -284,7 +302,7 @@ fun SearchScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { onNavigate(ClassicalRoute.WorkDetail(work.id)) }
+                                .classicalRowPress { onNavigate(ClassicalRoute.WorkDetail(work.id)) }
                                 .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -306,7 +324,7 @@ fun SearchScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { onPlayTrack(trk) }
+                                .classicalRowPress { onPlayTrack(trk) }
                                 .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -470,7 +488,7 @@ fun BrowseCategoryListScreen(
                 .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+            ClassicalPressIconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
                 Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back", tint = colors.labelPrimary)
             }
             Text(title, style = typo.title3, color = colors.labelPrimary)
@@ -487,7 +505,7 @@ fun BrowseCategoryListScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(76.dp)
-                            .clickable { onNavigate(ClassicalRoute.ComposerDetail(comp.id)) }
+                            .classicalRowPress { onNavigate(ClassicalRoute.ComposerDetail(comp.id)) }
                             .padding(horizontal = ClassicalDimens.ScreenSideMargin),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -507,7 +525,7 @@ fun BrowseCategoryListScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(80.dp)
-                            .clickable { onNavigate(ClassicalRoute.RecordingDetail(rec.id)) }
+                            .classicalRowPress { onNavigate(ClassicalRoute.RecordingDetail(rec.id)) }
                             .padding(horizontal = ClassicalDimens.ScreenSideMargin),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
