@@ -90,6 +90,7 @@ import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import coil.request.ImageRequest
+import coil.size.Precision
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -309,11 +310,13 @@ fun ExpandedNowPlayingOverlay(
             }
         }
 
-        // Zero-RenderEffect 120fps ambient backdrop: 12x12 Coil bitmap hardware-bilinear upscaled (0.05ms/frame, zero blocky blur!)
+        // Zero-RenderEffect 120fps creamy ambient color cloud: isolated 5x5 cache key + Precision.EXACT (never hits full-res cache!)
         val ambientImageRequest = remember(track.artwork.uri) {
             ImageRequest.Builder(context)
                 .data(track.artwork.uri)
-                .size(12, 12)
+                .memoryCacheKey("ambient_5x5_${track.artwork.uri}")
+                .size(5, 5)
+                .precision(Precision.EXACT)
                 .crossfade(false)
                 .build()
         }
@@ -522,7 +525,7 @@ fun ExpandedNowPlayingOverlay(
                             )
                         }
                         PlayerOverflowMenu(
-                            expanded = showMoreMenu,
+                            expanded = showMoreMenu && tabMode != PlayerTabMode.ARTWORK,
                             isFavorite = isFavorite,
                             track = track,
                             onDismiss = { showMoreMenu = false },
@@ -617,7 +620,7 @@ fun ExpandedNowPlayingOverlay(
                                         )
                                     }
                                     PlayerOverflowMenu(
-                                        expanded = showMoreMenu,
+                                        expanded = showMoreMenu && tabMode == PlayerTabMode.ARTWORK,
                                         isFavorite = isFavorite,
                                         track = track,
                                         onDismiss = { showMoreMenu = false },
