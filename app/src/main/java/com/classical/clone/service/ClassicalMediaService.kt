@@ -29,9 +29,8 @@ import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
 /**
- * Pure Android Media3 MediaLibraryService modeled on PixelMusic's MusicService (GPL-3.0).
- * Provides foreground playback, lock-screen/notification controls with Coil artwork,
- * audio focus + noisy-disconnect handling, OkHttp streaming headers, and Android Auto browse tree.
+ * Pure Android Media3 MediaLibraryService modeled on PixelMusic's MusicService (GPL-3.0)
+ * + Laya's googlevideo c=/cver= header-matching interceptor (GPL-3.0).
  */
 @OptIn(UnstableApi::class)
 class ClassicalMediaService : MediaLibraryService() {
@@ -48,14 +47,31 @@ class ClassicalMediaService : MediaLibraryService() {
     override fun onCreate() {
         super.onCreate()
 
+        // Match exact minting client headers (c=/cver=) on every googlevideo.com request & redirect
         val okHttpClient = OkHttpClient.Builder()
             .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(20, TimeUnit.SECONDS)
+            .readTimeout(25, TimeUnit.SECONDS)
             .followRedirects(true)
+            .addInterceptor { chain ->
+                val orig = chain.request()
+                val host = orig.url.host
+                if (host.contains("googlevideo.com", ignoreCase = true) || host.contains("youtube.com", ignoreCase = true)) {
+                    val headers = InnerTubeClient.headersForStreamUrl(orig.url.toString())
+                    val builder = orig.newBuilder()
+                        .removeHeader("User-Agent")
+                        .removeHeader("Origin")
+                        .removeHeader("Referer")
+                    for ((k, v) in headers) {
+                        builder.header(k, v)
+                    }
+                    chain.proceed(builder.build())
+                } else {
+                    chain.proceed(orig)
+                }
+            }
             .build()
 
         val httpFactory = OkHttpDataSource.Factory(okHttpClient)
-            .setUserAgent(InnerTubeClient.STREAM_USER_AGENT)
         val dataSourceFactory = DefaultDataSource.Factory(this, httpFactory)
 
         val audioAttributes = AudioAttributes.Builder()

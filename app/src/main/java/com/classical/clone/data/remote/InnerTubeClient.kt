@@ -1,5 +1,7 @@
 package com.classical.clone.data.remote
 
+import android.net.Uri
+import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -27,22 +29,45 @@ data class ResolvedStream(
     val sampleRateHz: Int,
     val isLossless: Boolean = false,
     val sourceName: String = "YouTube Music",
+    val clientName: String = "IOS",
+    val userAgent: String = InnerTubeClient.IOS_USER_AGENT,
 )
 
 /**
- * Ported from Laya (https://github.com/impin2rex/Laya, GPL-3.0) Innertube.kt & PlayerClient.kt.
- * Handles YouTube Music search, Up Next / Radio recommendations, and multi-client audio stream resolution.
+ * Ported directly from Laya (https://github.com/impin2rex/Laya, GPL-3.0) Innertube.kt & PlayerClient.kt.
+ * Handles YouTube Music search, Up Next / Radio recommendations, multi-client audio stream resolution,
+ * and googlevideo c=/cver= header matching so ExoPlayer byte-range fetches never 403.
  */
 object InnerTubeClient {
+    private const val TAG = "InnerTubeClient"
+
+    const val IOS_VERSION = "21.26.4"
+    const val IOS_USER_AGENT =
+        "com.google.ios.youtube/21.26.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)"
+
+    private const val IOS_RECENT_VERSION = "21.29.1"
+    private const val IOS_RECENT_USER_AGENT =
+        "com.google.ios.youtube/21.29.1 (iPhone16,2; U; CPU iOS 18_5 like Mac OS X;)"
+
+    const val ANDROID_VR_VERSION = "1.65.10"
     const val STREAM_USER_AGENT =
-        "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip"
+        "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip"
+
+    private const val ANDROID_VR_LEGACY_VERSION = "1.43.32"
+    private const val ANDROID_VR_LEGACY_UA =
+        "com.google.android.apps.youtube.vr.oculus/1.43.32 (Linux; U; Android 12; en_US; Quest 3; Build/SQ3A.220605.009.A1; Cronet/107.0.5284.2)"
+
+    private const val ANDROID_MUSIC_VERSION = "8.39.42"
+    private const val ANDROID_MUSIC_UA =
+        "com.google.android.apps.youtube.music/8.39.42 (Linux; U; Android 15; en_US; Pixel 9 Pro; Build/AP4A.250205.002) gzip"
+
+    private const val ANDROID_UA =
+        "com.google.android.youtube/21.26.364 (Linux; U; Android 15; en_US; Pixel 9 Pro; Build/AP4A.250205.002; Cronet/132.0.6834.79) gzip"
 
     private const val WEB_REMIX_URL = "https://music.youtube.com/youtubei/v1"
     private const val YOUTUBE_API_URL = "https://www.youtube.com/youtubei/v1"
     private const val WEB_USER_AGENT =
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
-    private const val IOS_USER_AGENT =
-        "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)"
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36"
 
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
 
@@ -52,12 +77,44 @@ object InnerTubeClient {
         .followRedirects(true)
         .build()
 
+    /**
+     * Ported from Laya PlayerClient.forStreamUrl(url):
+     * googlevideo bakes the minting client into `c=`/`cver=` and returns 403 if media fetch
+     * headers don't match that client.
+     */
+    fun headersForStreamUrl(url: String): Map<String, String> {
+        val parsed = runCatching { Uri.parse(url) }.getOrNull()
+        val name = parsed?.getQueryParameter("c")?.uppercase() ?: "IOS"
+        val version = parsed?.getQueryParameter("cver")
+        return when {
+            name.startsWith("IOS") -> mapOf(
+                "User-Agent" to if (version == IOS_RECENT_VERSION) IOS_RECENT_USER_AGENT else IOS_USER_AGENT,
+            )
+            name == "ANDROID_VR" -> mapOf(
+                "User-Agent" to if (version == ANDROID_VR_LEGACY_VERSION) ANDROID_VR_LEGACY_UA else STREAM_USER_AGENT,
+            )
+            name == "ANDROID_MUSIC" -> mapOf("User-Agent" to ANDROID_MUSIC_UA)
+            name.startsWith("ANDROID") -> mapOf("User-Agent" to ANDROID_UA)
+            name == "WEB_REMIX" -> mapOf(
+                "User-Agent" to WEB_USER_AGENT,
+                "Origin" to "https://music.youtube.com",
+                "Referer" to "https://music.youtube.com/",
+            )
+            name.startsWith("WEB") || name == "MWEB" -> mapOf(
+                "User-Agent" to WEB_USER_AGENT,
+                "Origin" to "https://www.youtube.com",
+                "Referer" to "https://www.youtube.com/",
+            )
+            else -> mapOf("User-Agent" to IOS_USER_AGENT)
+        }
+    }
+
     private fun webRemixContext(): JSONObject = JSONObject().apply {
         put(
             "client",
             JSONObject().apply {
                 put("clientName", "WEB_REMIX")
-                put("clientVersion", "1.20250115.01.00")
+                put("clientVersion", "1.20260707.12.00")
                 put("hl", "en")
                 put("gl", "US")
             },
@@ -70,7 +127,6 @@ object InnerTubeClient {
             val payload = JSONObject().apply {
                 put("context", webRemixContext())
                 put("query", query.trim())
-                // Filter param for Songs on YouTube Music
                 put("params", "EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D")
             }
             val req = Request.Builder()
@@ -112,18 +168,30 @@ object InnerTubeClient {
         }.getOrElse { emptyList() }
     }
 
-    suspend fun resolveStream(videoId: String): ResolvedStream? = withContext(Dispatchers.IO) {
+    suspend fun resolveStream(
+        videoId: String,
+        skipClients: Set<String> = emptySet(),
+    ): ResolvedStream? = withContext(Dispatchers.IO) {
         if (videoId.isBlank()) return@withContext null
-        // Multi-client fallback chain adapted from Laya's PlayerClient.kt
+        // IOS first (verified live HTTP 206 OK), followed by IOS_RECENT, ANDROID_VR, ANDROID_MUSIC
         val attempts = listOf(
-            Triple("ANDROID_VR", "1.60.19", STREAM_USER_AGENT),
-            Triple("IOS", "20.10.4", IOS_USER_AGENT),
-            Triple("ANDROID_MUSIC", "7.29.52", "com.google.android.apps.youtube.music/7.29.52 (Linux; U; Android 14) gzip"),
+            Triple("IOS", IOS_VERSION, IOS_USER_AGENT),
+            Triple("IOS_RECENT", IOS_RECENT_VERSION, IOS_RECENT_USER_AGENT),
+            Triple("ANDROID_VR", ANDROID_VR_VERSION, STREAM_USER_AGENT),
+            Triple("ANDROID_MUSIC", ANDROID_MUSIC_VERSION, ANDROID_MUSIC_UA),
         )
-        for ((clientName, clientVersion, ua) in attempts) {
-            val stream = runCatching { fetchPlayerStream(videoId, clientName, clientVersion, ua) }.getOrNull()
-            if (stream != null) return@withContext stream
+        for ((tag, clientVersion, ua) in attempts) {
+            if (tag in skipClients) continue
+            val apiClientName = if (tag == "IOS_RECENT") "IOS" else tag
+            val stream = runCatching {
+                fetchPlayerStream(videoId, apiClientName, clientVersion, ua)
+            }.getOrNull()
+            if (stream != null) {
+                Log.d(TAG, "Resolved $videoId via $tag -> ${stream.codecLabel} ${stream.bitrateKbps}kbps")
+                return@withContext stream.copy(clientName = tag, userAgent = ua)
+            }
         }
+        Log.w(TAG, "All InnerTube clients failed to resolve $videoId")
         null
     }
 
@@ -144,13 +212,25 @@ object InnerTubeClient {
                             put("clientVersion", clientVersion)
                             put("hl", "en")
                             put("gl", "US")
-                            if (clientName == "IOS") {
-                                put("deviceMake", "Apple")
-                                put("deviceModel", "iPhone16,2")
-                                put("osName", "iOS")
-                                put("osVersion", "18.3.2")
-                            } else {
-                                put("androidSdkVersion", 34)
+                            when (clientName) {
+                                "IOS" -> {
+                                    put("deviceMake", "Apple")
+                                    put("deviceModel", "iPhone16,2")
+                                    put("osName", "iOS")
+                                    put("osVersion", if (clientVersion == IOS_RECENT_VERSION) "18.5" else "18.3.2")
+                                }
+                                "ANDROID_VR" -> {
+                                    put("deviceMake", "Oculus")
+                                    put("deviceModel", "Quest 3")
+                                    put("osName", "Android")
+                                    put("osVersion", "12L")
+                                    put("androidSdkVersion", 32)
+                                }
+                                else -> {
+                                    put("osName", "Android")
+                                    put("osVersion", "15")
+                                    put("androidSdkVersion", 35)
+                                }
                             }
                         },
                     )
@@ -169,6 +249,11 @@ object InnerTubeClient {
         return client.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) return@use null
             val root = JSONObject(resp.body?.string().orEmpty())
+            val status = root.optJSONObject("playabilityStatus")?.optString("status", "")
+            if (status != "OK") {
+                Log.d(TAG, "$clientName playability=$status for $videoId")
+                return@use null
+            }
             val streamingData = root.optJSONObject("streamingData") ?: return@use null
             val adaptive = streamingData.optJSONArray("adaptiveFormats") ?: JSONArray()
 
@@ -180,7 +265,11 @@ object InnerTubeClient {
                 val url = fmt.optString("url", "")
                 if (!mime.startsWith("audio/") || url.isBlank()) continue
                 val bitrate = fmt.optInt("bitrate", 0)
-                val bonus = if (mime.contains("opus", ignoreCase = true)) 40_000 else if (mime.contains("mp4a", ignoreCase = true)) 25_000 else 0
+                val bonus = when {
+                    mime.contains("opus", ignoreCase = true) -> 40_000
+                    mime.contains("mp4a", ignoreCase = true) -> 25_000
+                    else -> 0
+                }
                 val score = bitrate + bonus
                 if (score > bestScore) {
                     bestScore = score
@@ -189,7 +278,7 @@ object InnerTubeClient {
             }
             val chosen = best ?: return@use null
             val url = chosen.optString("url", "").takeIf { it.isNotBlank() } ?: return@use null
-            val mime = chosen.optString("mimeType", "audio/webm")
+            val mime = chosen.optString("mimeType", "audio/mp4")
             val bitrateKbps = (chosen.optInt("bitrate", 128_000) / 1000).coerceAtLeast(64)
             val sampleRate = chosen.optString("audioSampleRate", "48000").toIntOrNull() ?: 48_000
             val codec = when {
@@ -205,6 +294,8 @@ object InnerTubeClient {
                 sampleRateHz = sampleRate,
                 isLossless = false,
                 sourceName = "YouTube Music",
+                clientName = clientName,
+                userAgent = userAgent,
             )
         }
     }

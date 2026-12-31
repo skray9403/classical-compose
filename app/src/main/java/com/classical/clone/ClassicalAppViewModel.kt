@@ -36,6 +36,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -132,15 +133,49 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
     private var onlineSearchJob: Job? = null
 
     init {
-        playbackController.primeDefault(
-            listOfNotNull(
-                ClassicalDemoCatalog.allDemoTracks.find { it.id == "trk_chaminade_op107" },
-                ClassicalDemoCatalog.allDemoTracks.find { it.id == "trk_goldberg_aria" },
-                ClassicalDemoCatalog.allDemoTracks.find { it.id == "trk_debussy_flaxen" },
-                ClassicalDemoCatalog.allDemoTracks.find { it.id == "trk_beeth5_1" },
-            ),
-        )
+        restoreOrPrimePlayer()
         observePersistence()
+    }
+
+    private fun restoreOrPrimePlayer() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val recents = runCatching { dao.observeRecentTracks().firstOrNull().orEmpty() }.getOrElse { emptyList() }
+            if (recents.isNotEmpty()) {
+                val restored = recents.map { r ->
+                    MovementTrack(
+                        id = r.trackId,
+                        recordingId = "rec_${r.trackId}",
+                        workId = "work_${r.trackId}",
+                        workTitle = r.album,
+                        composerName = r.artist,
+                        composerShort = r.artist.uppercase().take(18),
+                        catalogNumber = "",
+                        title = r.title,
+                        artists = r.artist,
+                        durationMs = r.durationMs,
+                        artwork = ArtworkPalette(
+                            primary = Color(0xFF282830),
+                            secondary = Color(0xFF42424E),
+                            accent = Color(0xFFFA2D48),
+                            monogram = r.title.take(2).uppercase(),
+                            uri = r.artworkUri,
+                        ),
+                        youtubeVideoId = r.videoId,
+                        recordLabel = if (!r.videoId.isNullOrBlank()) "Apple Music · YouTube" else "Classical",
+                    )
+                }
+                playbackController.restoreLastTracks(restored)
+            } else {
+                playbackController.primeDefault(
+                    listOfNotNull(
+                        ClassicalDemoCatalog.allDemoTracks.find { it.id == "trk_chaminade_op107" },
+                        ClassicalDemoCatalog.allDemoTracks.find { it.id == "trk_goldberg_aria" },
+                        ClassicalDemoCatalog.allDemoTracks.find { it.id == "trk_debussy_flaxen" },
+                        ClassicalDemoCatalog.allDemoTracks.find { it.id == "trk_beeth5_1" },
+                    ),
+                )
+            }
+        }
     }
 
     private fun observePersistence() {
@@ -338,7 +373,6 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
             if (ytResults.isNotEmpty()) {
                 dao.upsertSearchQuery(SearchHistoryEntity(query = trimmed))
             }
-            // Enrich thumbnails & metadata with Apple Music priority (fallback to YouTube)
             val enriched = ytResults.mapIndexed { idx, item ->
                 async {
                     val apple = if (idx < 8) appleClient.enrich(item.title, item.artist) else null

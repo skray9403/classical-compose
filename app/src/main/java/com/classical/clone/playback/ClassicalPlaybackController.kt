@@ -3,9 +3,11 @@ package com.classical.clone.playback
 import android.content.ComponentName
 import android.content.Context
 import android.net.Uri
+import android.util.Log
 import androidx.compose.ui.graphics.Color
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
@@ -60,10 +62,17 @@ class ClassicalPlaybackController(
     private val dao: ClassicalDao,
     private val appleClient: AppleMusicMetadataClient,
 ) {
+    companion object {
+        private const val TAG = "ClassicalPlayback"
+    }
+
     private var controller: MediaController? = null
     private var loadJob: Job? = null
     private var upNextJob: Job? = null
     private var tickerJob: Job? = null
+    private var lastClientUsed: String? = null
+    private var retriedTrackId: String? = null
+    private val resolvedVideoIdCache = mutableMapOf<String, String>()
 
     private val _state = MutableStateFlow(PlaybackUiState())
     val state: StateFlow<PlaybackUiState> = _state.asStateFlow()
@@ -87,6 +96,18 @@ class ClassicalPlaybackController(
                 else -> _state.update { it.copy(isBuffering = false) }
             }
         }
+
+        override fun onPlayerError(error: PlaybackException) {
+            Log.e(TAG, "ExoPlayer error (${error.errorCodeName}): ${error.message}", error)
+            val cur = _state.value.currentTrack
+            _state.update { it.copy(isBuffering = false, isPlaying = false) }
+            if (cur != null && retriedTrackId != cur.id) {
+                retriedTrackId = cur.id
+                val skip = lastClientUsed?.let { setOf(it) } ?: emptySet()
+                Log.w(TAG, "Retrying ${cur.title} skipping client $skip")
+                loadAndPlay(cur, skipClients = skip)
+            }
+        }
     }
 
     init {
@@ -101,7 +122,18 @@ class ClassicalPlaybackController(
                 val mc = MediaController.Builder(context, token).buildAsync().await()
                 controller = mc
                 mc.addListener(playerListener)
-            }
+                if (mc.mediaItemCount > 0) {
+                    val pos = mc.currentPosition.coerceAtLeast(0L)
+                    val dur = mc.duration.takeIf { it > 0 } ?: _state.value.durationMs
+                    _state.update {
+                        it.copy(
+                            isPlaying = mc.isPlaying,
+                            positionMs = pos,
+                            durationMs = dur,
+                        )
+                    }
+                }
+            }.onFailure { Log.e(TAG, "connectSession failed", it) }
         }
     }
 
@@ -113,7 +145,7 @@ class ClassicalPlaybackController(
             controller = mc
             mc.addListener(playerListener)
             mc
-        }.getOrNull()
+        }.onFailure { Log.e(TAG, "ensureController failed", it) }.getOrNull()
     }
 
     private fun startPositionTicker() {
@@ -129,6 +161,26 @@ class ClassicalPlaybackController(
                 }
                 delay(200L)
             }
+        }
+    }
+
+    /** Restores last played track(s) from Room on app restart so it never resets to the old mockup. */
+    fun restoreLastTracks(tracks: List<MovementTrack>) {
+        if (tracks.isEmpty()) return
+        val cur = _state.value
+        if (cur.isPlaying || (cur.currentTrack != null && !cur.currentTrack.id.startsWith("trk_"))) return
+        val first = tracks.first()
+        _state.update {
+            it.copy(
+                currentTrack = first,
+                queue = tracks,
+                currentIndex = 0,
+                positionMs = 0L,
+                durationMs = first.durationMs,
+            )
+        }
+        if (!first.youtubeVideoId.isNullOrBlank() && tracks.size <= 1) {
+            fetchYouTubeUpNext(first)
         }
     }
 
@@ -151,6 +203,7 @@ class ClassicalPlaybackController(
         if (tracks.isEmpty()) return
         val idx = startIndex.coerceIn(0, tracks.lastIndex)
         val track = tracks[idx]
+        retriedTrackId = null
         _state.update {
             it.copy(
                 currentTrack = track,
@@ -191,7 +244,8 @@ class ClassicalPlaybackController(
     fun togglePlayPause() {
         val track = _state.value.currentTrack ?: return
         val mc = controller
-        if (mc == null || mc.mediaItemCount == 0) {
+        if (mc == null || mc.mediaItemCount == 0 || mc.playbackState == Player.STATE_IDLE) {
+            retriedTrackId = null
             loadAndPlay(track)
         } else if (mc.isPlaying) {
             mc.pause()
@@ -315,15 +369,32 @@ class ClassicalPlaybackController(
         }
     }
 
-    private fun loadAndPlay(track: MovementTrack) {
+    private fun loadAndPlay(track: MovementTrack, skipClients: Set<String> = emptySet()) {
         loadJob?.cancel()
         loadJob = scope.launch(Dispatchers.Main) {
-            val mc = ensureController() ?: return@launch
+            _state.update { it.copy(isBuffering = true) }
+            val mc = ensureController() ?: run {
+                _state.update { it.copy(isBuffering = false) }
+                return@launch
+            }
 
-            val (uri, codec, bitrate, sampleRate, lossless, source) = when {
-                !track.youtubeVideoId.isNullOrBlank() -> {
-                    val resolved = InnerTubeClient.resolveStream(track.youtubeVideoId)
+            // Resolve a real YouTube videoId even for catalog tracks without a local audioUri
+            val effectiveVideoId = track.youtubeVideoId
+                ?: resolvedVideoIdCache[track.id]
+                ?: if (track.audioUri.isNullOrBlank()) {
+                    val query = "${track.composerName} ${track.title}".trim()
+                    InnerTubeClient.searchSongs(query, limit = 1).firstOrNull()?.videoId?.also {
+                        resolvedVideoIdCache[track.id] = it
+                    }
+                } else {
+                    null
+                }
+
+            val bundle = when {
+                !effectiveVideoId.isNullOrBlank() -> {
+                    val resolved = InnerTubeClient.resolveStream(effectiveVideoId, skipClients = skipClients)
                     if (resolved != null) {
+                        lastClientUsed = resolved.clientName
                         StreamBundle(
                             uri = Uri.parse(resolved.url),
                             codec = resolved.codecLabel,
@@ -333,24 +404,24 @@ class ClassicalPlaybackController(
                             source = resolved.sourceName,
                         )
                     } else {
-                        StreamBundle(Uri.fromFile(getOrGeneratePreviewWav(track)), "PCM", 352, 22050, false, "Preview")
+                        StreamBundle(Uri.fromFile(getOrGeneratePreviewWav(track)), "PCM", 352, 22050, false, "Offline Preview")
                     }
                 }
                 !track.audioUri.isNullOrBlank() -> {
                     StreamBundle(Uri.parse(track.audioUri), "Local", 0, 48000, true, "Local Library")
                 }
                 else -> {
-                    StreamBundle(Uri.fromFile(getOrGeneratePreviewWav(track)), "PCM", 352, 22050, false, "Catalog Preview")
+                    StreamBundle(Uri.fromFile(getOrGeneratePreviewWav(track)), "PCM", 352, 22050, false, "Offline Preview")
                 }
             }
 
             _state.update {
                 it.copy(
-                    codecLabel = codec,
-                    bitrateKbps = bitrate,
-                    sampleRateHz = sampleRate,
-                    isLosslessStream = lossless,
-                    streamSource = source,
+                    codecLabel = bundle.codec,
+                    bitrateKbps = bundle.bitrate,
+                    sampleRateHz = bundle.sampleRate,
+                    isLosslessStream = bundle.lossless,
+                    streamSource = bundle.source,
                 )
             }
 
@@ -364,10 +435,11 @@ class ClassicalPlaybackController(
 
             val mediaItem = MediaItem.Builder()
                 .setMediaId(track.id)
-                .setUri(uri)
+                .setUri(bundle.uri)
                 .setMediaMetadata(metaBuilder.build())
                 .build()
 
+            Log.d(TAG, "Playing ${track.title} from ${bundle.source} (${bundle.codec} ${bundle.bitrate}kbps)")
             mc.setMediaItem(mediaItem)
             mc.prepare()
             mc.play()
