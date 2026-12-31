@@ -256,8 +256,11 @@ fun ExpandedNowPlayingOverlay(
         )
     }
 
-    // Zero-recomposition draw-phase closures for 120fps drag & spring transitions
-    val controlsAlphaProvider = { ((expandFractionProvider() - 0.45f) / 0.55f).coerceIn(0f, 1f) }
+    // Staggered Apple Music Classical fade curves (1000150077 -> 1000150076)
+    val metaAlphaProvider = { ((expandFractionProvider() - 0.52f) / 0.38f).coerceIn(0f, 1f) }
+    val controlsAlphaProvider = { ((expandFractionProvider() - 0.42f) / 0.36f).coerceIn(0f, 1f) }
+    val miniVeilAlphaProvider = { ((0.32f - expandFractionProvider()) / 0.30f).coerceIn(0f, 1f) }
+    val miniContentAlphaProvider = { ((0.14f - expandFractionProvider()) / 0.14f).coerceIn(0f, 1f) }
 
     BoxWithConstraints(
         modifier = modifier
@@ -348,6 +351,63 @@ fun ExpandedNowPlayingOverlay(
                 .fillMaxSize()
                 .background(Color.Black.copy(alpha = 0.14f)),
         )
+        // Smooth ambient-to-MiniPlayer (#1C1C1E) surface color morph over final 30% of collapse (1000150064 -> 1000150065)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = miniVeilAlphaProvider() }
+                .background(colors.miniPlayerBackground),
+        )
+        // Seamless Mini-Player top 64dp strip fading in as artwork lands at (16dp, 8dp, 48dp)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .graphicsLayer { alpha = miniContentAlphaProvider() },
+        ) {
+            ClassicalDivider(startIndent = 0.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(ClassicalDimens.MiniPlayerHeight)
+                    .padding(start = 16.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Spacer(Modifier.size(48.dp))
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "${track.composerShort}: ${track.workTitle}",
+                        style = typo.subhead,
+                        color = colors.labelPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = track.title,
+                        style = typo.footnote,
+                        color = colors.labelSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                    Icon(
+                        painter = painterResource(if (playback.isPlaying) R.drawable.ic_pause else R.drawable.ic_play),
+                        contentDescription = null,
+                        tint = colors.labelPrimary,
+                        modifier = Modifier.size(28.dp),
+                    )
+                }
+                Box(modifier = Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_forward_small),
+                        contentDescription = null,
+                        tint = colors.labelPrimary,
+                        modifier = Modifier.size(28.dp),
+                    )
+                }
+            }
+        }
 
         Column(
             modifier = Modifier
@@ -372,6 +432,7 @@ fun ExpandedNowPlayingOverlay(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .graphicsLayer { alpha = metaAlphaProvider() }
                         .then(dragGestureModifier)
                         .padding(horizontal = 24.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -471,7 +532,7 @@ fun ExpandedNowPlayingOverlay(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .graphicsLayer { alpha = controlsAlphaProvider() }
+                                    .graphicsLayer { alpha = metaAlphaProvider() }
                                     .padding(horizontal = ClassicalDimens.PlayerMetaSideMargin),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
@@ -566,7 +627,10 @@ fun ExpandedNowPlayingOverlay(
                         LazyColumn(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                                .graphicsLayer {
+                                    compositingStrategy = CompositingStrategy.Offscreen
+                                    alpha = metaAlphaProvider()
+                                }
                                 .drawWithContent {
                                     drawContent()
                                     drawRect(
@@ -791,7 +855,10 @@ fun ExpandedNowPlayingOverlay(
                         LazyColumn(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                                .graphicsLayer {
+                                    compositingStrategy = CompositingStrategy.Offscreen
+                                    alpha = metaAlphaProvider()
+                                }
                                 .drawWithContent {
                                     drawContent()
                                     drawRect(
@@ -963,7 +1030,7 @@ fun ExpandedNowPlayingOverlay(
                     onValueChange = { frac -> onSeek((frac * dur).toLong()) },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .graphicsLayer { alpha = controlsAlphaProvider() }
+                        .graphicsLayer { alpha = metaAlphaProvider() }
                         .padding(horizontal = ClassicalDimens.PlayerSideMargin),
                 )
             }

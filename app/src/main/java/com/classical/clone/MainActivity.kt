@@ -28,6 +28,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -150,25 +153,30 @@ private fun ClassicalCloneRoot(
                 .background(colors.background),
         ) {
             val screenHeightPx = constraints.maxHeight.toFloat().coerceAtLeast(1f)
+            val navBarBottomPx = with(density) { WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().toPx() }
+            val bottomBarPx = with(density) { ClassicalDimens.BottomBarHeight.toPx() }
+            val miniPlayerPx = with(density) { ClassicalDimens.MiniPlayerHeight.toPx() }
+            // Sheet top edge travels strictly 0f (Expanded) <-> collapsedSheetY (exact Mini-Player top edge)
+            val collapsedSheetY = (screenHeightPx - navBarBottomPx - bottomBarPx - miniPlayerPx).coerceAtLeast(1f)
             val flingThresholdPx = with(density) { ClassicalMotion.SheetFlingVelocityThreshold.toPx() }
-            val sheetOffsetY = remember { Animatable(screenHeightPx) }
+            val sheetOffsetY = remember { Animatable(collapsedSheetY) }
             var isDraggingSheet by remember { mutableStateOf(false) }
 
-            LaunchedEffect(uiState.isPlayerExpanded, screenHeightPx) {
-                val target = if (uiState.isPlayerExpanded) 0f else screenHeightPx
+            LaunchedEffect(uiState.isPlayerExpanded, collapsedSheetY) {
+                val target = if (uiState.isPlayerExpanded) 0f else collapsedSheetY
                 if (!isDraggingSheet && sheetOffsetY.value != target) {
                     sheetOffsetY.animateTo(
                         targetValue = target,
                         animationSpec = ClassicalMotion.sheetSpring(),
                     )
-                    if (!uiState.isPlayerExpanded) sheetOffsetY.snapTo(screenHeightPx)
+                    if (!uiState.isPlayerExpanded) sheetOffsetY.snapTo(collapsedSheetY)
                 }
             }
 
-            // Deterministic zero-rest-bleed guard: snap strictly offscreen when collapsed & idle
-            LaunchedEffect(uiState.isPlayerExpanded, isDraggingSheet, screenHeightPx) {
-                if (!uiState.isPlayerExpanded && !isDraggingSheet && !sheetOffsetY.isRunning && sheetOffsetY.value != screenHeightPx) {
-                    sheetOffsetY.snapTo(screenHeightPx)
+            // Deterministic rest-state guard: snap strictly to collapsedSheetY when collapsed & idle
+            LaunchedEffect(uiState.isPlayerExpanded, isDraggingSheet, collapsedSheetY) {
+                if (!uiState.isPlayerExpanded && !isDraggingSheet && !sheetOffsetY.isRunning && sheetOffsetY.value != collapsedSheetY) {
+                    sheetOffsetY.snapTo(collapsedSheetY)
                 }
             }
 
@@ -321,7 +329,7 @@ private fun ClassicalCloneRoot(
                 }
             }
 
-            val expandFractionProvider = remember(screenHeightPx) { { (1f - (sheetOffsetY.value / screenHeightPx)).coerceIn(0f, 1f) } }
+            val expandFractionProvider = remember(collapsedSheetY) { { (1f - (sheetOffsetY.value / collapsedSheetY)).coerceIn(0f, 1f) } }
 
             // Docked 64dp Mini-Player sitting directly above the Bottom Navigation Bar
             if (!hideChrome) {
@@ -330,11 +338,7 @@ private fun ClassicalCloneRoot(
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .navigationBarsPadding()
-                        .padding(bottom = ClassicalDimens.BottomBarHeight)
-                        .graphicsLayer {
-                            // Hide Mini-Player while sheet is open/collapsing so only ONE artwork is ever visible
-                            alpha = ((0.14f - expandFractionProvider()) / 0.14f).coerceIn(0f, 1f)
-                        },
+                        .padding(bottom = ClassicalDimens.BottomBarHeight),
                 ) {
                     ClassicalMiniPlayer(
                         playback = playback,
@@ -344,13 +348,13 @@ private fun ClassicalCloneRoot(
                         onDragUpDelta = { delta ->
                             isDraggingSheet = true
                             scope.launch {
-                                val next = (sheetOffsetY.value + delta).coerceIn(0f, screenHeightPx)
+                                val next = (sheetOffsetY.value + delta).coerceIn(0f, collapsedSheetY)
                                 sheetOffsetY.snapTo(next)
                             }
                         },
                         onDragUpEnd = { velY ->
                             isDraggingSheet = false
-                            val shouldOpen = velY < -flingThresholdPx || sheetOffsetY.value < screenHeightPx * 0.85f
+                            val shouldOpen = velY < -flingThresholdPx || sheetOffsetY.value < collapsedSheetY * 0.82f
                             if (shouldOpen) {
                                 vm.openPlayer()
                                 scope.launch {
@@ -358,17 +362,17 @@ private fun ClassicalCloneRoot(
                                 }
                             } else {
                                 scope.launch {
-                                    sheetOffsetY.animateTo(screenHeightPx, animationSpec = ClassicalMotion.sheetSpring())
-                                    sheetOffsetY.snapTo(screenHeightPx)
+                                    sheetOffsetY.animateTo(collapsedSheetY, animationSpec = ClassicalMotion.sheetSpring())
+                                    sheetOffsetY.snapTo(collapsedSheetY)
                                 }
                             }
                         },
                         onDragUpCancel = {
                             isDraggingSheet = false
                             scope.launch {
-                                val target = if (uiState.isPlayerExpanded) 0f else screenHeightPx
+                                val target = if (uiState.isPlayerExpanded) 0f else collapsedSheetY
                                 sheetOffsetY.animateTo(target, animationSpec = ClassicalMotion.sheetSpring())
-                                if (!uiState.isPlayerExpanded) sheetOffsetY.snapTo(screenHeightPx)
+                                if (!uiState.isPlayerExpanded) sheetOffsetY.snapTo(collapsedSheetY)
                             }
                         },
                     )
@@ -376,8 +380,8 @@ private fun ClassicalCloneRoot(
             }
 
             // 1:1 Finger-Tracked Full-Screen Now Playing Sheet Overlay (zero-recomposition draw-phase morph)
-            val sheetVisible by remember(uiState.isPlayerExpanded, isDraggingSheet, screenHeightPx) {
-                derivedStateOf { uiState.isPlayerExpanded || isDraggingSheet || sheetOffsetY.value < screenHeightPx - 1.5f }
+            val sheetVisible by remember(uiState.isPlayerExpanded, isDraggingSheet, collapsedSheetY) {
+                derivedStateOf { uiState.isPlayerExpanded || isDraggingSheet || sheetOffsetY.value < collapsedSheetY - 1.5f }
             }
             if (sheetVisible) {
                 Box(
@@ -390,7 +394,7 @@ private fun ClassicalCloneRoot(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .pointerInput(uiState.playerTabMode, screenHeightPx) {
+                        .pointerInput(uiState.playerTabMode, collapsedSheetY) {
                             if (uiState.playerTabMode != PlayerTabMode.ARTWORK) return@pointerInput
                             val tracker = VelocityTracker()
                             detectVerticalDragGestures(
@@ -402,7 +406,7 @@ private fun ClassicalCloneRoot(
                                     change.consume()
                                     tracker.addPosition(change.uptimeMillis, change.position)
                                     scope.launch {
-                                        val next = (sheetOffsetY.value + dragAmount).coerceIn(0f, screenHeightPx)
+                                        val next = (sheetOffsetY.value + dragAmount).coerceIn(0f, collapsedSheetY)
                                         sheetOffsetY.snapTo(next)
                                     }
                                 },
@@ -410,12 +414,12 @@ private fun ClassicalCloneRoot(
                                     isDraggingSheet = false
                                     val velY = tracker.calculateVelocity().y
                                     val shouldDismiss = velY > flingThresholdPx ||
-                                        sheetOffsetY.value > screenHeightPx * ClassicalMotion.SheetPositionalThreshold
+                                        sheetOffsetY.value > collapsedSheetY * ClassicalMotion.SheetPositionalThreshold
                                     if (shouldDismiss) {
                                         vm.closePlayer()
                                         scope.launch {
-                                            sheetOffsetY.animateTo(screenHeightPx, animationSpec = ClassicalMotion.sheetSpring())
-                                            sheetOffsetY.snapTo(screenHeightPx)
+                                            sheetOffsetY.animateTo(collapsedSheetY, animationSpec = ClassicalMotion.sheetSpring())
+                                            sheetOffsetY.snapTo(collapsedSheetY)
                                         }
                                     } else {
                                         scope.launch {
@@ -441,8 +445,8 @@ private fun ClassicalCloneRoot(
                     onCollapse = {
                         vm.closePlayer()
                         scope.launch {
-                            sheetOffsetY.animateTo(screenHeightPx, animationSpec = ClassicalMotion.sheetSpring())
-                            sheetOffsetY.snapTo(screenHeightPx)
+                            sheetOffsetY.animateTo(collapsedSheetY, animationSpec = ClassicalMotion.sheetSpring())
+                            sheetOffsetY.snapTo(collapsedSheetY)
                         }
                     },
                     onSheetDragDelta = {},
@@ -466,8 +470,6 @@ private fun ClassicalCloneRoot(
                     onMessage = vm::showMessage,
                     modifier = Modifier.graphicsLayer {
                         translationY = sheetOffsetY.value
-                        val ef = expandFractionProvider()
-                        alpha = ((ef - 0.04f) / 0.12f).coerceIn(0f, 1f)
                     },
                 )
                 }
@@ -480,8 +482,8 @@ private fun ClassicalCloneRoot(
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .graphicsLayer {
-                            // Finish nav bar slide-up by ef=0.14f so no gap ever opens below Mini-Player
-                            val navT = ((expandFractionProvider() - 0.14f) / 0.86f).coerceIn(0f, 1f)
+                            // Matches Apple filmstrip (1000150077 -> 1000150075): peeks at ef=0.72, settled by ef=0.25
+                            val navT = ((expandFractionProvider() - 0.25f) / 0.47f).coerceIn(0f, 1f)
                             translationY = navT * navBarSlidePx
                         }
                         .background(colors.navBarBackground)
