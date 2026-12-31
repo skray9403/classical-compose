@@ -41,13 +41,13 @@ data class ResolvedStream(
 object InnerTubeClient {
     private const val TAG = "InnerTubeClient"
 
-    const val IOS_VERSION = "21.26.4"
+    const val IOS_VERSION = "20.10.4"
     const val IOS_USER_AGENT =
-        "com.google.ios.youtube/21.26.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)"
+        "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)"
 
-    private const val IOS_RECENT_VERSION = "21.29.1"
+    private const val IOS_RECENT_VERSION = "19.45.4"
     private const val IOS_RECENT_USER_AGENT =
-        "com.google.ios.youtube/21.29.1 (iPhone16,2; U; CPU iOS 18_5 like Mac OS X;)"
+        "com.google.ios.youtube/19.45.4 (iPhone16,2; U; CPU iOS 18_1 like Mac OS X;)"
 
     const val ANDROID_VR_VERSION = "1.65.10"
     const val STREAM_USER_AGENT =
