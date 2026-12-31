@@ -195,8 +195,10 @@ class ClassicalMediaService : MediaLibraryService() {
         if (::bitPerfectMixer.isInitialized) {
             bitPerfectMixer.release()
         }
-        mediaLibrarySession?.run {
+        if (::player.isInitialized) {
             runCatching { player.setPreferredAudioDevice(null) }
+        }
+        mediaLibrarySession?.run {
             player.release()
             release()
             mediaLibrarySession = null

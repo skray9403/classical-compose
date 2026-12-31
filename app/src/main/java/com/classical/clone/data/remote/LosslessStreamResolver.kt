@@ -148,8 +148,9 @@ object LosslessStreamResolver {
             buildList {
                 for (i in 0 until arr.length()) {
                     val obj = arr.optJSONObject(i) ?: continue
-                    val id = obj.optString("id", "").ifBlank { continue }
-                    val t = obj.optString("title", "").ifBlank { continue }
+                    val id = obj.optString("id", "")
+                    val t = obj.optString("title", "")
+                    if (id.isBlank() || t.isBlank()) continue
                     val artistsArr = obj.optJSONArray("artistNames")
                     val a = if (artistsArr != null && artistsArr.length() > 0) {
                         (0 until artistsArr.length()).mapNotNull { artistsArr.optString(it).takeIf(String::isNotBlank) }
@@ -192,8 +193,9 @@ object LosslessStreamResolver {
             buildList {
                 for (i in 0 until arr.length()) {
                     val obj = arr.optJSONObject(i) ?: continue
-                    val id = obj.optString("id", "").ifBlank { continue }
-                    val t = obj.optString("title", "").ifBlank { continue }
+                    val id = obj.optString("id", "")
+                    val t = obj.optString("title", "")
+                    if (id.isBlank() || t.isBlank()) continue
                     val a = obj.optJSONObject("artist")?.optString("name", "").orEmpty()
                         .ifBlank {
                             obj.optJSONArray("artists")?.optJSONObject(0)?.optString("name", "").orEmpty()
