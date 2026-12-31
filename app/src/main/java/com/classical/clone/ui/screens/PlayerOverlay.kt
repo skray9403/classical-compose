@@ -4,6 +4,17 @@ import android.os.Build
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode as AnimRepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.basicMarquee
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import com.classical.clone.data.ClassicalDemoCatalog
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -176,6 +187,7 @@ fun ExpandedNowPlayingOverlay(
     playback: PlaybackUiState,
     tabMode: PlayerTabMode,
     isFavorite: Boolean,
+    animatedArtEnabled: Boolean = true,
     onCollapse: () -> Unit,
     onSheetDragDelta: (Float) -> Unit,
     onSheetDragEnd: (Float) -> Unit,
@@ -229,7 +241,27 @@ fun ExpandedNowPlayingOverlay(
             .background(Color(0xFF101014))
             .then(if (tabMode == PlayerTabMode.ARTWORK) dragGestureModifier else Modifier),
     ) {
-        // Dynamic blurred real album artwork ambient backdrop (Lki0;->a)
+        // Continuous animated ambient blurred artwork backdrop (Lki0;->a)
+        val infiniteTransition = rememberInfiniteTransition(label = "ambientBackdrop")
+        val bgRotation by infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 36000, easing = LinearEasing),
+                repeatMode = AnimRepeatMode.Restart,
+            ),
+            label = "bgRotation",
+        )
+        val bgBreath by infiniteTransition.animateFloat(
+            initialValue = 1.38f,
+            targetValue = 1.62f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 12000, easing = LinearEasing),
+                repeatMode = AnimRepeatMode.Reverse,
+            ),
+            label = "bgBreath",
+        )
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -238,7 +270,7 @@ fun ExpandedNowPlayingOverlay(
                         colors = listOf(
                             track.artwork.secondary,
                             track.artwork.primary,
-                            Color(0xFF0A0A0E),
+                            Color(0xFF14110E),
                         ),
                     ),
                 ),
@@ -251,20 +283,40 @@ fun ExpandedNowPlayingOverlay(
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {
-                            scaleX = 1.45f
-                            scaleY = 1.45f
+                            val s = if (animatedArtEnabled) bgBreath else 1.45f
+                            scaleX = s
+                            scaleY = s
+                            rotationZ = if (animatedArtEnabled) bgRotation * 0.35f else 0f
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                renderEffect = BlurEffect(140f, 140f, TileMode.Decal)
+                                renderEffect = BlurEffect(145f, 145f, TileMode.Decal)
                             }
-                            alpha = 0.84f
+                            alpha = 0.90f
                         },
                 )
+                if (animatedArtEnabled) {
+                    AsyncImage(
+                        model = track.artwork.uri,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                scaleX = 1.75f
+                                scaleY = 1.75f
+                                rotationZ = -bgRotation * 0.5f
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                    renderEffect = BlurEffect(160f, 160f, TileMode.Decal)
+                                }
+                                alpha = 0.42f
+                            },
+                    )
+                }
             }
         }
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.40f)),
+                .background(Color.Black.copy(alpha = 0.24f)),
         )
 
         Column(
@@ -273,27 +325,13 @@ fun ExpandedNowPlayingOverlay(
                 .statusBarsPadding()
                 .navigationBarsPadding(),
         ) {
-            // Top grabber handle (always supports 1:1 vertical drag to dismiss)
-            Box(
+            // Clean top breathing space (1000149780.png has no visible grabber pill; swipe-down active anywhere)
+            Spacer(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .then(dragGestureModifier)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onCollapse,
-                    )
-                    .padding(top = 10.dp, bottom = 10.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .width(38.dp)
-                        .height(5.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.36f)),
-                )
-            }
+                    .height(14.dp)
+                    .then(dragGestureModifier),
+            )
 
             if (tabMode != PlayerTabMode.ARTWORK) {
                 // Compact 60dp header when Info / Listening Guide / Queue is open
@@ -431,7 +469,21 @@ fun ExpandedNowPlayingOverlay(
                                         style = typo.subhead,
                                         color = Color.White.copy(alpha = 0.76f),
                                         maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
+                                        softWrap = false,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                                            .drawWithContent {
+                                                drawContent()
+                                                drawRect(
+                                                    brush = Brush.horizontalGradient(
+                                                        0.84f to Color.Black,
+                                                        1.0f to Color.Transparent,
+                                                    ),
+                                                    blendMode = BlendMode.DstIn,
+                                                )
+                                            }
+                                            .basicMarquee(iterations = Int.MAX_VALUE),
                                     )
                                 }
                                 Spacer(Modifier.width(10.dp))
@@ -510,7 +562,7 @@ fun ExpandedNowPlayingOverlay(
                                 }
                             }
                             item(key = "info_composer") {
-                                PlayerGlassCard(onClick = { onNavigateFromPlayer(ClassicalRoute.ComposerDetail(track.composerId)) }) {
+                                PlayerGlassCard(onClick = { val cid = ClassicalDemoCatalog.composers.find { it.name == track.composerName }?.id ?: ClassicalDemoCatalog.composers.first().id; onNavigateFromPlayer(ClassicalRoute.ComposerDetail(cid)) }) {
                                     Text("COMPOSER", style = typo.caption2Bold, color = Color.White.copy(alpha = 0.62f))
                                     Spacer(Modifier.height(10.dp))
                                     Row(verticalAlignment = Alignment.CenterVertically) {

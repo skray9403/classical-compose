@@ -408,6 +408,7 @@ private fun ClassicalCloneRoot(
                     playback = playback,
                     tabMode = uiState.playerTabMode,
                     isFavorite = curId != null && uiState.favoriteTrackIds.contains(curId),
+                    animatedArtEnabled = uiState.animatedArtEnabled,
                     onCollapse = {
                         vm.closePlayer()
                         scope.launch {
