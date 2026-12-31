@@ -463,7 +463,7 @@ private fun ClassicalCloneRoot(
                     modifier = Modifier.graphicsLayer {
                         translationY = sheetOffsetY.value
                         val ef = expandFractionProvider()
-                        alpha = (ef / 0.15f).coerceIn(0f, 1f)
+                        alpha = ((ef - 0.08f) / 0.14f).coerceIn(0f, 1f)
                     },
                 )
                 }

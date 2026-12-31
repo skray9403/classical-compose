@@ -60,7 +60,7 @@ data class AppUiState(
     val isSearchActive: Boolean = false,
     val isPlayerExpanded: Boolean = false,
     val playerTabMode: PlayerTabMode = PlayerTabMode.ARTWORK,
-    val favoriteTrackIds: Set<String> = setOf("trk_goldberg_aria", "trk_chaminade_op107"),
+    val favoriteTrackIds: Set<String> = setOf("trk_goldberg_aria"),
     val libraryRecordingIds: Set<String> = setOf("rec_goldberg_yunchan", "rec_chaminade_bezaly"),
     val libraryFilter: LibraryFilter = LibraryFilter.ALL,
     val librarySort: LibrarySort = LibrarySort.RECENTLY_ADDED,
