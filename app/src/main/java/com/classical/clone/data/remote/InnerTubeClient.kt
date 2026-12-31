@@ -1,8 +1,15 @@
 package com.classical.clone.data.remote
 
 import android.net.Uri
+import android.os.SystemClock
 import android.util.Log
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -11,7 +18,9 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.abs
 
 data class InnerTubeTrack(
@@ -43,19 +52,20 @@ data class ResolvedStream(
 /**
  * Ported directly from Laya (https://github.com/impin2rex/Laya, GPL-3.0) Innertube.kt & PlayerClient.kt.
  * Handles YouTube Music search, Home recommendations (FEmusic_home), Up Next / Radio,
- * strict title+artist+duration song matching, multi-client audio stream resolution,
- * and googlevideo c=/cver= header matching so ExoPlayer byte-range fetches never 403.
+ * strict title+artist+duration song matching, multi-client audio stream resolution with
+ * sticky last-good client, monotonic 3-hour stream cache, in-flight coalescing, and
+ * googlevideo c=/cver= header matching so ExoPlayer byte-range fetches never 403.
  */
 object InnerTubeClient {
     private const val TAG = "InnerTubeClient"
 
-    const val IOS_VERSION = "20.10.4"
+    const val IOS_VERSION = "21.26.4"
     const val IOS_USER_AGENT =
-        "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)"
+        "com.google.ios.youtube/21.26.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)"
 
-    private const val IOS_RECENT_VERSION = "19.45.4"
+    private const val IOS_RECENT_VERSION = "21.29.1"
     private const val IOS_RECENT_USER_AGENT =
-        "com.google.ios.youtube/19.45.4 (iPhone16,2; U; CPU iOS 18_1 like Mac OS X;)"
+        "com.google.ios.youtube/21.29.1 (iPhone16,2; U; CPU iOS 18_5 like Mac OS X;)"
 
     const val ANDROID_VR_VERSION = "1.65.10"
     const val STREAM_USER_AGENT =
@@ -65,12 +75,17 @@ object InnerTubeClient {
     private const val ANDROID_VR_LEGACY_UA =
         "com.google.android.apps.youtube.vr.oculus/1.43.32 (Linux; U; Android 12; en_US; Quest 3; Build/SQ3A.220605.009.A1; Cronet/107.0.5284.2)"
 
+    private const val ANDROID_VERSION = "21.26.364"
+    private const val ANDROID_UA =
+        "com.google.android.youtube/21.26.364 (Linux; U; Android 15; en_US; Pixel 9 Pro; Build/AP4A.250205.002; Cronet/132.0.6834.79) gzip"
+
     private const val ANDROID_MUSIC_VERSION = "8.39.42"
     private const val ANDROID_MUSIC_UA =
         "com.google.android.apps.youtube.music/8.39.42 (Linux; U; Android 15; en_US; Pixel 9 Pro; Build/AP4A.250205.002) gzip"
 
-    private const val ANDROID_UA =
-        "com.google.android.youtube/21.26.364 (Linux; U; Android 15; en_US; Pixel 9 Pro; Build/AP4A.250205.002; Cronet/132.0.6834.79) gzip"
+    private const val TVHTML5_VERSION = "7.20260707.07.00"
+    private const val TVHTML5_UA =
+        "Mozilla/5.0(SMART-TV; Linux; Tizen 4.0.0.2) AppleWebkit/605.1.15 (KHTML, like Gecko) SamsungBrowser/9.2 TV Safari/605.1.15"
 
     private const val WEB_REMIX_URL = "https://music.youtube.com/youtubei/v1"
     private const val YOUTUBE_API_URL = "https://www.youtube.com/youtubei/v1"
@@ -80,6 +95,9 @@ object InnerTubeClient {
     // Raw base64 YouTube Music SONGS filter (never URL-encode inside JSON!)
     private const val YTM_SONGS_FILTER = "EgWKAQIIAWoKEAkQBRAKEAMQBA=="
 
+    private const val STREAM_CACHE_TTL_MS = 3L * 60L * 60L * 1000L // 3 hours
+    private const val STREAM_CACHE_MAX_ENTRIES = 120
+
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
 
     private val client = OkHttpClient.Builder()
@@ -87,6 +105,55 @@ object InnerTubeClient {
         .readTimeout(15, TimeUnit.SECONDS)
         .followRedirects(true)
         .build()
+
+    private val streamClient = client.newBuilder()
+        .connectTimeout(5, TimeUnit.SECONDS)
+        .readTimeout(6, TimeUnit.SECONDS)
+        .build()
+
+    private val probeClient = client.newBuilder()
+        .connectTimeout(4, TimeUnit.SECONDS)
+        .readTimeout(4, TimeUnit.SECONDS)
+        .build()
+
+    private data class ClientProfile(
+        val tag: String,
+        val apiClientName: String,
+        val clientVersion: String,
+        val userAgent: String,
+        val origin: String? = null,
+    )
+
+    private val allClients = listOf(
+        ClientProfile("IOS", "IOS", IOS_VERSION, IOS_USER_AGENT),
+        ClientProfile("IOS_RECENT", "IOS", IOS_RECENT_VERSION, IOS_RECENT_USER_AGENT),
+        ClientProfile("ANDROID_VR", "ANDROID_VR", ANDROID_VR_VERSION, STREAM_USER_AGENT),
+        ClientProfile("ANDROID_VR_LEGACY", "ANDROID_VR", ANDROID_VR_LEGACY_VERSION, ANDROID_VR_LEGACY_UA),
+        ClientProfile("ANDROID", "ANDROID", ANDROID_VERSION, ANDROID_UA),
+        ClientProfile("ANDROID_MUSIC", "ANDROID_MUSIC", ANDROID_MUSIC_VERSION, ANDROID_MUSIC_UA),
+        ClientProfile("TVHTML5", "TVHTML5", TVHTML5_VERSION, TVHTML5_UA, origin = "https://www.youtube.com"),
+    )
+
+    private data class CachedStream(
+        val stream: ResolvedStream,
+        val expiresAtElapsedMs: Long,
+    )
+
+    @Volatile
+    private var lastGoodClientTag: String? = null
+
+    private val streamCache = ConcurrentHashMap<String, CachedStream>()
+    private val evictionGen = ConcurrentHashMap<String, Long>()
+    private val genCounter = AtomicLong(0L)
+    private val inFlight = ConcurrentHashMap<String, Deferred<ResolvedStream?>>()
+    private val resolveScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    fun evictCachedStream(videoId: String) {
+        if (videoId.isBlank()) return
+        evictionGen[videoId] = genCounter.incrementAndGet()
+        streamCache.remove(videoId)
+        inFlight.remove(videoId)?.cancel()
+    }
 
     fun headersForStreamUrl(url: String): Map<String, String> {
         val parsed = runCatching { Uri.parse(url) }.getOrNull()
@@ -101,6 +168,11 @@ object InnerTubeClient {
             )
             name == "ANDROID_MUSIC" -> mapOf("User-Agent" to ANDROID_MUSIC_UA)
             name.startsWith("ANDROID") -> mapOf("User-Agent" to ANDROID_UA)
+            name.startsWith("TVHTML5") -> mapOf(
+                "User-Agent" to TVHTML5_UA,
+                "Origin" to "https://www.youtube.com",
+                "Referer" to "https://www.youtube.com/",
+            )
             name == "WEB_REMIX" -> mapOf(
                 "User-Agent" to WEB_USER_AGENT,
                 "Origin" to "https://music.youtube.com",
@@ -179,7 +251,6 @@ object InnerTubeClient {
             val ca = normalize(cand.artist)
             var score = 0
 
-            // Title matching
             if (ct == cleanTitle) {
                 score += 70
             } else if (ct.contains(cleanTitle) || cleanTitle.contains(ct)) {
@@ -189,7 +260,6 @@ object InnerTubeClient {
                 score += (matched * 40) / titleTokens.size
             }
 
-            // Artist matching
             if (cleanArtist.isNotBlank()) {
                 if (ca == cleanArtist || ca.contains(cleanArtist) || cleanArtist.contains(ca)) {
                     score += 45
@@ -199,7 +269,6 @@ object InnerTubeClient {
                 }
             }
 
-            // Duration proximity bonus / penalty
             if (targetDurationMs > 15_000L && cand.durationMs > 15_000L) {
                 val diffMs = abs(cand.durationMs - targetDurationMs)
                 score += when {
@@ -211,7 +280,6 @@ object InnerTubeClient {
                 }
             }
 
-            // Penalize unwanted variants unless the requested title itself asks for them
             for (tag in unwantedTags) {
                 if (ct.contains(tag) && !cleanTitle.contains(tag)) {
                     score -= 55
@@ -268,13 +336,11 @@ object InnerTubeClient {
 
             for (i in 0 until contents.length()) {
                 val entry = contents.optJSONObject(i) ?: continue
-                // Case 1: musicResponsiveListItemRenderer (Quick Picks / Songs)
                 entry.optJSONObject("musicResponsiveListItemRenderer")?.let { item ->
                     parseResponsiveTrack(item)?.let { t ->
                         if (seenVideoIds.add(t.videoId)) tracks.add(t)
                     }
                 }
-                // Case 2: musicTwoRowItemRenderer (Songs / Videos / Albums with watchEndpoint)
                 entry.optJSONObject("musicTwoRowItemRenderer")?.let { item ->
                     val nav = item.optJSONObject("navigationEndpoint")
                     val vid = nav?.optJSONObject("watchEndpoint")?.optString("videoId")?.takeIf { it.isNotBlank() }
@@ -336,33 +402,103 @@ object InnerTubeClient {
         skipClients: Set<String> = emptySet(),
     ): ResolvedStream? = withContext(Dispatchers.IO) {
         if (videoId.isBlank()) return@withContext null
-        val attempts = listOf(
-            Triple("IOS", IOS_VERSION, IOS_USER_AGENT),
-            Triple("IOS_RECENT", IOS_RECENT_VERSION, IOS_RECENT_USER_AGENT),
-            Triple("ANDROID_VR", ANDROID_VR_VERSION, STREAM_USER_AGENT),
-            Triple("ANDROID_MUSIC", ANDROID_MUSIC_VERSION, ANDROID_MUSIC_UA),
-        )
-        for ((tag, clientVersion, ua) in attempts) {
-            if (tag in skipClients) continue
-            val apiClientName = if (tag == "IOS_RECENT") "IOS" else tag
-            val stream = runCatching {
-                fetchPlayerStream(videoId, apiClientName, clientVersion, ua)
-            }.getOrNull()
-            if (stream != null) {
-                Log.d(TAG, "Resolved $videoId via $tag -> ${stream.codecLabel} ${stream.bitrateKbps}kbps")
-                return@withContext stream.copy(clientName = tag, userAgent = ua)
+
+        // Retry path with explicit skipClients bypasses cache and in-flight coalescing
+        if (skipClients.isNotEmpty()) {
+            return@withContext resolveStreamUncached(videoId, skipClients)
+        }
+
+        // Fast-path monotonic cache check
+        val now = SystemClock.elapsedRealtime()
+        streamCache[videoId]?.let { cached ->
+            if (cached.expiresAtElapsedMs > now) {
+                Log.d(TAG, "Cache hit for $videoId (${cached.stream.clientName} ${cached.stream.codecLabel})")
+                return@withContext cached.stream
+            } else {
+                streamCache.remove(videoId, cached)
             }
         }
-        Log.w(TAG, "All InnerTube clients failed to resolve $videoId")
-        null
+
+        // Coalesce concurrent resolves for the same videoId safely using CoroutineStart.LAZY + putIfAbsent
+        val candidate = resolveScope.async(start = CoroutineStart.LAZY) {
+            resolveStreamUncached(videoId, emptySet())
+        }
+        val existing = inFlight.putIfAbsent(videoId, candidate)
+        val active = if (existing != null) {
+            candidate.cancel()
+            existing
+        } else {
+            candidate.invokeOnCompletion { inFlight.remove(videoId, candidate) }
+            candidate.start()
+            candidate
+        }
+        try {
+            active.await()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            Log.w(TAG, "Coalesced resolveStream failed for $videoId: ${e.message}")
+            null
+        }
+    }
+
+    private fun resolveStreamUncached(
+        videoId: String,
+        skipClients: Set<String>,
+    ): ResolvedStream? {
+        val startGen = evictionGen[videoId] ?: 0L
+        val preferred = lastGoodClientTag
+        val ordered = if (preferred != null && preferred !in skipClients) {
+            val top = allClients.firstOrNull { it.tag == preferred }
+            if (top != null) listOf(top) + allClients.filter { it.tag != preferred } else allClients
+        } else {
+            allClients
+        }
+
+        for (profile in ordered) {
+            if (profile.tag in skipClients) continue
+            val stream = runCatching {
+                fetchPlayerStream(videoId, profile)
+            }.getOrNull()
+            if (stream != null) {
+                lastGoodClientTag = profile.tag
+                val resolved = stream.copy(clientName = profile.tag, userAgent = profile.userAgent)
+                // Only cache if videoId wasn't evicted while this request was in flight
+                if ((evictionGen[videoId] ?: 0L) == startGen) {
+                    putStreamCache(videoId, resolved)
+                }
+                Log.d(TAG, "Resolved $videoId via ${profile.tag} -> ${resolved.codecLabel} ${resolved.bitrateKbps}kbps")
+                return resolved
+            }
+        }
+        Log.w(TAG, "All InnerTube clients failed to resolve $videoId (skipped=$skipClients)")
+        return null
+    }
+
+    private fun putStreamCache(videoId: String, stream: ResolvedStream) {
+        val now = SystemClock.elapsedRealtime()
+        if (streamCache.size >= STREAM_CACHE_MAX_ENTRIES) {
+            // Prune expired entries first, then oldest if still full
+            val iter = streamCache.entries.iterator()
+            while (iter.hasNext()) {
+                val entry = iter.next()
+                if (entry.value.expiresAtElapsedMs <= now) iter.remove()
+            }
+            if (streamCache.size >= STREAM_CACHE_MAX_ENTRIES) {
+                streamCache.entries.minByOrNull { it.value.expiresAtElapsedMs }?.key?.let {
+                    streamCache.remove(it)
+                }
+            }
+        }
+        streamCache[videoId] = CachedStream(stream, now + STREAM_CACHE_TTL_MS)
     }
 
     private fun fetchPlayerStream(
         videoId: String,
-        clientName: String,
-        clientVersion: String,
-        userAgent: String,
+        profile: ClientProfile,
     ): ResolvedStream? {
+        val clientName = profile.apiClientName
+        val clientVersion = profile.clientVersion
         val payload = JSONObject().apply {
             put(
                 "context",
@@ -385,8 +521,11 @@ object InnerTubeClient {
                                     put("deviceMake", "Oculus")
                                     put("deviceModel", "Quest 3")
                                     put("osName", "Android")
-                                    put("osVersion", "12L")
-                                    put("androidSdkVersion", 32)
+                                    put("osVersion", if (clientVersion == ANDROID_VR_LEGACY_VERSION) "12" else "12L")
+                                    put("androidSdkVersion", if (clientVersion == ANDROID_VR_LEGACY_VERSION) 31 else 32)
+                                }
+                                "TVHTML5" -> {
+                                    put("platform", "TV")
                                 }
                                 else -> {
                                     put("osName", "Android")
@@ -402,26 +541,28 @@ object InnerTubeClient {
             put("contentCheckOk", true)
             put("racyCheckOk", true)
         }
-        val req = Request.Builder()
+        val reqBuilder = Request.Builder()
             .url("$YOUTUBE_API_URL/player?prettyPrint=false")
-            .header("User-Agent", userAgent)
+            .header("User-Agent", profile.userAgent)
             .post(payload.toString().toRequestBody(jsonMediaType))
-            .build()
+        profile.origin?.let { orig ->
+            reqBuilder.header("Origin", orig)
+            reqBuilder.header("Referer", "$orig/")
+        }
 
-        return client.newCall(req).execute().use { resp ->
+        return streamClient.newCall(reqBuilder.build()).execute().use { resp ->
             if (!resp.isSuccessful) return@use null
             val root = JSONObject(resp.body?.string().orEmpty())
             val status = root.optJSONObject("playabilityStatus")?.optString("status", "")
             if (status != "OK") {
-                Log.d(TAG, "$clientName playability=$status for $videoId")
+                Log.d(TAG, "${profile.tag} playability=$status for $videoId")
                 return@use null
             }
             val streamingData = root.optJSONObject("streamingData") ?: return@use null
             val adaptive = streamingData.optJSONArray("adaptiveFormats") ?: JSONArray()
 
-            // Collect all audio formats ranked by reliability & quality:
-            // Probe each with a bounded Range: bytes=0-1023 request (Laya StreamResolver.probe)
-            // so a 403 itag (e.g. Opus 251 on iOS) automatically falls through to a verified 206 itag (e.g. AAC 140).
+            // Collect audio formats ranked by reliability & quality; cap probes to top 2 candidates
+            // so a blocked client fails fast instead of wasting seconds probing every bitrate.
             val candidates = mutableListOf<Pair<Int, JSONObject>>()
             for (i in 0 until adaptive.length()) {
                 val fmt = adaptive.optJSONObject(i) ?: continue
@@ -431,9 +572,9 @@ object InnerTubeClient {
                 val itag = fmt.optInt("itag", 0)
                 val bitrate = fmt.optInt("bitrate", 0)
                 val bonus = when (itag) {
-                    140 -> 90_000 // AAC 44.1kHz MP4 — highest 206 reliability on IOS client
-                    251 -> 80_000 // Opus 48kHz WebM
                     141 -> 95_000 // AAC 256kbps
+                    140 -> 90_000 // AAC 44.1kHz MP4 — highest 206 reliability
+                    251 -> 80_000 // Opus 48kHz WebM
                     else -> when {
                         mime.contains("mp4a", ignoreCase = true) -> 30_000
                         mime.contains("opus", ignoreCase = true) -> 20_000
@@ -445,14 +586,14 @@ object InnerTubeClient {
             candidates.sortByDescending { it.first }
 
             var chosen: JSONObject? = null
-            for ((_, fmt) in candidates) {
+            for ((_, fmt) in candidates.take(2)) {
                 val candUrl = fmt.optString("url", "")
                 if (candUrl.isBlank()) continue
                 if (probeStreamUrl(candUrl)) {
                     chosen = fmt
                     break
                 } else {
-                    Log.d(TAG, "Probe rejected itag=${fmt.optInt("itag")} for $videoId ($clientName)")
+                    Log.d(TAG, "Probe rejected itag=${fmt.optInt("itag")} for $videoId (${profile.tag})")
                 }
             }
             val verified = chosen ?: return@use null
@@ -473,8 +614,8 @@ object InnerTubeClient {
                 sampleRateHz = sampleRate,
                 isLossless = false,
                 sourceName = "YouTube Music",
-                clientName = clientName,
-                userAgent = userAgent,
+                clientName = profile.tag,
+                userAgent = profile.userAgent,
             )
         }
     }
@@ -487,7 +628,7 @@ object InnerTubeClient {
         for ((k, v) in headers) {
             reqBuilder.header(k, v)
         }
-        client.newCall(reqBuilder.build()).execute().use { resp ->
+        probeClient.newCall(reqBuilder.build()).execute().use { resp ->
             resp.code == 206 || resp.code == 200
         }
     }.getOrDefault(false)
@@ -648,9 +789,9 @@ object InnerTubeClient {
         if (raw.isNullOrBlank()) return 210_000L
         val parts = raw.trim().split(":").mapNotNull { it.toLongOrNull() }
         return when (parts.size) {
-            2 -> (parts[0] * 60 + parts[1]) * 1000L
-            3 -> (parts[0] * 3600 + parts[1] * 60 + parts[2]) * 1000L
+            2 -> (parts[0] * 60L + parts[1]) * 1000L
+            3 -> (parts[0] * 3600L + parts[1] * 60L + parts[2]) * 1000L
             else -> 210_000L
-        }.coerceAtLeast(10_000L)
+        }
     }
 }

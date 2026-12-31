@@ -19,7 +19,9 @@ import com.classical.clone.data.db.RecentTrackEntity
 import com.classical.clone.data.remote.AppleMusicMetadataClient
 import com.classical.clone.data.remote.InnerTubeClient
 import com.classical.clone.data.remote.LosslessStreamResolver
+import com.classical.clone.data.remote.ResolvedStream
 import com.classical.clone.service.ClassicalMediaService
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -33,6 +35,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.ConcurrentHashMap
 
 data class PlaybackUiState(
     val currentTrack: MovementTrack? = null,
@@ -59,16 +63,22 @@ class ClassicalPlaybackController(
 ) {
     companion object {
         private const val TAG = "ClassicalPlayback"
+        private const val LOSSLESS_GRACE_MS = 1_500L
+        private const val MAX_PLAYBACK_RETRIES = 2
     }
 
     private var controller: MediaController? = null
     private var loadJob: Job? = null
+    private var preResolveJob: Job? = null
     private var upNextJob: Job? = null
     private var tickerJob: Job? = null
     private var loadGeneration: Long = 0L
     private var lastClientUsed: String? = null
-    private var retriedTrackId: String? = null
-    private val resolvedVideoIdCache = mutableMapOf<String, String>()
+    private var retryTrackId: String? = null
+    private var retryCount: Int = 0
+    private val failedClients = mutableSetOf<String>()
+    private var failedLosslessForTrack: Boolean = false
+    private val resolvedVideoIdCache = ConcurrentHashMap<String, String>()
 
     private val _state = MutableStateFlow(PlaybackUiState())
     val state: StateFlow<PlaybackUiState> = _state.asStateFlow()
@@ -77,6 +87,13 @@ class ClassicalPlaybackController(
         val trackId = cur.currentTrack?.id ?: return false
         val loadedId = mc?.currentMediaItem?.mediaId ?: return false
         return loadedId == trackId
+    }
+
+    private fun resetRetryState() {
+        retryTrackId = null
+        retryCount = 0
+        failedClients.clear()
+        failedLosslessForTrack = false
     }
 
     private val playerListener = object : Player.Listener {
@@ -98,8 +115,10 @@ class ClassicalPlaybackController(
                 }
                 Player.STATE_READY -> {
                     if (synced) {
+                        resetRetryState()
                         val realDur = mc?.duration?.takeIf { it > 0 } ?: _state.value.durationMs
                         _state.update { it.copy(isBuffering = false, durationMs = realDur) }
+                        preResolveNext()
                     }
                 }
                 Player.STATE_ENDED -> {
@@ -125,12 +144,29 @@ class ClassicalPlaybackController(
             Log.e(TAG, "ExoPlayer error (${error.errorCodeName}): ${error.message}", error)
             val cur = _state.value.currentTrack
             _state.update { it.copy(isBuffering = false, isPlaying = false) }
-            if (cur != null && retriedTrackId != cur.id) {
-                retriedTrackId = cur.id
-                val failedLossless = lastClientUsed == "LOSSLESS"
-                val skip = lastClientUsed?.takeIf { it != "LOSSLESS" }?.let { setOf(it) } ?: emptySet()
-                Log.w(TAG, "Retrying ${cur.title} (skipLossless=$failedLossless, skipClients=$skip)")
-                loadAndPlay(cur, skipClients = skip, skipLossless = failedLossless)
+            if (cur != null) {
+                if (retryTrackId != cur.id) {
+                    retryTrackId = cur.id
+                    retryCount = 0
+                    failedClients.clear()
+                    failedLosslessForTrack = false
+                }
+                if (retryCount < MAX_PLAYBACK_RETRIES) {
+                    retryCount++
+                    if (lastClientUsed == "LOSSLESS") {
+                        failedLosslessForTrack = true
+                    } else {
+                        lastClientUsed?.let { failedClients.add(it) }
+                    }
+                    // Evict stale/403 cached stream URL before retrying on another client
+                    val vid = cur.youtubeVideoId?.takeIf { it.isNotBlank() } ?: resolvedVideoIdCache[cur.id]
+                    if (!vid.isNullOrBlank()) {
+                        InnerTubeClient.evictCachedStream(vid)
+                    }
+                    val skipSnapshot = failedClients.toSet()
+                    Log.w(TAG, "Retrying ${cur.title} (attempt=$retryCount, skipLossless=$failedLosslessForTrack, skipClients=$skipSnapshot)")
+                    loadAndPlay(cur, skipClients = skipSnapshot, skipLossless = failedLosslessForTrack)
+                }
             }
         }
     }
@@ -230,6 +266,32 @@ class ClassicalPlaybackController(
         }
     }
 
+    /** Background pre-resolve of the next track in the queue once the current track is ready. */
+    private fun preResolveNext() {
+        preResolveJob?.cancel()
+        val snapshot = _state.value
+        val nextTrack = snapshot.queue.getOrNull(snapshot.currentIndex + 1) ?: return
+        if (!nextTrack.audioUri.isNullOrBlank()) return
+        preResolveJob = scope.launch(Dispatchers.IO) {
+            try {
+                val vid = nextTrack.youtubeVideoId?.takeIf { it.isNotBlank() }
+                    ?: resolvedVideoIdCache[nextTrack.id]
+                    ?: InnerTubeClient.findBestSongMatch(
+                        title = nextTrack.title,
+                        artist = nextTrack.artists.ifBlank { nextTrack.composerName },
+                        targetDurationMs = nextTrack.durationMs,
+                    )?.videoId?.also { resolvedVideoIdCache[nextTrack.id] = it }
+                if (!vid.isNullOrBlank()) {
+                    InnerTubeClient.resolveStream(vid)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                Log.d(TAG, "Pre-resolve skipped for ${nextTrack.title}: ${e.message}")
+            }
+        }
+    }
+
     /** Restores last played track(s) from Room on app restart so it never resets to the old mockup. */
     fun restoreLastTracks(tracks: List<MovementTrack>) {
         if (tracks.isEmpty()) return
@@ -269,8 +331,9 @@ class ClassicalPlaybackController(
         if (tracks.isEmpty()) return
         val idx = startIndex.coerceIn(0, tracks.lastIndex)
         val track = tracks[idx]
-        retriedTrackId = null
+        resetRetryState()
         loadJob?.cancel()
+        preResolveJob?.cancel()
         _state.update {
             it.copy(
                 currentTrack = track,
@@ -328,7 +391,7 @@ class ClassicalPlaybackController(
             mc.playbackState == Player.STATE_IDLE ||
             mc.currentMediaItem?.mediaId != track.id
         ) {
-            retriedTrackId = null
+            resetRetryState()
             loadAndPlay(track)
         } else if (mc.isPlaying) {
             mc.pause()
@@ -463,74 +526,95 @@ class ClassicalPlaybackController(
             }
             if (gen != loadGeneration || _state.value.currentTrack?.id != track.id) return@launch
 
-            // Play exact YouTube videoId directly when present; otherwise run strict title+artist+duration match
-            val effectiveVideoId = track.youtubeVideoId?.takeIf { it.isNotBlank() }
-                ?: resolvedVideoIdCache[track.id]
-                ?: if (track.audioUri.isNullOrBlank()) {
-                    val matched = InnerTubeClient.findBestSongMatch(
+            if (!track.audioUri.isNullOrBlank()) {
+                val bundle = StreamBundle(Uri.parse(track.audioUri), "Local", 0, 48000, true, "Local Library")
+                startPlayback(mc, track, track.youtubeVideoId, bundle)
+                return@launch
+            }
+
+            // Race Lossless FLAC and YouTube InnerTube in parallel (with a bounded grace window
+            // for Lossless) so playback never stalls 4-5 seconds waiting on slow lossless mirrors.
+            val losslessDeferred = if (isLosslessEnabled() && !skipLossless) {
+                async(Dispatchers.IO) {
+                    LosslessStreamResolver.resolve(
                         title = track.title,
                         artist = track.artists.ifBlank { track.composerName },
                         targetDurationMs = track.durationMs,
                     )
-                    matched?.videoId?.also { resolvedVideoIdCache[track.id] = it }
-                } else {
-                    null
                 }
-
-            if (gen != loadGeneration || _state.value.currentTrack?.id != track.id) return@launch
-
-            // Drop 2: Try duration-verified lossless FLAC first when Lossless Audio is enabled
-            val losslessStream = if (
-                track.audioUri.isNullOrBlank() &&
-                isLosslessEnabled() &&
-                !skipLossless
-            ) {
-                LosslessStreamResolver.resolve(
-                    title = track.title,
-                    artist = track.artists.ifBlank { track.composerName },
-                    targetDurationMs = track.durationMs,
-                )
             } else {
                 null
             }
 
-            if (gen != loadGeneration || _state.value.currentTrack?.id != track.id) return@launch
+            val ytDeferred = async(Dispatchers.IO) {
+                val vid = track.youtubeVideoId?.takeIf { it.isNotBlank() }
+                    ?: resolvedVideoIdCache[track.id]
+                    ?: InnerTubeClient.findBestSongMatch(
+                        title = track.title,
+                        artist = track.artists.ifBlank { track.composerName },
+                        targetDurationMs = track.durationMs,
+                    )?.videoId?.also { resolvedVideoIdCache[track.id] = it }
+                val stream = if (!vid.isNullOrBlank()) {
+                    InnerTubeClient.resolveStream(vid, skipClients = skipClients)
+                } else {
+                    null
+                }
+                vid to stream
+            }
 
-            val bundle = when {
-                losslessStream != null -> {
-                    lastClientUsed = losslessStream.clientName
-                    StreamBundle(
-                        uri = Uri.parse(losslessStream.url),
-                        codec = losslessStream.codecLabel,
-                        bitrate = losslessStream.bitrateKbps,
-                        sampleRate = losslessStream.sampleRateHz,
-                        lossless = true,
-                        source = losslessStream.sourceName,
-                    )
-                }
-                !effectiveVideoId.isNullOrBlank() -> {
-                    val resolved = InnerTubeClient.resolveStream(effectiveVideoId, skipClients = skipClients)
-                    if (resolved != null) {
-                        lastClientUsed = resolved.clientName
-                        StreamBundle(
-                            uri = Uri.parse(resolved.url),
-                            codec = resolved.codecLabel,
-                            bitrate = resolved.bitrateKbps,
-                            sampleRate = resolved.sampleRateHz,
-                            lossless = resolved.isLossless,
-                            source = resolved.sourceName,
-                        )
-                    } else {
-                        null
+            var chosenLossless: ResolvedStream? = null
+            var chosenYtPair: Pair<String?, ResolvedStream?>? = null
+            try {
+                if (losslessDeferred != null) {
+                    chosenLossless = withTimeoutOrNull(LOSSLESS_GRACE_MS) {
+                        losslessDeferred.await()
                     }
+                    if (chosenLossless != null) {
+                        ytDeferred.cancel()
+                    } else {
+                        losslessDeferred.cancel()
+                        chosenYtPair = ytDeferred.await()
+                    }
+                } else {
+                    chosenYtPair = ytDeferred.await()
                 }
-                !track.audioUri.isNullOrBlank() -> {
-                    StreamBundle(Uri.parse(track.audioUri), "Local", 0, 48000, true, "Local Library")
-                }
-                else -> null
+            } finally {
+                losslessDeferred?.cancel()
+                ytDeferred.cancel()
             }
 
             if (gen != loadGeneration || _state.value.currentTrack?.id != track.id) return@launch
+
+            val effectiveVideoId = chosenYtPair?.first
+                ?: track.youtubeVideoId?.takeIf { it.isNotBlank() }
+                ?: resolvedVideoIdCache[track.id]
+
+            val bundle = when {
+                chosenLossless != null -> {
+                    lastClientUsed = chosenLossless.clientName
+                    StreamBundle(
+                        uri = Uri.parse(chosenLossless.url),
+                        codec = chosenLossless.codecLabel,
+                        bitrate = chosenLossless.bitrateKbps,
+                        sampleRate = chosenLossless.sampleRateHz,
+                        lossless = true,
+                        source = chosenLossless.sourceName,
+                    )
+                }
+                chosenYtPair?.second != null -> {
+                    val resolved = chosenYtPair.second!!
+                    lastClientUsed = resolved.clientName
+                    StreamBundle(
+                        uri = Uri.parse(resolved.url),
+                        codec = resolved.codecLabel,
+                        bitrate = resolved.bitrateKbps,
+                        sampleRate = resolved.sampleRateHz,
+                        lossless = resolved.isLossless,
+                        source = resolved.sourceName,
+                    )
+                }
+                else -> null
+            }
 
             if (bundle == null) {
                 Log.w(TAG, "Unable to resolve playable stream for '${track.title}' by '${track.artists}'")
@@ -540,45 +624,54 @@ class ClassicalPlaybackController(
                 return@launch
             }
 
-            val updatedTrack = if (!effectiveVideoId.isNullOrBlank() && track.youtubeVideoId.isNullOrBlank()) {
-                track.copy(youtubeVideoId = effectiveVideoId)
-            } else {
-                track
-            }
+            startPlayback(mc, track, effectiveVideoId, bundle)
+        }
+    }
 
-            _state.update {
-                it.copy(
-                    currentTrack = updatedTrack,
-                    codecLabel = bundle.codec,
-                    bitrateKbps = bundle.bitrate,
-                    sampleRateHz = bundle.sampleRate,
-                    isLosslessStream = bundle.lossless,
-                    streamSource = bundle.source,
-                )
-            }
+    private fun startPlayback(
+        mc: MediaController,
+        track: MovementTrack,
+        effectiveVideoId: String?,
+        bundle: StreamBundle,
+    ) {
+        val updatedTrack = if (!effectiveVideoId.isNullOrBlank() && track.youtubeVideoId.isNullOrBlank()) {
+            track.copy(youtubeVideoId = effectiveVideoId)
+        } else {
+            track
+        }
 
-            val metaBuilder = MediaMetadata.Builder()
-                .setTitle(updatedTrack.title)
-                .setArtist(updatedTrack.artists)
-                .setAlbumTitle(updatedTrack.workTitle)
-            updatedTrack.artwork.uri?.takeIf { it.isNotBlank() }?.let { art ->
-                metaBuilder.setArtworkUri(Uri.parse(art))
-            }
+        _state.update {
+            it.copy(
+                currentTrack = updatedTrack,
+                codecLabel = bundle.codec,
+                bitrateKbps = bundle.bitrate,
+                sampleRateHz = bundle.sampleRate,
+                isLosslessStream = bundle.lossless,
+                streamSource = bundle.source,
+            )
+        }
 
-            val mediaItem = MediaItem.Builder()
-                .setMediaId(updatedTrack.id)
-                .setUri(bundle.uri)
-                .setMediaMetadata(metaBuilder.build())
-                .build()
+        val metaBuilder = MediaMetadata.Builder()
+            .setTitle(updatedTrack.title)
+            .setArtist(updatedTrack.artists)
+            .setAlbumTitle(updatedTrack.workTitle)
+        updatedTrack.artwork.uri?.takeIf { it.isNotBlank() }?.let { art ->
+            metaBuilder.setArtworkUri(Uri.parse(art))
+        }
 
-            Log.d(TAG, "Playing ${updatedTrack.title} [vid=$effectiveVideoId] from ${bundle.source} (${bundle.codec} ${bundle.bitrate}kbps)")
-            mc.setMediaItem(mediaItem)
-            mc.prepare()
-            mc.play()
-            recordRecent(updatedTrack)
-            if (!effectiveVideoId.isNullOrBlank() && _state.value.queue.size <= 1) {
-                fetchYouTubeUpNext(updatedTrack)
-            }
+        val mediaItem = MediaItem.Builder()
+            .setMediaId(updatedTrack.id)
+            .setUri(bundle.uri)
+            .setMediaMetadata(metaBuilder.build())
+            .build()
+
+        Log.d(TAG, "Playing ${updatedTrack.title} [vid=$effectiveVideoId] from ${bundle.source} (${bundle.codec} ${bundle.bitrate}kbps)")
+        mc.setMediaItem(mediaItem)
+        mc.prepare()
+        mc.play()
+        recordRecent(updatedTrack)
+        if (!effectiveVideoId.isNullOrBlank() && _state.value.queue.size <= 1) {
+            fetchYouTubeUpNext(updatedTrack)
         }
     }
 
@@ -594,6 +687,7 @@ class ClassicalPlaybackController(
     fun release() {
         tickerJob?.cancel()
         loadJob?.cancel()
+        preResolveJob?.cancel()
         upNextJob?.cancel()
         controller?.removeListener(playerListener)
         controller?.release()

@@ -6,9 +6,10 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -81,7 +82,8 @@ private const val PAST_ALPHA = 0.28f
 
 /**
  * 120fps monotonic lyric playhead clock ported from Laya's LyricClock.kt (GPL-3.0).
- * Extrapolates smoothly between Media3's 200ms position ticks so horizontal sweeps glide at display refresh rate.
+ * Uses a -1L anchorNanos sentinel so all frame deltas stay strictly inside Choreographer's
+ * frameTimeNanos domain (never mixing System.nanoTime() with Choreographer timestamps).
  */
 @Composable
 private fun rememberLyricClock(
@@ -91,19 +93,12 @@ private fun rememberLyricClock(
 ): MutableLongState {
     val clock = remember(trackKey) { mutableLongStateOf(positionMs) }
     var anchorPosMs by remember(trackKey) { mutableLongStateOf(positionMs) }
-    var anchorNanos by remember(trackKey) { mutableLongStateOf(System.nanoTime()) }
+    var anchorNanos by remember(trackKey) { mutableLongStateOf(-1L) }
 
     LaunchedEffect(positionMs, isPlaying, trackKey) {
-        val nowNanos = System.nanoTime()
-        val predicted = if (isPlaying) {
-            anchorPosMs + ((nowNanos - anchorNanos) / 1_000_000L)
-        } else {
-            anchorPosMs
-        }
-        // Re-anchor immediately on seek, pause, or drift > 260ms
-        if (!isPlaying || abs(positionMs - predicted) > 260L) {
+        if (!isPlaying || abs(positionMs - clock.longValue) > 260L) {
             anchorPosMs = positionMs
-            anchorNanos = nowNanos
+            anchorNanos = -1L
             clock.longValue = positionMs
         }
     }
@@ -111,9 +106,12 @@ private fun rememberLyricClock(
     LaunchedEffect(isPlaying, trackKey) {
         if (!isPlaying) return@LaunchedEffect
         anchorPosMs = clock.longValue
-        anchorNanos = System.nanoTime()
+        anchorNanos = -1L
         while (true) {
             withFrameNanos { frameNanos ->
+                if (anchorNanos < 0L) {
+                    anchorNanos = frameNanos
+                }
                 val elapsedMs = ((frameNanos - anchorNanos) / 1_000_000L).coerceAtLeast(0L)
                 clock.longValue = anchorPosMs + elapsedMs
             }
@@ -179,12 +177,19 @@ fun SweptLyricsPanel(
     var waveDirection by remember(track.id) { mutableIntStateOf(0) }
     var waveSerial by remember(track.id) { mutableIntStateOf(0) }
 
-    // Track user manual scrolling so auto-scroll pauses cleanly for 3.5s and blur clears immediately
+    // Detect ONLY real human finger drags (never programmatic animateScrollBy/animateScrollToItem!)
+    val isUserDragging by listState.interactionSource.collectIsDraggedAsState()
     var userScrolling by remember(track.id) { mutableStateOf(false) }
-    LaunchedEffect(listState.isScrollInProgress) {
-        if (listState.isScrollInProgress) {
+
+    LaunchedEffect(isUserDragging) {
+        if (isUserDragging) {
             userScrolling = true
-        } else if (userScrolling) {
+        }
+    }
+
+    // Wait for both finger lift AND fling inertia settle before starting the 3.5s auto-recenter countdown
+    LaunchedEffect(userScrolling, isUserDragging, listState.isScrollInProgress) {
+        if (userScrolling && !isUserDragging && !listState.isScrollInProgress) {
             delay(3_500L)
             userScrolling = false
         }
@@ -213,7 +218,7 @@ fun SweptLyricsPanel(
     }
 
     // Single-source-of-truth elastic spring scroll keeping active line in the upper third (~20% down)
-    LaunchedEffect(activeIndex, userScrolling) {
+    LaunchedEffect(activeIndex, userScrolling, lines.size) {
         if (activeIndex < 0 || activeIndex >= lines.size) return@LaunchedEffect
         val deltaIdx = if (prevActiveIndex >= 0) activeIndex - prevActiveIndex else 0
         val isLargeJump = prevActiveIndex < 0 || abs(deltaIdx) > 3
@@ -374,6 +379,7 @@ fun SweptLyricsPanel(
                             style = lyricStyle,
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                userScrolling = false
                                 onSeek(line.timeMs)
                             },
                         )
