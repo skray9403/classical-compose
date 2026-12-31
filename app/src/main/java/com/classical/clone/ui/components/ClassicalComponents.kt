@@ -329,7 +329,7 @@ fun ClassicalSectionHeading(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        if (showChevron) {
+        if (showChevron && onClick != null) {
             Spacer(Modifier.width(6.dp))
             Icon(
                 painter = painterResource(R.drawable.ic_chevron_small),

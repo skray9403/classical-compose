@@ -2,6 +2,10 @@ package com.classical.clone.ui.screens
 
 import android.os.Build
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.LinearEasing
@@ -193,7 +197,7 @@ fun ExpandedNowPlayingOverlay(
     tabMode: PlayerTabMode,
     isFavorite: Boolean,
     animatedArtEnabled: Boolean = true,
-    expandFraction: Float = 1f,
+    expandFractionProvider: () -> Float = { 1f },
     onCollapse: () -> Unit,
     onSheetDragDelta: (Float) -> Unit,
     onSheetDragEnd: (Float) -> Unit,
@@ -241,8 +245,8 @@ fun ExpandedNowPlayingOverlay(
         )
     }
 
-    val collapseProgress = (1f - expandFraction).coerceIn(0f, 1f)
-    val controlsAlpha = ((expandFraction - 0.45f) / 0.55f).coerceIn(0f, 1f)
+    // Zero-recomposition draw-phase closures for 120fps drag & spring transitions
+    val controlsAlphaProvider = { ((expandFractionProvider() - 0.45f) / 0.55f).coerceIn(0f, 1f) }
 
     Box(
         modifier = modifier
@@ -266,11 +270,12 @@ fun ExpandedNowPlayingOverlay(
             animationSpec = ClassicalMotion.effectsSlow(),
             label = "of1DynamicBlur",
         )
+        // Overscaled (>= 2.65x) so rotating portrait backdrop NEVER exposes dark diagonal corners
         val bgBreath by infiniteTransition.animateFloat(
-            initialValue = 1.38f,
-            targetValue = 1.62f,
+            initialValue = 2.68f,
+            targetValue = 2.94f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 12000, easing = LinearEasing),
+                animation = tween(durationMillis = 16000, easing = LinearEasing),
                 repeatMode = AnimRepeatMode.Reverse,
             ),
             label = "bgBreath",
@@ -288,7 +293,12 @@ fun ExpandedNowPlayingOverlay(
                             track.artwork.primary.copy(alpha = 0.85f),
                         ),
                     ),
-                ),
+                )
+                .graphicsLayer {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        renderEffect = BlurEffect(dynamicBlurRadius, dynamicBlurRadius, TileMode.Clamp)
+                    }
+                },
         ) {
             if (!track.artwork.uri.isNullOrBlank()) {
                 AsyncImage(
@@ -298,13 +308,10 @@ fun ExpandedNowPlayingOverlay(
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {
-                            val s = if (animatedArtEnabled) bgBreath else 1.45f
+                            val s = if (animatedArtEnabled) bgBreath else 2.75f
                             scaleX = s
                             scaleY = s
                             rotationZ = if (animatedArtEnabled) bgRotation * 0.35f else 0f
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                renderEffect = BlurEffect(dynamicBlurRadius, dynamicBlurRadius, TileMode.Clamp)
-                            }
                             alpha = 0.90f
                         },
                 )
@@ -316,13 +323,10 @@ fun ExpandedNowPlayingOverlay(
                         modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer {
-                                scaleX = 1.75f
-                                scaleY = 1.75f
+                                scaleX = 2.85f
+                                scaleY = 2.85f
                                 rotationZ = -bgRotation * 0.5f
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                    renderEffect = BlurEffect(160f, 160f, TileMode.Clamp)
-                                }
-                                alpha = 0.42f
+                                alpha = 0.38f
                             },
                     )
                 }
@@ -348,8 +352,12 @@ fun ExpandedNowPlayingOverlay(
                     .then(dragGestureModifier),
             )
 
-            if (tabMode != PlayerTabMode.ARTWORK) {
-                // Compact 60dp header when Info / Listening Guide / Queue is open
+            AnimatedVisibility(
+                visible = tabMode != PlayerTabMode.ARTWORK,
+                enter = expandVertically(animationSpec = ClassicalMotion.spatialDefault()) + fadeIn(animationSpec = ClassicalMotion.effectsDefault()),
+                exit = shrinkVertically(animationSpec = ClassicalMotion.spatialFast()) + fadeOut(animationSpec = ClassicalMotion.effectsFast()),
+            ) {
+                // Compact 56dp header when Info / Listening Guide / Queue is open
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -422,10 +430,14 @@ fun ExpandedNowPlayingOverlay(
                 }
             }
 
-            // Center Mode Switcher (Artwork / Info / Listening Guide / Queue)
+            // Center Mode Switcher (Artwork / Info / Listening Guide / Queue) with fluid spring slide + fade
             AnimatedContent(
                 targetState = tabMode,
-                transitionSpec = { (fadeIn(animationSpec = ClassicalMotion.effectsDefault()) + scaleIn(initialScale = 0.96f, animationSpec = ClassicalMotion.spatialFast())) togetherWith fadeOut(animationSpec = ClassicalMotion.effectsFast()) },
+                transitionSpec = {
+                    (fadeIn(animationSpec = ClassicalMotion.effectsDefault()) +
+                        slideInVertically(animationSpec = ClassicalMotion.spatialDefault()) { it / 16 }) togetherWith
+                        fadeOut(animationSpec = ClassicalMotion.effectsFast())
+                },
                 modifier = Modifier.weight(1f),
                 label = "playerModeContent",
             ) { mode ->
@@ -440,7 +452,7 @@ fun ExpandedNowPlayingOverlay(
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxWidth()
-                                    .padding(horizontal = 32.dp),
+                                    .padding(horizontal = 24.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 ClassicalArtwork(
@@ -449,11 +461,12 @@ fun ExpandedNowPlayingOverlay(
                                         .fillMaxWidth()
                                         .aspectRatio(1f)
                                         .graphicsLayer {
-                                            val morphScale = artworkScale + (0.34f - artworkScale) * collapseProgress
+                                            val cp = (1f - expandFractionProvider()).coerceIn(0f, 1f)
+                                            val morphScale = artworkScale + (0.32f - artworkScale) * cp
                                             scaleX = morphScale
                                             scaleY = morphScale
-                                            translationX = -collapseProgress * (size.width * 0.34f)
-                                            translationY = -collapseProgress * (size.height * 0.26f)
+                                            translationX = -cp * (size.width * 0.36f)
+                                            translationY = -cp * (size.height * 0.52f)
                                         }
                                         .shadow(ClassicalDimens.SquareHeaderArtworkElevation, RoundedCornerShape(8.dp)),
                                     shape = RoundedCornerShape(8.dp),
@@ -464,7 +477,7 @@ fun ExpandedNowPlayingOverlay(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .graphicsLayer { alpha = controlsAlpha }
+                                    .graphicsLayer { alpha = controlsAlphaProvider() }
                                     .padding(horizontal = ClassicalDimens.PlayerMetaSideMargin),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
@@ -553,11 +566,11 @@ fun ExpandedNowPlayingOverlay(
                     }
 
                     PlayerTabMode.INFO -> {
-                        // Rounded translucent dark glass cards (ul0.smali GlassCardDarkScrim 0x4D131314)
+                        // 1:1 Apple Music Classical Track Info cards (external section labels + grouped glass platters)
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(horizontal = 24.dp, vertical = 14.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
                         ) {
                             if (track.booklet != null) {
                                 item(key = "info_booklet") {
@@ -566,14 +579,22 @@ fun ExpandedNowPlayingOverlay(
                                             modifier = Modifier.fillMaxWidth(),
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
-                                            Icon(
-                                                painter = painterResource(R.drawable.ic_booklet_player_metadata),
-                                                contentDescription = null,
-                                                tint = Color.White,
-                                                modifier = Modifier.size(22.dp),
-                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(40.dp)
+                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .background(Color.White.copy(alpha = 0.12f)),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Icon(
+                                                    painter = painterResource(R.drawable.ic_booklet_player_metadata),
+                                                    contentDescription = null,
+                                                    tint = Color.White,
+                                                    modifier = Modifier.size(22.dp),
+                                                )
+                                            }
                                             Spacer(Modifier.width(14.dp))
-                                            Text(stringResource(R.string.player_album_booklet), style = typo.headline, color = Color.White, modifier = Modifier.weight(1f))
+                                            Text(stringResource(R.string.player_album_booklet), style = typo.body, color = Color.White, modifier = Modifier.weight(1f))
                                             Icon(
                                                 painter = painterResource(R.drawable.ic_chevron_small),
                                                 contentDescription = null,
@@ -585,98 +606,130 @@ fun ExpandedNowPlayingOverlay(
                                 }
                             }
                             item(key = "info_composer") {
-                                PlayerGlassCard(onClick = { val cid = ClassicalDemoCatalog.composers.find { it.name == track.composerName }?.id ?: ClassicalDemoCatalog.composers.first().id; onNavigateFromPlayer(ClassicalRoute.ComposerDetail(cid)) }) {
-                                    Text(stringResource(R.string.player_composer), style = typo.caption2Bold, color = Color.White.copy(alpha = 0.62f))
-                                    Spacer(Modifier.height(10.dp))
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        ClassicalArtwork(
-                                            palette = track.artwork,
-                                            modifier = Modifier.size(44.dp),
-                                            shape = CircleShape,
-                                            monogramSizeSp = 15,
-                                            isPerson = true,
-                                        )
-                                        Spacer(Modifier.width(12.dp))
-                                        Text(track.composerName, style = typo.headline, color = Color.White, modifier = Modifier.weight(1f))
-                                        Icon(
-                                            painter = painterResource(R.drawable.ic_chevron_small),
-                                            contentDescription = null,
-                                            tint = Color.White.copy(alpha = 0.65f),
-                                            modifier = Modifier.size(18.dp),
-                                        )
+                                Column {
+                                    Text(
+                                        text = stringResource(R.string.player_composer),
+                                        style = typo.caption2Bold,
+                                        color = Color.White.copy(alpha = 0.58f),
+                                        modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
+                                    )
+                                    PlayerGlassCard(onClick = { val cid = ClassicalDemoCatalog.composers.find { it.name == track.composerName }?.id ?: ClassicalDemoCatalog.composers.first().id; onNavigateFromPlayer(ClassicalRoute.ComposerDetail(cid)) }) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            ClassicalArtwork(
+                                                palette = track.artwork,
+                                                modifier = Modifier.size(44.dp),
+                                                shape = CircleShape,
+                                                monogramSizeSp = 15,
+                                                isPerson = true,
+                                            )
+                                            Spacer(Modifier.width(12.dp))
+                                            Text(track.composerName, style = typo.body, color = Color.White, modifier = Modifier.weight(1f))
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_chevron_small),
+                                                contentDescription = null,
+                                                tint = Color.White.copy(alpha = 0.65f),
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
                                     }
                                 }
                             }
                             item(key = "info_work") {
-                                PlayerGlassCard(onClick = { onNavigateFromPlayer(ClassicalRoute.WorkDetail(track.workId)) }) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(stringResource(R.string.player_work), style = typo.caption2Bold, color = Color.White.copy(alpha = 0.62f))
-                                            Spacer(Modifier.height(4.dp))
-                                            Text(track.workTitle, style = typo.headlineBoldSerif, color = Color.White)
-                                            Spacer(Modifier.height(2.dp))
-                                            Text("${track.catalogNumber} · ${track.title}", style = typo.subhead, color = Color.White.copy(alpha = 0.78f))
+                                Column {
+                                    Text(
+                                        text = "${stringResource(R.string.player_work)} & MOVEMENT",
+                                        style = typo.caption2Bold,
+                                        color = Color.White.copy(alpha = 0.58f),
+                                        modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
+                                    )
+                                    PlayerGlassCard(onClick = { onNavigateFromPlayer(ClassicalRoute.WorkDetail(track.workId)) }) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text(track.workTitle, style = typo.body, color = Color.White, modifier = Modifier.weight(1f))
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_chevron_small),
+                                                contentDescription = null,
+                                                tint = Color.White.copy(alpha = 0.65f),
+                                                modifier = Modifier.size(18.dp),
+                                            )
                                         }
-                                        Icon(
-                                            painter = painterResource(R.drawable.ic_chevron_small),
-                                            contentDescription = null,
-                                            tint = Color.White.copy(alpha = 0.65f),
-                                            modifier = Modifier.size(18.dp),
+                                        Spacer(Modifier.height(12.dp))
+                                        HorizontalDivider(color = Color.White.copy(alpha = 0.12f), thickness = 0.5.dp)
+                                        Spacer(Modifier.height(12.dp))
+                                        Text(
+                                            text = if (track.catalogNumber.isNotBlank()) "${track.title} · ${track.catalogNumber}" else track.title,
+                                            style = typo.body,
+                                            color = Color.White.copy(alpha = 0.92f),
                                         )
                                     }
                                 }
                             }
                             item(key = "info_artists") {
-                                PlayerGlassCard(onClick = { onNavigateFromPlayer(ClassicalRoute.RecordingDetail(track.recordingId)) }) {
-                                    Text(stringResource(R.string.player_performing_artists), style = typo.caption2Bold, color = Color.White.copy(alpha = 0.62f))
-                                    Spacer(Modifier.height(10.dp))
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        ClassicalArtwork(
-                                            palette = track.artwork,
-                                            modifier = Modifier.size(44.dp),
-                                            shape = CircleShape,
-                                            monogramSizeSp = 15,
-                                            isPerson = true,
-                                        )
-                                        Spacer(Modifier.width(12.dp))
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(track.artists, style = typo.headline, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                            if (track.orchestra.isNotBlank()) {
-                                                Text(track.orchestra, style = typo.footnote, color = Color.White.copy(alpha = 0.72f))
+                                Column {
+                                    Text(
+                                        text = stringResource(R.string.player_performing_artists),
+                                        style = typo.caption2Bold,
+                                        color = Color.White.copy(alpha = 0.58f),
+                                        modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
+                                    )
+                                    PlayerGlassCard(onClick = { onNavigateFromPlayer(ClassicalRoute.RecordingDetail(track.recordingId)) }) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            ClassicalArtwork(
+                                                palette = track.artwork,
+                                                modifier = Modifier.size(44.dp),
+                                                shape = CircleShape,
+                                                monogramSizeSp = 15,
+                                                isPerson = true,
+                                            )
+                                            Spacer(Modifier.width(12.dp))
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(track.artists, style = typo.body, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                                if (track.orchestra.isNotBlank()) {
+                                                    Text(track.orchestra, style = typo.footnote, color = Color.White.copy(alpha = 0.68f))
+                                                }
                                             }
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_chevron_small),
+                                                contentDescription = null,
+                                                tint = Color.White.copy(alpha = 0.65f),
+                                                modifier = Modifier.size(18.dp),
+                                            )
                                         }
-                                        Icon(
-                                            painter = painterResource(R.drawable.ic_chevron_small),
-                                            contentDescription = null,
-                                            tint = Color.White.copy(alpha = 0.65f),
-                                            modifier = Modifier.size(18.dp),
-                                        )
                                     }
                                 }
                             }
                             if (track.conductor.isNotBlank()) {
                                 item(key = "info_conductor") {
-                                    PlayerGlassCard {
-                                        Text(stringResource(R.string.player_conductor), style = typo.caption2Bold, color = Color.White.copy(alpha = 0.62f))
-                                        Spacer(Modifier.height(6.dp))
-                                        Text(track.conductor, style = typo.headline, color = Color.White)
+                                    Column {
+                                        Text(
+                                            text = stringResource(R.string.player_conductor),
+                                            style = typo.caption2Bold,
+                                            color = Color.White.copy(alpha = 0.58f),
+                                            modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
+                                        )
+                                        PlayerGlassCard {
+                                            Text(track.conductor, style = typo.body, color = Color.White)
+                                        }
                                     }
                                 }
                             }
                             item(key = "info_label") {
-                                PlayerGlassCard {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(
-                                            painter = painterResource(R.drawable.ic_record_label_icon),
-                                            contentDescription = null,
-                                            tint = Color.White.copy(alpha = 0.75f),
-                                            modifier = Modifier.size(20.dp),
-                                        )
-                                        Spacer(Modifier.width(12.dp))
-                                        Column {
-                                            Text(stringResource(R.string.player_record_label), style = typo.caption2Bold, color = Color.White.copy(alpha = 0.62f))
-                                            Spacer(Modifier.height(2.dp))
-                                            Text(track.recordLabel, style = typo.subhead, color = Color.White)
+                                Column {
+                                    Text(
+                                        text = stringResource(R.string.player_record_label),
+                                        style = typo.caption2Bold,
+                                        color = Color.White.copy(alpha = 0.58f),
+                                        modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
+                                    )
+                                    PlayerGlassCard {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Icon(
+                                                painter = painterResource(R.drawable.ic_record_label_icon),
+                                                contentDescription = null,
+                                                tint = Color.White.copy(alpha = 0.75f),
+                                                modifier = Modifier.size(20.dp),
+                                            )
+                                            Spacer(Modifier.width(12.dp))
+                                            Text(track.recordLabel, style = typo.body, color = Color.White)
                                         }
                                     }
                                 }
@@ -776,7 +829,6 @@ fun ExpandedNowPlayingOverlay(
                                 }
                             }
                             itemsIndexed(playback.queue, key = { idx, t -> "${t.id}_$idx" }) { idx, qTrack ->
-                                val isCur = idx == playback.currentIndex
                                 Column(modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
                                     // Work group header matching screenshot 1000149589 ("H. Purcell: Sonata in D Major >")
                                     Row(
@@ -786,12 +838,14 @@ fun ExpandedNowPlayingOverlay(
                                             .padding(bottom = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
+                                        val composerDisplay = qTrack.composerName.ifBlank { qTrack.composerShort }
                                         Text(
-                                            text = "${qTrack.composerShort}: ${qTrack.workTitle}",
-                                            style = typo.subhead.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
+                                            text = "$composerDisplay: ${qTrack.workTitle}",
+                                            style = typo.headlineBold,
                                             color = Color.White,
-                                            maxLines = 1,
+                                            maxLines = 2,
                                             overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false),
                                         )
                                         Spacer(Modifier.width(4.dp))
                                         Icon(
@@ -805,7 +859,6 @@ fun ExpandedNowPlayingOverlay(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clip(RoundedCornerShape(10.dp))
-                                            .background(if (isCur) Color.White.copy(alpha = 0.12f) else Color.Transparent)
                                             .clickable { onPlayQueueIndex(idx) }
                                             .padding(vertical = 6.dp),
                                         verticalAlignment = Alignment.CenterVertically,
@@ -855,8 +908,12 @@ fun ExpandedNowPlayingOverlay(
                 }
             }
 
-            // Exact pz1 scrubber (16f/7f thickness multiplier + 1.05f scale on bar & timecodes), hidden in Queue mode
-            if (tabMode != PlayerTabMode.QUEUE) {
+            // Exact pz1 scrubber (16f/7f thickness multiplier + 1.05f scale on bar & timecodes), smoothly animated for Queue mode
+            AnimatedVisibility(
+                visible = tabMode != PlayerTabMode.QUEUE,
+                enter = expandVertically(animationSpec = ClassicalMotion.spatialDefault()) + fadeIn(animationSpec = ClassicalMotion.effectsDefault()),
+                exit = shrinkVertically(animationSpec = ClassicalMotion.spatialFast()) + fadeOut(animationSpec = ClassicalMotion.effectsFast()),
+            ) {
                 val dur = playback.durationMs.coerceAtLeast(1L)
                 val progress = (playback.positionMs.toFloat() / dur.toFloat()).coerceIn(0f, 1f)
                 ExpandedPlayerScrubber(
@@ -866,7 +923,7 @@ fun ExpandedNowPlayingOverlay(
                     onValueChange = { frac -> onSeek((frac * dur).toLong()) },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .graphicsLayer { alpha = controlsAlpha }
+                        .graphicsLayer { alpha = controlsAlphaProvider() }
                         .padding(horizontal = ClassicalDimens.PlayerSideMargin),
                 )
             }
@@ -875,7 +932,7 @@ fun ExpandedNowPlayingOverlay(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .graphicsLayer { alpha = controlsAlpha }
+                    .graphicsLayer { alpha = controlsAlphaProvider() }
                     .padding(top = 18.dp, bottom = 20.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
@@ -900,7 +957,7 @@ fun ExpandedNowPlayingOverlay(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .graphicsLayer { alpha = controlsAlpha }
+                    .graphicsLayer { alpha = controlsAlphaProvider() }
                     .padding(horizontal = 24.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,

@@ -293,7 +293,7 @@ object ClassicalMotion {
     fun <T> effectsFast(): SpringSpec<T> = spring(dampingRatio = 1.0f, stiffness = 3800.0f)     // e04.f
     fun <T> effectsSlow(): SpringSpec<T> = spring(dampingRatio = 1.0f, stiffness = 800.0f)      // e04.g
     // Alias for sheet transitions (e04.b)
-    fun <T> sheetSpring(): SpringSpec<T> = spatialDefault()
+    fun <T> sheetSpring(): SpringSpec<T> = spatialSlow()
     val StandardEasing = CubicBezierEasing(0.25f, 0.1f, 0.25f, 1.0f)
     const val PressScaleCard = 0.97f
     const val PressScaleButton = 0.95f

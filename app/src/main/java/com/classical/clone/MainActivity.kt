@@ -37,6 +37,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -161,6 +162,13 @@ private fun ClassicalCloneRoot(
                         animationSpec = ClassicalMotion.sheetSpring(),
                     )
                     if (!uiState.isPlayerExpanded) sheetOffsetY.snapTo(screenHeightPx)
+                }
+            }
+
+            // Deterministic zero-rest-bleed guard: snap strictly offscreen when collapsed & idle
+            LaunchedEffect(uiState.isPlayerExpanded, isDraggingSheet, screenHeightPx) {
+                if (!uiState.isPlayerExpanded && !isDraggingSheet && !sheetOffsetY.isRunning && sheetOffsetY.value != screenHeightPx) {
+                    sheetOffsetY.snapTo(screenHeightPx)
                 }
             }
 
@@ -313,7 +321,7 @@ private fun ClassicalCloneRoot(
                 }
             }
 
-            val expandFraction = (1f - (sheetOffsetY.value / screenHeightPx)).coerceIn(0f, 1f)
+            val expandFractionProvider = remember(screenHeightPx) { { (1f - (sheetOffsetY.value / screenHeightPx)).coerceIn(0f, 1f) } }
 
             // Docked 64dp Mini-Player sitting directly above the Bottom Navigation Bar
             if (!hideChrome) {
@@ -363,13 +371,16 @@ private fun ClassicalCloneRoot(
                 }
             }
 
-            // 1:1 Finger-Tracked Full-Screen Now Playing Sheet Overlay (clipped + shared-element morph)
-            val sheetVisible = uiState.isPlayerExpanded || isDraggingSheet || sheetOffsetY.value < screenHeightPx - 2f
+            // 1:1 Finger-Tracked Full-Screen Now Playing Sheet Overlay (zero-recomposition draw-phase morph)
+            val sheetVisible by remember(uiState.isPlayerExpanded, isDraggingSheet, screenHeightPx) {
+                derivedStateOf { uiState.isPlayerExpanded || isDraggingSheet || sheetOffsetY.value < screenHeightPx - 1.5f }
+            }
             if (sheetVisible) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.45f * expandFraction)),
+                        .graphicsLayer { alpha = 0.45f * expandFractionProvider() }
+                        .background(Color.Black),
                 )
                 val curId = playback.currentTrack?.id
                 Box(
@@ -422,7 +433,7 @@ private fun ClassicalCloneRoot(
                     tabMode = uiState.playerTabMode,
                     isFavorite = curId != null && uiState.favoriteTrackIds.contains(curId),
                     animatedArtEnabled = uiState.animatedArtEnabled,
-                    expandFraction = expandFraction,
+                    expandFractionProvider = expandFractionProvider,
                     onCollapse = {
                         vm.closePlayer()
                         scope.launch {
@@ -451,6 +462,8 @@ private fun ClassicalCloneRoot(
                     onMessage = vm::showMessage,
                     modifier = Modifier.graphicsLayer {
                         translationY = sheetOffsetY.value
+                        val ef = expandFractionProvider()
+                        alpha = (ef / 0.15f).coerceIn(0f, 1f)
                     },
                 )
                 }
@@ -463,7 +476,7 @@ private fun ClassicalCloneRoot(
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .graphicsLayer {
-                            translationY = expandFraction * navBarSlidePx
+                            translationY = expandFractionProvider() * navBarSlidePx
                         }
                         .background(colors.navBarBackground)
                         .navigationBarsPadding(),
