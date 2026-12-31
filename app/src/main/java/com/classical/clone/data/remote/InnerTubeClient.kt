@@ -1,7 +1,7 @@
 package com.classical.clone.data.remote
 
-import android.net.Uri
-import android.os.SystemClock
+import java.net.URI
+import java.net.URLDecoder
 import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -86,6 +86,9 @@ object InnerTubeClient {
     private const val TVHTML5_UA =
         "Mozilla/5.0(SMART-TV; Linux; Tizen 4.0.0.2) AppleWebkit/605.1.15 (KHTML, like Gecko) SamsungBrowser/9.2 TV Safari/605.1.15"
 
+    private const val VISIONOS_UA =
+        "com.google.ios.youtube/1.02 (RealityDevice14,1; U; CPU visionOS 1_2 like Mac OS X;)"
+
     private const val WEB_REMIX_URL = "https://music.youtube.com/youtubei/v1"
     private const val YOUTUBE_API_URL = "https://www.youtube.com/youtubei/v1"
     private const val WEB_USER_AGENT =
@@ -162,10 +165,10 @@ object InnerTubeClient {
     }
 
     private fun ensureVisitorData(): String? {
-        val now = SystemClock.elapsedRealtime()
+        val now = monotonicMs()
         cachedVisitorData?.takeIf { it.isNotBlank() && now < visitorDataExpiresAtMs }?.let { return it }
         synchronized(visitorLock) {
-            val nowLocked = SystemClock.elapsedRealtime()
+            val nowLocked = monotonicMs()
             cachedVisitorData?.takeIf { it.isNotBlank() && nowLocked < visitorDataExpiresAtMs }?.let { return it }
             val fetched = runCatching {
                 val payload = JSONObject().apply {
@@ -197,18 +200,33 @@ object InnerTubeClient {
             }.getOrNull()
             if (!fetched.isNullOrBlank()) {
                 cachedVisitorData = fetched
-                visitorDataExpiresAtMs = SystemClock.elapsedRealtime() + VISITOR_DATA_TTL_MS
+                visitorDataExpiresAtMs = monotonicMs() + VISITOR_DATA_TTL_MS
                 Log.d(TAG, "Fetched fresh visitorData (${fetched.take(16)}...)")
             }
             return fetched
         }
     }
 
+    private fun monotonicMs(): Long = System.nanoTime() / 1_000_000L
+
+    private fun parseQueryParam(url: String, key: String): String? {
+        val query = runCatching { URI(url).rawQuery }.getOrNull() ?: return null
+        for (part in query.split('&')) {
+            val eq = part.indexOf('=')
+            if (eq <= 0) continue
+            val k = part.substring(0, eq)
+            if (k == key) {
+                return runCatching { URLDecoder.decode(part.substring(eq + 1), "UTF-8") }.getOrNull()
+            }
+        }
+        return null
+    }
+
     fun headersForStreamUrl(url: String): Map<String, String> {
-        val parsed = runCatching { Uri.parse(url) }.getOrNull()
-        val name = parsed?.getQueryParameter("c")?.uppercase() ?: "IOS"
-        val version = parsed?.getQueryParameter("cver")
+        val name = parseQueryParam(url, "c")?.uppercase() ?: "IOS"
+        val version = parseQueryParam(url, "cver")
         return when {
+            name == "VISIONOS" -> mapOf("User-Agent" to VISIONOS_UA)
             name.startsWith("IOS") -> mapOf(
                 "User-Agent" to if (version == IOS_ALT_VERSION) IOS_ALT_USER_AGENT else IOS_USER_AGENT,
             )
@@ -458,7 +476,7 @@ object InnerTubeClient {
         }
 
         // Fast-path monotonic cache check
-        val now = SystemClock.elapsedRealtime()
+        val now = monotonicMs()
         streamCache[videoId]?.let { cached ->
             if (cached.expiresAtElapsedMs > now) {
                 Log.d(TAG, "Cache hit for $videoId (${cached.stream.clientName} ${cached.stream.codecLabel})")
@@ -491,7 +509,7 @@ object InnerTubeClient {
         }
     }
 
-    private fun resolveStreamUncached(
+    private suspend fun resolveStreamUncached(
         videoId: String,
         skipClients: Set<String>,
     ): ResolvedStream? {
@@ -505,6 +523,7 @@ object InnerTubeClient {
             allClients
         }
 
+        // Tier 1: Fast direct-URL InnerTube clients (200-500ms, zero JS overhead)
         for (profile in ordered) {
             if (profile.tag in skipClients) continue
             val stream = runCatching {
@@ -520,12 +539,26 @@ object InnerTubeClient {
                 return resolved
             }
         }
-        Log.w(TAG, "All InnerTube clients failed to resolve $videoId (skipped=$skipClients)")
+
+        // Tier 2: Independent NewPipeExtractor failsafe (Rhino JS signatureCipher + n-param solver)
+        if ("NEWPIPE" !in skipClients) {
+            Log.d(TAG, "Direct InnerTube exhausted for $videoId; falling back to NewPipeExtractor")
+            val npStream = NewPipeStreamResolver.resolve(videoId)
+            if (npStream != null) {
+                if ((evictionGen[videoId] ?: 0L) == startGen) {
+                    putStreamCache(videoId, npStream)
+                }
+                Log.d(TAG, "Resolved $videoId via NEWPIPE -> ${npStream.codecLabel} ${npStream.bitrateKbps}kbps")
+                return npStream
+            }
+        }
+
+        Log.w(TAG, "All stream resolvers (InnerTube + NewPipe) failed for $videoId (skipped=$skipClients)")
         return null
     }
 
     private fun putStreamCache(videoId: String, stream: ResolvedStream) {
-        val now = SystemClock.elapsedRealtime()
+        val now = monotonicMs()
         if (streamCache.size >= STREAM_CACHE_MAX_ENTRIES) {
             val iter = streamCache.entries.iterator()
             while (iter.hasNext()) {
