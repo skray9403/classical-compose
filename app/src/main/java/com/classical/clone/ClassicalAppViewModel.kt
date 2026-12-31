@@ -7,7 +7,6 @@ import androidx.lifecycle.viewModelScope
 import com.classical.clone.data.AlbumBooklet
 import com.classical.clone.data.ArtworkPalette
 import com.classical.clone.data.AudioTrait
-import com.classical.clone.data.ClassicalDemoCatalog
 import com.classical.clone.data.ClassicalPlaylist
 import com.classical.clone.data.Composer
 import com.classical.clone.data.LibraryCategory
@@ -25,7 +24,9 @@ import com.classical.clone.data.db.FavoriteTrackEntity
 import com.classical.clone.data.db.SearchHistoryEntity
 import com.classical.clone.data.prefs.ClassicalPreferences
 import com.classical.clone.data.remote.AppleMusicMetadataClient
+import com.classical.clone.data.remote.HomeFeedRepository
 import com.classical.clone.data.remote.InnerTubeClient
+import com.classical.clone.data.remote.LiveHomeFeed
 import com.classical.clone.playback.ClassicalPlaybackController
 import com.classical.clone.playback.PlaybackUiState
 import kotlinx.coroutines.Dispatchers
@@ -36,7 +37,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -68,6 +68,11 @@ data class AppUiState(
     val libraryStack: List<ClassicalRoute> = listOf(ClassicalRoute.Root),
     val searchStack: List<ClassicalRoute> = listOf(ClassicalRoute.Root),
     val localLibrary: LocalLibrarySnapshot = LocalLibrarySnapshot(),
+    val homeFeed: LiveHomeFeed = LiveHomeFeed(),
+    val isLoadingHome: Boolean = true,
+    val homeError: String? = null,
+    val recentTracks: List<MovementTrack> = emptyList(),
+    val loadedAlbumTracks: Map<String, List<MovementTrack>> = emptyMap(),
     val hasAudioPermission: Boolean = false,
     val isScanningLocal: Boolean = false,
     val searchQuery: String = "",
@@ -77,8 +82,8 @@ data class AppUiState(
     val searchHistory: List<String> = emptyList(),
     val isPlayerExpanded: Boolean = false,
     val playerTabMode: PlayerTabMode = PlayerTabMode.ARTWORK,
-    val favoriteTrackIds: Set<String> = setOf("trk_goldberg_aria"),
-    val libraryRecordingIds: Set<String> = setOf("rec_goldberg_yunchan", "rec_chaminade_bezaly"),
+    val favoriteTrackIds: Set<String> = emptySet(),
+    val libraryRecordingIds: Set<String> = emptySet(),
     val libraryFilter: LibraryFilter = LibraryFilter.ALL,
     val librarySort: LibrarySort = LibrarySort.RECENTLY_ADDED,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
@@ -103,13 +108,20 @@ data class AppUiState(
         get() = currentStack.lastOrNull() ?: ClassicalRoute.Root
 
     val allRecordings: List<Recording>
-        get() = localLibrary.recordings + ClassicalDemoCatalog.recordings
+        get() = (localLibrary.recordings + homeFeed.topAlbums).map { rec ->
+            val fetched = loadedAlbumTracks[rec.id]
+            if (!fetched.isNullOrEmpty() && rec.tracks.isEmpty()) rec.copy(tracks = fetched) else rec
+        }
 
     val allTracks: List<MovementTrack>
-        get() = localLibrary.tracks + ClassicalDemoCatalog.allDemoTracks
+        get() = (recentTracks + homeFeed.allTracks + onlineSearchResults + localLibrary.tracks + loadedAlbumTracks.values.flatten())
+            .distinctBy { it.id }
+
+    val allPlaylists: List<ClassicalPlaylist>
+        get() = homeFeed.heroPlaylists
 
     val allComposers: List<Composer>
-        get() = ClassicalDemoCatalog.composers + localLibrary.composers
+        get() = localLibrary.composers
 }
 
 class ClassicalAppViewModel(application: Application) : AndroidViewModel(application) {
@@ -117,6 +129,7 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
     private val dao = db.dao()
     private val prefs = ClassicalPreferences(application.applicationContext)
     private val appleClient = AppleMusicMetadataClient(dao)
+    private val homeRepo = HomeFeedRepository(appleClient)
     private val localRepo = LocalAudioRepository(application.applicationContext)
     val playbackController = ClassicalPlaybackController(
         application.applicationContext,
@@ -131,49 +144,46 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
     val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
 
     private var onlineSearchJob: Job? = null
+    private var homeLoadJob: Job? = null
+    private var restoredInitialPlayer = false
 
     init {
-        restoreOrPrimePlayer()
         observePersistence()
+        refreshHomeFeed()
     }
 
-    private fun restoreOrPrimePlayer() {
-        viewModelScope.launch(Dispatchers.IO) {
-            val recents = runCatching { dao.observeRecentTracks().firstOrNull().orEmpty() }.getOrElse { emptyList() }
-            if (recents.isNotEmpty()) {
-                val restored = recents.map { r ->
-                    MovementTrack(
-                        id = r.trackId,
-                        recordingId = "rec_${r.trackId}",
-                        workId = "work_${r.trackId}",
-                        workTitle = r.album,
-                        composerName = r.artist,
-                        composerShort = r.artist.uppercase().take(18),
-                        catalogNumber = "",
-                        title = r.title,
-                        artists = r.artist,
-                        durationMs = r.durationMs,
-                        artwork = ArtworkPalette(
-                            primary = Color(0xFF282830),
-                            secondary = Color(0xFF42424E),
-                            accent = Color(0xFFFA2D48),
-                            monogram = r.title.take(2).uppercase(),
-                            uri = r.artworkUri,
-                        ),
-                        youtubeVideoId = r.videoId,
-                        recordLabel = if (!r.videoId.isNullOrBlank()) "Apple Music · YouTube" else "Classical",
+    fun refreshHomeFeed() {
+        homeLoadJob?.cancel()
+        homeLoadJob = viewModelScope.launch(Dispatchers.IO) {
+            _uiState.update { it.copy(isLoadingHome = true, homeError = null) }
+            val feed = runCatching { homeRepo.fetchLiveHome() }.getOrNull()
+            if (feed == null || (feed.topSongs.isEmpty() && feed.topAlbums.isEmpty() && feed.ytShelves.isEmpty())) {
+                _uiState.update {
+                    it.copy(
+                        isLoadingHome = false,
+                        homeError = "Couldn't load live recommendations. Check your connection and retry.",
                     )
                 }
-                playbackController.restoreLastTracks(restored)
             } else {
-                playbackController.primeDefault(
-                    listOfNotNull(
-                        ClassicalDemoCatalog.allDemoTracks.find { it.id == "trk_chaminade_op107" },
-                        ClassicalDemoCatalog.allDemoTracks.find { it.id == "trk_goldberg_aria" },
-                        ClassicalDemoCatalog.allDemoTracks.find { it.id == "trk_debussy_flaxen" },
-                        ClassicalDemoCatalog.allDemoTracks.find { it.id == "trk_beeth5_1" },
-                    ),
-                )
+                _uiState.update {
+                    it.copy(
+                        homeFeed = feed,
+                        isLoadingHome = false,
+                        homeError = null,
+                    )
+                }
+            }
+        }
+    }
+
+    fun ensureAlbumTracksLoaded(recording: Recording) {
+        if (recording.tracks.isNotEmpty() || _uiState.value.loadedAlbumTracks.containsKey(recording.id)) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val tracks = homeRepo.loadAlbumTracks(recording)
+            if (tracks.isNotEmpty()) {
+                _uiState.update { cur ->
+                    cur.copy(loadedAlbumTracks = cur.loadedAlbumTracks + (recording.id to tracks))
+                }
             }
         }
     }
@@ -193,10 +203,40 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
             }
         }
         viewModelScope.launch {
-            dao.observeFavoriteIds().collect { ids ->
-                if (ids.isNotEmpty()) {
-                    _uiState.update { it.copy(favoriteTrackIds = ids.toSet()) }
+            dao.observeRecentTracks().collect { recents ->
+                val tracks = recents.map { r ->
+                    MovementTrack(
+                        id = r.trackId,
+                        recordingId = "rec_${r.trackId}",
+                        workId = "work_${r.trackId}",
+                        workTitle = r.album,
+                        composerName = r.artist,
+                        composerShort = r.artist.uppercase().take(18),
+                        catalogNumber = "",
+                        title = r.title,
+                        artists = r.artist,
+                        durationMs = r.durationMs,
+                        artwork = ArtworkPalette(
+                            primary = Color(0xFF282830),
+                            secondary = Color(0xFF42424E),
+                            accent = Color(0xFFFA2D48),
+                            monogram = r.title.take(2).uppercase(),
+                            uri = r.artworkUri,
+                        ),
+                        youtubeVideoId = r.videoId,
+                        recordLabel = if (!r.videoId.isNullOrBlank()) "Apple Music · YouTube" else "Music",
+                    )
                 }
+                _uiState.update { it.copy(recentTracks = tracks) }
+                if (!restoredInitialPlayer && tracks.isNotEmpty()) {
+                    restoredInitialPlayer = true
+                    playbackController.restoreLastTracks(tracks)
+                }
+            }
+        }
+        viewModelScope.launch {
+            dao.observeFavoriteIds().collect { ids ->
+                _uiState.update { it.copy(favoriteTrackIds = ids.toSet()) }
             }
         }
         viewModelScope.launch {
@@ -222,7 +262,7 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
                     snackbarMessage = if (snap.tracks.isNotEmpty()) {
                         "Loaded ${snap.tracks.size} local audio tracks"
                     } else {
-                        "No local audio found — using catalog & YouTube Music streaming"
+                        "No local audio found on device"
                     },
                 )
             }
@@ -244,6 +284,14 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
     }
 
     fun navigate(route: ClassicalRoute) {
+        if (route is ClassicalRoute.RecordingDetail) {
+            findRecording(route.recordingId)?.let { ensureAlbumTracksLoaded(it) }
+        }
+        if (route is ClassicalRoute.BrowseCategoryList) {
+            _uiState.update { it.copy(activeTab = RootTab.SEARCH) }
+            setSearchQuery(route.title)
+            return
+        }
         _uiState.update { state ->
             when (state.activeTab) {
                 RootTab.HOME -> state.copy(homeStack = state.homeStack + route)
@@ -304,7 +352,19 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
     }
 
     fun playRecording(recording: Recording, startIndex: Int = 0) {
-        playbackController.playQueue(recording.tracks, startIndex)
+        val loaded = _uiState.value.loadedAlbumTracks[recording.id]
+        val tracks = if (recording.tracks.isNotEmpty()) recording.tracks else loaded.orEmpty()
+        if (tracks.isNotEmpty()) {
+            playbackController.playQueue(tracks, startIndex)
+        } else {
+            viewModelScope.launch(Dispatchers.IO) {
+                val fetched = homeRepo.loadAlbumTracks(recording)
+                if (fetched.isNotEmpty()) {
+                    _uiState.update { cur -> cur.copy(loadedAlbumTracks = cur.loadedAlbumTracks + (recording.id to fetched)) }
+                    playbackController.playQueue(fetched, startIndex)
+                }
+            }
+        }
     }
 
     fun playPlaylist(playlist: ClassicalPlaylist) {
@@ -367,9 +427,9 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
             return
         }
         onlineSearchJob = viewModelScope.launch(Dispatchers.IO) {
-            delay(360L)
+            delay(320L)
             _uiState.update { it.copy(isSearchingOnline = true) }
-            val ytResults = InnerTubeClient.searchSongs(trimmed, limit = 14)
+            val ytResults = InnerTubeClient.searchSongs(trimmed, limit = 16)
             if (ytResults.isNotEmpty()) {
                 dao.upsertSearchQuery(SearchHistoryEntity(query = trimmed))
             }
@@ -484,13 +544,14 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
     }
 
     fun findComposer(id: String): Composer? = _uiState.value.allComposers.find { it.id == id }
-    fun findWork(id: String): Work? = ClassicalDemoCatalog.works.find { it.id == id }
+    fun findWork(id: String): Work? = null
     fun findRecording(id: String): Recording? = _uiState.value.allRecordings.find { it.id == id }
-    fun findPlaylist(id: String): ClassicalPlaylist? = ClassicalDemoCatalog.playlists.find { it.id == id }
+    fun findPlaylist(id: String): ClassicalPlaylist? = _uiState.value.allPlaylists.find { it.id == id }
 
     override fun onCleared() {
         super.onCleared()
         onlineSearchJob?.cancel()
+        homeLoadJob?.cancel()
         playbackController.release()
     }
 }

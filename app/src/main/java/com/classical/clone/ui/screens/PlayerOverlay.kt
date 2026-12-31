@@ -18,7 +18,6 @@ import androidx.compose.foundation.basicMarquee
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.CompositingStrategy
-import com.classical.clone.data.ClassicalDemoCatalog
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.fadeOut
@@ -181,7 +180,7 @@ fun ClassicalMiniPlayer(
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "${track.composerShort}: ${track.workTitle}",
+                    text = track.title,
                     style = typo.subhead,
                     color = colors.labelPrimary,
                     maxLines = 1,
@@ -413,14 +412,14 @@ fun ExpandedNowPlayingOverlay(
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "${track.composerShort}: ${track.workTitle}",
+                        text = track.title,
                         style = typo.subhead,
                         color = colors.labelPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = track.title,
+                        text = track.artists.ifBlank { track.composerName },
                         style = typo.footnote,
                         color = colors.labelSecondary,
                         maxLines = 1,
@@ -491,44 +490,24 @@ fun ExpandedNowPlayingOverlay(
                     )
                     Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        if (lastOverlayMode == PlayerTabMode.INFO) {
-                            Text(
-                                text = track.title,
-                                style = typo.subhead.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 16.sp,
-                                    lineHeight = 20.sp,
-                                ),
-                                color = Color.White,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = track.artists.ifBlank { track.composerName },
-                                style = typo.footnote.copy(fontSize = 14.sp),
-                                color = Color.White.copy(alpha = 0.68f),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        } else {
-                            Text(
-                                text = track.composerShort,
-                                style = typo.caption2.copy(fontWeight = FontWeight.Medium),
-                                color = Color.White.copy(alpha = 0.65f),
-                                maxLines = 1,
-                            )
-                            Text(
-                                text = "${track.workTitle}: ${track.title}",
-                                style = typo.headlineBoldSerif.copy(
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 16.sp,
-                                    lineHeight = 20.sp,
-                                ),
-                                color = Color.White,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
+                        Text(
+                            text = track.title,
+                            style = typo.subhead.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 16.sp,
+                                lineHeight = 20.sp,
+                            ),
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = track.artists.ifBlank { track.composerName },
+                            style = typo.footnote.copy(fontSize = 14.sp),
+                            color = Color.White.copy(alpha = 0.68f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
                     Spacer(Modifier.width(8.dp))
                     TranslucentCircleAction(
@@ -584,17 +563,11 @@ fun ExpandedNowPlayingOverlay(
                         ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = track.composerShort,
-                                        style = typo.caption2Bold,
-                                        color = Color.White.copy(alpha = 0.72f),
-                                    )
-                                    Spacer(Modifier.height(2.dp))
-                                    Text(
-                                        text = "${track.workTitle}: ${track.title}",
+                                        text = track.title,
                                         style = typo.headlineBoldSerif.copy(
-                                            fontWeight = FontWeight.SemiBold,
-                                            fontSize = 19.sp,
-                                            lineHeight = 24.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 21.sp,
+                                            lineHeight = 26.sp,
                                         ),
                                         color = Color.White,
                                         maxLines = 2,
@@ -1371,7 +1344,7 @@ private fun PlayerOverflowMenu(
         DropdownMenuItem(
             text = { Text(stringResource(R.string.action_add_to_playlist), style = typo.body, color = Color.White) },
             trailingIcon = { Icon(painterResource(R.drawable.ic_menu_playlist), contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp)) },
-            onClick = { onDismiss(); onMessage("Added to Classical Favorites") },
+            onClick = { onDismiss(); onMessage("Added to Favorites") },
         )
         HorizontalDivider(color = colors.darkMenuDivider, thickness = 1.dp)
         DropdownMenuItem(
@@ -1380,22 +1353,9 @@ private fun PlayerOverflowMenu(
             onClick = { onDismiss(); onNavigateFromPlayer(ClassicalRoute.RecordingDetail(track.recordingId)) },
         )
         DropdownMenuItem(
-            text = { Text(stringResource(R.string.action_go_to_recording), style = typo.body, color = Color.White) },
-            trailingIcon = { Icon(painterResource(R.drawable.ic_recordings_small), contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp)) },
-            onClick = { onDismiss(); onNavigateFromPlayer(ClassicalRoute.RecordingDetail(track.recordingId)) },
-        )
-        if (track.booklet != null) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.action_view_album_booklet), style = typo.body, color = Color.White) },
-                trailingIcon = { Icon(painterResource(R.drawable.ic_booklet_menu), contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp)) },
-                onClick = { onDismiss(); onOpenBooklet(track.booklet) },
-            )
-        }
-        HorizontalDivider(color = colors.darkMenuDivider, thickness = 1.dp)
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.action_share_album), style = typo.body, color = Color.White) },
+            text = { Text("Search Artist", style = typo.body, color = Color.White) },
             trailingIcon = { Icon(painterResource(R.drawable.ic_share), contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp)) },
-            onClick = { onDismiss(); onMessage("Shared ${track.workTitle}") },
+            onClick = { onDismiss(); onNavigateFromPlayer(ClassicalRoute.BrowseCategoryList("artist", track.artists.ifBlank { track.title })) },
         )
     }
 }

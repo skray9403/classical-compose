@@ -378,14 +378,16 @@ class ClassicalPlaybackController(
                 return@launch
             }
 
-            // Resolve a real YouTube videoId even for catalog tracks without a local audioUri
-            val effectiveVideoId = track.youtubeVideoId
+            // Play exact YouTube videoId directly when present; otherwise run strict title+artist+duration match
+            val effectiveVideoId = track.youtubeVideoId?.takeIf { it.isNotBlank() }
                 ?: resolvedVideoIdCache[track.id]
                 ?: if (track.audioUri.isNullOrBlank()) {
-                    val query = "${track.composerName} ${track.title}".trim()
-                    InnerTubeClient.searchSongs(query, limit = 1).firstOrNull()?.videoId?.also {
-                        resolvedVideoIdCache[track.id] = it
-                    }
+                    val matched = InnerTubeClient.findBestSongMatch(
+                        title = track.title,
+                        artist = track.artists.ifBlank { track.composerName },
+                        targetDurationMs = track.durationMs,
+                    )
+                    matched?.videoId?.also { resolvedVideoIdCache[track.id] = it }
                 } else {
                     null
                 }
@@ -404,15 +406,19 @@ class ClassicalPlaybackController(
                             source = resolved.sourceName,
                         )
                     } else {
-                        StreamBundle(Uri.fromFile(getOrGeneratePreviewWav(track)), "PCM", 352, 22050, false, "Offline Preview")
+                        null
                     }
                 }
                 !track.audioUri.isNullOrBlank() -> {
                     StreamBundle(Uri.parse(track.audioUri), "Local", 0, 48000, true, "Local Library")
                 }
-                else -> {
-                    StreamBundle(Uri.fromFile(getOrGeneratePreviewWav(track)), "PCM", 352, 22050, false, "Offline Preview")
-                }
+                else -> null
+            }
+
+            if (bundle == null) {
+                Log.w(TAG, "Unable to resolve playable stream for '${track.title}' by '${track.artists}'")
+                _state.update { it.copy(isBuffering = false, isPlaying = false) }
+                return@launch
             }
 
             _state.update {
@@ -443,6 +449,9 @@ class ClassicalPlaybackController(
             mc.setMediaItem(mediaItem)
             mc.prepare()
             mc.play()
+            if (!effectiveVideoId.isNullOrBlank() && _state.value.queue.size <= 1) {
+                fetchYouTubeUpNext(track.copy(youtubeVideoId = effectiveVideoId))
+            }
         }
     }
 

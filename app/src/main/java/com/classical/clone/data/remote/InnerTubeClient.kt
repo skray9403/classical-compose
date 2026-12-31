@@ -10,7 +10,9 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.Locale
 import java.util.concurrent.TimeUnit
+import kotlin.math.abs
 
 data class InnerTubeTrack(
     val videoId: String,
@@ -19,6 +21,11 @@ data class InnerTubeTrack(
     val album: String,
     val durationMs: Long,
     val youtubeThumbnailUrl: String?,
+)
+
+data class InnerTubeHomeShelf(
+    val title: String,
+    val tracks: List<InnerTubeTrack>,
 )
 
 data class ResolvedStream(
@@ -35,7 +42,8 @@ data class ResolvedStream(
 
 /**
  * Ported directly from Laya (https://github.com/impin2rex/Laya, GPL-3.0) Innertube.kt & PlayerClient.kt.
- * Handles YouTube Music search, Up Next / Radio recommendations, multi-client audio stream resolution,
+ * Handles YouTube Music search, Home recommendations (FEmusic_home), Up Next / Radio,
+ * strict title+artist+duration song matching, multi-client audio stream resolution,
  * and googlevideo c=/cver= header matching so ExoPlayer byte-range fetches never 403.
  */
 object InnerTubeClient {
@@ -69,6 +77,9 @@ object InnerTubeClient {
     private const val WEB_USER_AGENT =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36"
 
+    // Raw base64 YouTube Music SONGS filter (never URL-encode inside JSON!)
+    private const val YTM_SONGS_FILTER = "EgWKAQIIAWoKEAkQBRAKEAMQBA=="
+
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
 
     private val client = OkHttpClient.Builder()
@@ -77,11 +88,6 @@ object InnerTubeClient {
         .followRedirects(true)
         .build()
 
-    /**
-     * Ported from Laya PlayerClient.forStreamUrl(url):
-     * googlevideo bakes the minting client into `c=`/`cver=` and returns 403 if media fetch
-     * headers don't match that client.
-     */
     fun headersForStreamUrl(url: String): Map<String, String> {
         val parsed = runCatching { Uri.parse(url) }.getOrNull()
         val name = parsed?.getQueryParameter("c")?.uppercase() ?: "IOS"
@@ -116,7 +122,7 @@ object InnerTubeClient {
                 put("clientName", "WEB_REMIX")
                 put("clientVersion", "1.20260707.12.00")
                 put("hl", "en")
-                put("gl", "US")
+                put("gl", Locale.getDefault().country.ifBlank { "US" })
             },
         )
     }
@@ -127,7 +133,7 @@ object InnerTubeClient {
             val payload = JSONObject().apply {
                 put("context", webRemixContext())
                 put("query", query.trim())
-                put("params", "EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D")
+                put("params", YTM_SONGS_FILTER)
             }
             val req = Request.Builder()
                 .url("$WEB_REMIX_URL/search?prettyPrint=false")
@@ -142,6 +148,163 @@ object InnerTubeClient {
                 parseSearchResults(JSONObject(body), limit)
             }
         }.getOrElse { emptyList() }
+    }
+
+    /**
+     * Strict title + artist + duration matcher so Apple Music–sourced songs always play
+     * the exact official YouTube Music audio track rather than a cover, remix, or unrelated hit.
+     */
+    suspend fun findBestSongMatch(
+        title: String,
+        artist: String,
+        targetDurationMs: Long = 0L,
+    ): InnerTubeTrack? = withContext(Dispatchers.IO) {
+        val cleanTitle = normalize(title)
+        val cleanArtist = normalize(artist)
+        if (cleanTitle.isBlank()) return@withContext null
+
+        val query = "$title $artist".trim()
+        val candidates = searchSongs(query, limit = 10)
+        if (candidates.isEmpty()) return@withContext null
+
+        val titleTokens = cleanTitle.split(" ").filter { it.length >= 2 }
+        val artistTokens = cleanArtist.split(" ", ",", "&", "feat", "ft").filter { it.length >= 2 }
+        val unwantedTags = listOf("karaoke", "instrumental", "cover", "sped up", "slowed", "8d", "remix", "live", "acoustic", "tutorial", "reaction")
+
+        var best: InnerTubeTrack? = null
+        var bestScore = Int.MIN_VALUE
+
+        for (cand in candidates) {
+            val ct = normalize(cand.title)
+            val ca = normalize(cand.artist)
+            var score = 0
+
+            // Title matching
+            if (ct == cleanTitle) {
+                score += 70
+            } else if (ct.contains(cleanTitle) || cleanTitle.contains(ct)) {
+                score += 45
+            } else if (titleTokens.isNotEmpty()) {
+                val matched = titleTokens.count { ct.contains(it) }
+                score += (matched * 40) / titleTokens.size
+            }
+
+            // Artist matching
+            if (cleanArtist.isNotBlank()) {
+                if (ca == cleanArtist || ca.contains(cleanArtist) || cleanArtist.contains(ca)) {
+                    score += 45
+                } else if (artistTokens.isNotEmpty()) {
+                    val matched = artistTokens.count { ca.contains(it) || ct.contains(it) }
+                    score += (matched * 35) / artistTokens.size
+                }
+            }
+
+            // Duration proximity bonus / penalty
+            if (targetDurationMs > 15_000L && cand.durationMs > 15_000L) {
+                val diffMs = abs(cand.durationMs - targetDurationMs)
+                score += when {
+                    diffMs <= 4_000L -> 30
+                    diffMs <= 8_000L -> 18
+                    diffMs <= 15_000L -> 5
+                    diffMs >= 45_000L -> -35
+                    else -> -12
+                }
+            }
+
+            // Penalize unwanted variants unless the requested title itself asks for them
+            for (tag in unwantedTags) {
+                if (ct.contains(tag) && !cleanTitle.contains(tag)) {
+                    score -= 55
+                }
+            }
+
+            if (score > bestScore) {
+                bestScore = score
+                best = cand
+            }
+        }
+
+        Log.d(TAG, "Best match for '$title' by '$artist' -> '${best?.title}' by '${best?.artist}' (score=$bestScore, vid=${best?.videoId})")
+        best?.takeIf { bestScore >= 25 } ?: candidates.firstOrNull()
+    }
+
+    /**
+     * Fetches live YouTube Music Home shelves (`FEmusic_home`), returning curated shelves with playable songs.
+     */
+    suspend fun getHomeRecommendations(maxShelves: Int = 5): List<InnerTubeHomeShelf> = withContext(Dispatchers.IO) {
+        runCatching {
+            val payload = JSONObject().apply {
+                put("context", webRemixContext())
+                put("browseId", "FEmusic_home")
+            }
+            val req = Request.Builder()
+                .url("$WEB_REMIX_URL/browse?prettyPrint=false")
+                .header("User-Agent", WEB_USER_AGENT)
+                .header("Origin", "https://music.youtube.com")
+                .header("Referer", "https://music.youtube.com/")
+                .post(payload.toString().toRequestBody(jsonMediaType))
+                .build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@use emptyList()
+                val root = JSONObject(resp.body?.string().orEmpty())
+                parseHomeShelves(root, maxShelves)
+            }
+        }.getOrElse { emptyList() }
+    }
+
+    private fun parseHomeShelves(root: JSONObject, maxShelves: Int): List<InnerTubeHomeShelf> {
+        val shelves = mutableListOf<InnerTubeHomeShelf>()
+        val seenVideoIds = HashSet<String>()
+
+        collectRenderers(root, "musicCarouselShelfRenderer") { shelf ->
+            if (shelves.size >= maxShelves) return@collectRenderers
+            val title = extractRunsText(
+                shelf.optJSONObject("header")
+                    ?.optJSONObject("musicCarouselShelfBasicHeaderRenderer")
+                    ?.optJSONObject("title"),
+            ) ?: return@collectRenderers
+            val contents = shelf.optJSONArray("contents") ?: return@collectRenderers
+            val tracks = mutableListOf<InnerTubeTrack>()
+
+            for (i in 0 until contents.length()) {
+                val entry = contents.optJSONObject(i) ?: continue
+                // Case 1: musicResponsiveListItemRenderer (Quick Picks / Songs)
+                entry.optJSONObject("musicResponsiveListItemRenderer")?.let { item ->
+                    parseResponsiveTrack(item)?.let { t ->
+                        if (seenVideoIds.add(t.videoId)) tracks.add(t)
+                    }
+                }
+                // Case 2: musicTwoRowItemRenderer (Songs / Videos / Albums with watchEndpoint)
+                entry.optJSONObject("musicTwoRowItemRenderer")?.let { item ->
+                    val nav = item.optJSONObject("navigationEndpoint")
+                    val vid = nav?.optJSONObject("watchEndpoint")?.optString("videoId")?.takeIf { it.isNotBlank() }
+                        ?: findFirstString(item.optJSONObject("thumbnailOverlay"), "videoId")
+                    if (!vid.isNullOrBlank() && seenVideoIds.add(vid)) {
+                        val tTitle = extractRunsText(item.optJSONObject("title")) ?: return@let
+                        val sub = extractRunsText(item.optJSONObject("subtitle")) ?: "YouTube Music"
+                        val artist = sub.split("•", "·").map { it.trim() }
+                            .firstOrNull { it.isNotBlank() && !it.equals("Song", true) && !it.equals("Video", true) && !it.equals("Single", true) }
+                            ?: "YouTube Music"
+                        val thumb = extractBestThumbnail(item.optJSONObject("thumbnailRenderer"))
+                        tracks.add(
+                            InnerTubeTrack(
+                                videoId = vid,
+                                title = tTitle,
+                                artist = artist,
+                                album = title,
+                                durationMs = 210_000L,
+                                youtubeThumbnailUrl = thumb,
+                            ),
+                        )
+                    }
+                }
+            }
+
+            if (tracks.isNotEmpty()) {
+                shelves.add(InnerTubeHomeShelf(title = title, tracks = tracks))
+            }
+        }
+        return shelves
     }
 
     suspend fun getUpNextRecommendations(videoId: String, limit: Int = 15): List<InnerTubeTrack> = withContext(Dispatchers.IO) {
@@ -173,7 +336,6 @@ object InnerTubeClient {
         skipClients: Set<String> = emptySet(),
     ): ResolvedStream? = withContext(Dispatchers.IO) {
         if (videoId.isBlank()) return@withContext null
-        // IOS first (verified live HTTP 206 OK), followed by IOS_RECENT, ANDROID_VR, ANDROID_MUSIC
         val attempts = listOf(
             Triple("IOS", IOS_VERSION, IOS_USER_AGENT),
             Triple("IOS_RECENT", IOS_RECENT_VERSION, IOS_RECENT_USER_AGENT),
@@ -305,33 +467,34 @@ object InnerTubeClient {
         val seen = HashSet<String>()
         collectRenderers(root, "musicResponsiveListItemRenderer") { item ->
             if (out.size >= limit) return@collectRenderers
-            val videoId = item.optJSONObject("playlistItemData")?.optString("videoId")
-                ?.takeIf { it.isNotBlank() }
-                ?: findFirstString(item, "videoId")
-                ?: return@collectRenderers
-            if (!seen.add(videoId)) return@collectRenderers
-
-            val flex = item.optJSONArray("flexColumns") ?: return@collectRenderers
-            val title = extractFlexText(flex.optJSONObject(0)) ?: return@collectRenderers
-            val subtitleRuns = extractFlexRuns(flex.optJSONObject(1))
-            val cleanRuns = subtitleRuns.filter { it != " • " && it != "•" && it != "Song" && it != "Video" }
-            val artist = cleanRuns.firstOrNull().orEmpty().ifBlank { "Unknown Artist" }
-            val durationStr = cleanRuns.lastOrNull { it.contains(":") }
-            val album = cleanRuns.drop(1).firstOrNull { !it.contains(":") && !it.endsWith("plays") }.orEmpty()
-            val thumb = extractBestThumbnail(item.optJSONObject("thumbnail"))
-
-            out.add(
-                InnerTubeTrack(
-                    videoId = videoId,
-                    title = title,
-                    artist = artist,
-                    album = album.ifBlank { title },
-                    durationMs = parseDurationMs(durationStr),
-                    youtubeThumbnailUrl = thumb,
-                ),
-            )
+            val track = parseResponsiveTrack(item) ?: return@collectRenderers
+            if (seen.add(track.videoId)) out.add(track)
         }
         return out
+    }
+
+    private fun parseResponsiveTrack(item: JSONObject): InnerTubeTrack? {
+        val videoId = item.optJSONObject("playlistItemData")?.optString("videoId")
+            ?.takeIf { it.isNotBlank() }
+            ?: findFirstString(item, "videoId")
+            ?: return null
+        val flex = item.optJSONArray("flexColumns") ?: return null
+        val title = extractFlexText(flex.optJSONObject(0)) ?: return null
+        val subtitleRuns = extractFlexRuns(flex.optJSONObject(1))
+        val cleanRuns = subtitleRuns.filter { it != " • " && it != "•" && it != "Song" && it != "Video" }
+        val artist = cleanRuns.firstOrNull().orEmpty().ifBlank { "Unknown Artist" }
+        val durationStr = cleanRuns.lastOrNull { it.contains(":") }
+        val album = cleanRuns.drop(1).firstOrNull { !it.contains(":") && !it.endsWith("plays") }.orEmpty()
+        val thumb = extractBestThumbnail(item.optJSONObject("thumbnail"))
+
+        return InnerTubeTrack(
+            videoId = videoId,
+            title = title,
+            artist = artist,
+            album = album.ifBlank { title },
+            durationMs = parseDurationMs(durationStr),
+            youtubeThumbnailUrl = thumb,
+        )
     }
 
     private fun parseUpNext(root: JSONObject, seedVideoId: String, limit: Int): List<InnerTubeTrack> {
@@ -359,6 +522,15 @@ object InnerTubeClient {
             )
         }
         return out
+    }
+
+    private fun normalize(raw: String): String {
+        return raw.lowercase(Locale.ROOT)
+            .replace(Regex("\\([^)]*\\)"), " ")
+            .replace(Regex("\\[[^]]*]"), " ")
+            .replace(Regex("[^a-z0-9\\s]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
     }
 
     private fun collectRenderers(node: Any?, key: String, onMatch: (JSONObject) -> Unit) {

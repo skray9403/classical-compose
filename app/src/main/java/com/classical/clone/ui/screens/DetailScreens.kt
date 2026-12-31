@@ -47,7 +47,6 @@ import com.classical.clone.AppUiState
 import com.classical.clone.ClassicalRoute
 import com.classical.clone.R
 import com.classical.clone.data.AudioTrait
-import com.classical.clone.data.ClassicalDemoCatalog
 import com.classical.clone.data.ClassicalPlaylist
 import com.classical.clone.data.Composer
 import com.classical.clone.data.MovementTrack
@@ -80,9 +79,9 @@ fun ComposerDetailScreen(
 ) {
     val colors = LocalClassicalColors.current
     val typo = LocalClassicalTypography.current
-    val composerWorks = ClassicalDemoCatalog.works.filter { it.composerId == composer.id }
+    val composerWorks = emptyList<com.classical.clone.data.Work>()
     val composerRecordings = uiState.allRecordings.filter { it.composerId == composer.id || it.composerName == composer.name }
-    val featuredPl = composer.featuredPlaylistId?.let { id -> ClassicalDemoCatalog.playlists.find { it.id == id } }
+    val featuredPl = composer.featuredPlaylistId?.let { id -> uiState.allPlaylists.find { it.id == id } }
 
     Box(
         modifier = modifier
@@ -897,9 +896,9 @@ fun SeeAllRecordingsScreen(
         if (isPlaylists) {
             val q = filterQuery.trim().lowercase()
             val playlists = if (q.isBlank()) {
-                ClassicalDemoCatalog.playlists
+                uiState.allPlaylists
             } else {
-                ClassicalDemoCatalog.playlists.filter {
+                uiState.allPlaylists.filter {
                     it.title.lowercase().contains(q) || it.curator.lowercase().contains(q)
                 }
             }

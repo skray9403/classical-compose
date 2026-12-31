@@ -221,6 +221,9 @@ private fun ClassicalCloneRoot(
                             uiState = uiState,
                             onNavigate = vm::navigate,
                             onOpenCast = { vm.setShowCastDialog(true) },
+                            onPlayTracks = vm::playTracks,
+                            onRefreshHome = vm::refreshHomeFeed,
+                            onOpenSearch = { vm.selectTab(RootTab.SEARCH) },
                         )
                         RootTab.LIBRARY -> LibraryScreen(
                             uiState = uiState,

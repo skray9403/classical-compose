@@ -16,7 +16,6 @@ import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
 import com.classical.clone.MainActivity
-import com.classical.clone.data.ClassicalDemoCatalog
 import com.classical.clone.data.remote.InnerTubeClient
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
@@ -163,20 +162,7 @@ class ClassicalMediaService : MediaLibraryService() {
                         )
                         .build(),
                 )
-                NODE_FEATURED -> ClassicalDemoCatalog.allDemoTracks.take(15).map { t ->
-                    MediaItem.Builder()
-                        .setMediaId(t.id)
-                        .setMediaMetadata(
-                            MediaMetadata.Builder()
-                                .setTitle(t.title)
-                                .setArtist(t.artists)
-                                .setAlbumTitle(t.workTitle)
-                                .setIsBrowsable(false)
-                                .setIsPlayable(true)
-                                .build(),
-                        )
-                        .build()
-                }
+                NODE_FEATURED -> emptyList()
                 else -> emptyList()
             }
             return Futures.immediateFuture(LibraryResult.ofItemList(ImmutableList.copyOf(items), params))

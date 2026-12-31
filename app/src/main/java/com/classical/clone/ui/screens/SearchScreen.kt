@@ -278,7 +278,7 @@ fun SearchScreen(
                 } else {
                     item(key = "recent_empty") {
                         Text(
-                            text = "Search for composers, works, conductors, instruments, or catalog numbers.",
+                            text = "Search for songs, albums, artists, or playlists.",
                             style = typo.subhead,
                             color = colors.labelSecondary,
                             modifier = Modifier.padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 20.dp),
@@ -291,7 +291,7 @@ fun SearchScreen(
             val matchedComposers = uiState.allComposers.filter {
                 it.name.lowercase().contains(q) || it.period.lowercase().contains(q)
             }
-            val matchedWorks = ClassicalDemoCatalog.works.filter {
+            val matchedWorks = emptyList<com.classical.clone.data.Work>().filter {
                 it.title.lowercase().contains(q) || it.catalogNumber.lowercase().contains(q) || it.composerName.lowercase().contains(q)
             }
             val matchedTracks = uiState.allTracks.filter {

@@ -46,7 +46,6 @@ import androidx.compose.ui.unit.dp
 import com.classical.clone.AppUiState
 import com.classical.clone.ClassicalRoute
 import com.classical.clone.R
-import com.classical.clone.data.ClassicalDemoCatalog
 import com.classical.clone.data.LibraryCategory
 import com.classical.clone.data.LibraryFilter
 import com.classical.clone.data.LibrarySort
@@ -162,7 +161,7 @@ fun LibraryScreen(
             }
 
             // Exact 7 Library rows at 44dp pitch (x = 61dp text start, 20sp/24dp Title3)
-            items(LibraryCategory.entries, key = { it.name }) { category ->
+            items(listOf(LibraryCategory.ALBUMS, LibraryCategory.PLAYLISTS, LibraryCategory.TRACKS, LibraryCategory.ARTISTS), key = { it.name }) { category ->
                 Column {
                     Row(
                         modifier = Modifier
@@ -413,7 +412,7 @@ fun LibrarySubListScreen(
                         }
                     }
                     LibraryCategory.WORKS -> {
-                        items(ClassicalDemoCatalog.works, key = { it.id }) { work ->
+                        items(emptyList<com.classical.clone.data.Work>(), key = { it.id }) { work ->
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -428,7 +427,7 @@ fun LibrarySubListScreen(
                         }
                     }
                     LibraryCategory.PLAYLISTS -> {
-                        items(ClassicalDemoCatalog.playlists, key = { it.id }) { pl ->
+                        items(uiState.allPlaylists, key = { it.id }) { pl ->
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
