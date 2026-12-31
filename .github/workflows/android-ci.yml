@@ -26,18 +26,19 @@ jobs:
         with:
           gradle-version: '8.10.2'
 
-      - name: Build Debug APK
-        run: gradle assembleDebug --stacktrace
+      - name: Build R8-Optimized Debug-Signed Release APK
+        run: gradle assembleRelease --stacktrace
 
-      - name: Publish Debug APK to GitHub Release
+      - name: Publish R8 APK to GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          cp app/build/outputs/apk/release/app-release.apk app-debug.apk
           TAG="latest-debug"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" app/build/outputs/apk/debug/app-debug.apk --clobber
+            gh release upload "$TAG" app-debug.apk --clobber
           else
-            gh release create "$TAG" app/build/outputs/apk/debug/app-debug.apk \
-              --title "Classical Compose Clone (Latest Debug APK)" \
-              --notes "Automated CI debug APK build for Apple Music Classical v4.1 Jetpack Compose 1:1 clone."
+            gh release create "$TAG" app-debug.apk \
+              --title "Classical Compose Clone (Latest R8 APK)" \
+              --notes "Automated CI R8-minified debug-signed APK build for Apple Music Classical v4.1 Jetpack Compose 1:1 clone."
           fi
