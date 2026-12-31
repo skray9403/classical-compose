@@ -65,6 +65,13 @@ import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalFocusManager
 
 @Composable
 fun SearchScreen(
@@ -88,6 +95,7 @@ fun SearchScreen(
             }
         }
     }
+    val focusManager = LocalFocusManager.current
     val recentComposerIds = remember {
         mutableStateListOf("comp_bach", "comp_beethoven", "comp_debussy", "comp_chaminade")
     }
@@ -98,56 +106,43 @@ fun SearchScreen(
             .background(colors.background)
             .statusBarsPadding(),
     ) {
-        if (!uiState.isSearchActive) {
-            ClassicalCollapsingTopBar(
-                title = "Search",
-                collapseFraction = collapseFraction,
-                onOpenCast = onOpenCast,
-                onOpenSettings = { onNavigate(ClassicalRoute.Settings) },
-            )
-            Text(
-                text = "Search",
-                style = typo.largeTitleSerif,
-                color = colors.labelPrimary,
-                modifier = Modifier
-                    .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 2.dp)
-                    .graphicsLayer { alpha = (1f - collapseFraction).coerceIn(0f, 1f) },
-            )
+        // Collapsing Search header (1000150152.mp4 0.67s -> 0.83s): glides smoothly up & out on focus
+        AnimatedVisibility(
+            visible = !uiState.isSearchActive,
+            enter = expandVertically(tween(220, easing = FastOutSlowInEasing)) + fadeIn(tween(180)),
+            exit = shrinkVertically(tween(200, easing = FastOutSlowInEasing)) + fadeOut(tween(140)),
+        ) {
+            Column {
+                ClassicalCollapsingTopBar(
+                    title = "Search",
+                    collapseFraction = collapseFraction,
+                    onOpenCast = onOpenCast,
+                    onOpenSettings = { onNavigate(ClassicalRoute.Settings) },
+                )
+                Text(
+                    text = "Search",
+                    style = typo.largeTitleSerif,
+                    color = colors.labelPrimary,
+                    modifier = Modifier
+                        .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 2.dp)
+                        .graphicsLayer { alpha = (1f - collapseFraction).coerceIn(0f, 1f) },
+                )
+            }
         }
 
-        // Exact 46dp Search pill (1000149583): NO leading magnifying glass icon inside the field
+        // Exact 46dp Search pill (1000150152.mp4): narrows from right as red "Cancel" slides in
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            AnimatedVisibility(
-                visible = uiState.isSearchActive,
-                enter = expandHorizontally(tween(180)) + fadeIn(tween(150)),
-                exit = shrinkHorizontally(tween(150)) + fadeOut(tween(120)),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    ClassicalPressIconButton(
-                        onClick = { onSetActive(false) },
-                        modifier = Modifier.size(40.dp),
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_arrow_back),
-                            contentDescription = "Back",
-                            tint = colors.labelPrimary,
-                        )
-                    }
-                    Spacer(Modifier.width(4.dp))
-                }
-            }
             Row(
                 modifier = Modifier
                     .weight(1f)
                     .height(46.dp)
                     .clip(RoundedCornerShape(10.dp))
                     .background(colors.groupedFill)
-                    .classicalRowPress { onSetActive(true) }
                     .padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -166,7 +161,13 @@ fun SearchScreen(
                         singleLine = true,
                         textStyle = typo.body.copy(color = colors.labelPrimary),
                         cursorBrush = SolidColor(colors.systemBlue),
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onFocusChanged { state ->
+                                if (state.isFocused && !uiState.isSearchActive) {
+                                    onSetActive(true)
+                                }
+                            },
                     )
                 }
                 AnimatedVisibility(
@@ -184,9 +185,39 @@ fun SearchScreen(
                     }
                 }
             }
+            AnimatedVisibility(
+                visible = uiState.isSearchActive,
+                enter = expandHorizontally(tween(200, easing = FastOutSlowInEasing)) + fadeIn(tween(160)),
+                exit = shrinkHorizontally(tween(180, easing = FastOutSlowInEasing)) + fadeOut(tween(120)),
+            ) {
+                Text(
+                    text = "Cancel",
+                    style = typo.body,
+                    color = colors.accentPink,
+                    modifier = Modifier
+                        .padding(start = 12.dp)
+                        .classicalPressScale(targetScale = 0.95f, haptic = true) {
+                            focusManager.clearFocus()
+                            onQueryChange("")
+                            onSetActive(false)
+                        }
+                        .padding(vertical = 8.dp),
+                )
+            }
         }
 
-        if (uiState.isSearchActive && uiState.searchQuery.isBlank()) {
+        val searchBodyMode = when {
+            uiState.isSearchActive && uiState.searchQuery.isBlank() -> 1
+            uiState.searchQuery.isNotBlank() -> 2
+            else -> 0
+        }
+        AnimatedContent(
+            targetState = searchBodyMode,
+            transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
+            modifier = Modifier.weight(1f),
+            label = "searchBodyCrossfade",
+        ) { bodyMode ->
+        if (bodyMode == 1) {
             // Recently Searched view matching 1000149594 (replaces Browse grid when search bar is active)
             val recentComposers = recentComposerIds.mapNotNull { id ->
                 uiState.allComposers.find { it.id == id }
@@ -255,7 +286,7 @@ fun SearchScreen(
                     }
                 }
             }
-        } else if (uiState.isSearchActive && uiState.searchQuery.isNotBlank()) {
+        } else if (bodyMode == 2) {
             val q = uiState.searchQuery.trim().lowercase()
             val matchedComposers = uiState.allComposers.filter {
                 it.name.lowercase().contains(q) || it.period.lowercase().contains(q)
@@ -379,6 +410,7 @@ fun SearchScreen(
                     }
                 }
             }
+        }
         }
     }
 }
