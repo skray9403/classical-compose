@@ -225,7 +225,7 @@ object InnerTubeClient {
         }
 
         Log.d(TAG, "Best match for '$title' by '$artist' -> '${best?.title}' by '${best?.artist}' (score=$bestScore, vid=${best?.videoId})")
-        best?.takeIf { bestScore >= 25 } ?: candidates.firstOrNull()
+        best?.takeIf { bestScore >= 25 }
     }
 
     /**
@@ -558,7 +558,7 @@ object InnerTubeClient {
         return raw.lowercase(Locale.ROOT)
             .replace(Regex("\\([^)]*\\)"), " ")
             .replace(Regex("\\[[^]]*]"), " ")
-            .replace(Regex("[^a-z0-9\\s]"), " ")
+            .replace(Regex("[^\\p{L}\\p{N}\\s]"), " ")
             .replace(Regex("\\s+"), " ")
             .trim()
     }

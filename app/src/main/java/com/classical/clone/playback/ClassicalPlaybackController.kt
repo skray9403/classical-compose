@@ -32,13 +32,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import java.io.File
-import java.io.FileOutputStream
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
-import kotlin.math.PI
-import kotlin.math.exp
-import kotlin.math.sin
 
 data class PlaybackUiState(
     val currentTrack: MovementTrack? = null,
@@ -70,6 +63,7 @@ class ClassicalPlaybackController(
     private var loadJob: Job? = null
     private var upNextJob: Job? = null
     private var tickerJob: Job? = null
+    private var loadGeneration: Long = 0L
     private var lastClientUsed: String? = null
     private var retriedTrackId: String? = null
     private val resolvedVideoIdCache = mutableMapOf<String, String>()
@@ -77,27 +71,55 @@ class ClassicalPlaybackController(
     private val _state = MutableStateFlow(PlaybackUiState())
     val state: StateFlow<PlaybackUiState> = _state.asStateFlow()
 
+    private fun isControllerSyncedWithCurrent(mc: MediaController?, cur: PlaybackUiState = _state.value): Boolean {
+        val trackId = cur.currentTrack?.id ?: return false
+        val loadedId = mc?.currentMediaItem?.mediaId ?: return false
+        return loadedId == trackId
+    }
+
     private val playerListener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
-            _state.update { it.copy(isPlaying = isPlaying) }
+            val synced = isControllerSyncedWithCurrent(controller)
+            if (isPlaying && !synced) {
+                Log.w(TAG, "Ignoring isPlaying=true for mismatched mediaId=${controller?.currentMediaItem?.mediaId} vs currentTrack=${_state.value.currentTrack?.id}")
+                return
+            }
+            _state.update { it.copy(isPlaying = if (synced) isPlaying else false) }
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
+            val mc = controller
+            val synced = isControllerSyncedWithCurrent(mc)
             when (playbackState) {
-                Player.STATE_BUFFERING -> _state.update { it.copy(isBuffering = true) }
+                Player.STATE_BUFFERING -> {
+                    if (synced) _state.update { it.copy(isBuffering = true) }
+                }
                 Player.STATE_READY -> {
-                    val realDur = controller?.duration?.takeIf { it > 0 } ?: _state.value.durationMs
-                    _state.update { it.copy(isBuffering = false, durationMs = realDur) }
+                    if (synced) {
+                        val realDur = mc?.duration?.takeIf { it > 0 } ?: _state.value.durationMs
+                        _state.update { it.copy(isBuffering = false, durationMs = realDur) }
+                    }
                 }
                 Player.STATE_ENDED -> {
-                    _state.update { it.copy(isBuffering = false) }
-                    handleTrackEnded()
+                    if (synced) {
+                        _state.update { it.copy(isBuffering = false) }
+                        handleTrackEnded()
+                    }
                 }
-                else -> _state.update { it.copy(isBuffering = false) }
+                else -> {
+                    // Don't clear isBuffering if loadJob is actively resolving the next track after our stop()
+                    if (loadJob?.isActive != true) {
+                        _state.update { it.copy(isBuffering = false) }
+                    }
+                }
             }
         }
 
         override fun onPlayerError(error: PlaybackException) {
+            if (!isControllerSyncedWithCurrent(controller)) {
+                Log.w(TAG, "Ignoring stale ExoPlayer error for mismatched mediaId=${controller?.currentMediaItem?.mediaId}")
+                return
+            }
             Log.e(TAG, "ExoPlayer error (${error.errorCodeName}): ${error.message}", error)
             val cur = _state.value.currentTrack
             _state.update { it.copy(isBuffering = false, isPlaying = false) }
@@ -122,15 +144,56 @@ class ClassicalPlaybackController(
                 val mc = MediaController.Builder(context, token).buildAsync().await()
                 controller = mc
                 mc.addListener(playerListener)
-                if (mc.mediaItemCount > 0) {
+                val activeItem = mc.currentMediaItem
+                if (mc.mediaItemCount > 0 && activeItem != null) {
+                    val cur = _state.value
                     val pos = mc.currentPosition.coerceAtLeast(0L)
-                    val dur = mc.duration.takeIf { it > 0 } ?: _state.value.durationMs
-                    _state.update {
-                        it.copy(
-                            isPlaying = mc.isPlaying,
-                            positionMs = pos,
+                    val dur = mc.duration.takeIf { it > 0 } ?: cur.durationMs
+                    if (cur.currentTrack?.id == activeItem.mediaId) {
+                        _state.update {
+                            it.copy(
+                                isPlaying = mc.isPlaying,
+                                positionMs = pos,
+                                durationMs = dur,
+                            )
+                        }
+                    } else if (mc.isPlaying && loadJob?.isActive != true) {
+                        val meta = activeItem.mediaMetadata
+                        val restoredTitle = meta.title?.toString().orEmpty().ifBlank { "Now Playing" }
+                        val restoredArtist = meta.artist?.toString().orEmpty().ifBlank { "Music" }
+                        val restoredAlbum = meta.albumTitle?.toString().orEmpty().ifBlank { restoredTitle }
+                        val restoredArt = meta.artworkUri?.toString()
+                        val liveTrack = MovementTrack(
+                            id = activeItem.mediaId.ifBlank { "live_session" },
+                            recordingId = "rec_${activeItem.mediaId}",
+                            workId = "work_${activeItem.mediaId}",
+                            workTitle = restoredAlbum,
+                            composerName = restoredArtist,
+                            composerShort = restoredArtist.uppercase().take(18),
+                            catalogNumber = "",
+                            title = restoredTitle,
+                            artists = restoredArtist,
                             durationMs = dur,
+                            artwork = ArtworkPalette(
+                                primary = Color(0xFF282830),
+                                secondary = Color(0xFF42424E),
+                                accent = Color(0xFFFA2D48),
+                                monogram = restoredTitle.take(2).uppercase(),
+                                uri = restoredArt,
+                            ),
+                            youtubeVideoId = activeItem.mediaId.removePrefix("yt_").takeIf { activeItem.mediaId.startsWith("yt_") },
+                            recordLabel = "YouTube Music",
                         )
+                        _state.update {
+                            it.copy(
+                                currentTrack = liveTrack,
+                                queue = listOf(liveTrack),
+                                currentIndex = 0,
+                                isPlaying = true,
+                                positionMs = pos,
+                                durationMs = dur,
+                            )
+                        }
                     }
                 }
             }.onFailure { Log.e(TAG, "connectSession failed", it) }
@@ -154,7 +217,7 @@ class ClassicalPlaybackController(
             while (isActive) {
                 val cur = _state.value
                 val mc = controller
-                if (cur.currentTrack != null && mc != null && mc.isPlaying) {
+                if (mc != null && mc.isPlaying && isControllerSyncedWithCurrent(mc, cur)) {
                     val pos = mc.currentPosition.coerceAtLeast(0L)
                     val dur = mc.duration.takeIf { it > 0 } ?: cur.durationMs
                     _state.update { it.copy(positionMs = pos, durationMs = dur) }
@@ -204,18 +267,29 @@ class ClassicalPlaybackController(
         val idx = startIndex.coerceIn(0, tracks.lastIndex)
         val track = tracks[idx]
         retriedTrackId = null
+        loadJob?.cancel()
         _state.update {
             it.copy(
                 currentTrack = track,
                 queue = tracks,
                 currentIndex = idx,
+                isPlaying = false,
                 positionMs = 0L,
                 durationMs = track.durationMs,
                 isBuffering = true,
+                codecLabel = "",
+                bitrateKbps = 0,
+                sampleRateHz = 0,
+                isLosslessStream = false,
+                streamSource = "",
             )
         }
+        // Immediately stop & clear any previous track so old audio/duration/codec NEVER leaks into the new track
+        controller?.let { mc ->
+            mc.stop()
+            mc.clearMediaItems()
+        }
         loadAndPlay(track)
-        recordRecent(track)
         if (!track.youtubeVideoId.isNullOrBlank() && tracks.size <= 1) {
             fetchYouTubeUpNext(track)
         }
@@ -243,8 +317,14 @@ class ClassicalPlaybackController(
 
     fun togglePlayPause() {
         val track = _state.value.currentTrack ?: return
+        if (loadJob?.isActive == true) return
         val mc = controller
-        if (mc == null || mc.mediaItemCount == 0 || mc.playbackState == Player.STATE_IDLE) {
+        if (
+            mc == null ||
+            mc.mediaItemCount == 0 ||
+            mc.playbackState == Player.STATE_IDLE ||
+            mc.currentMediaItem?.mediaId != track.id
+        ) {
             retriedTrackId = null
             loadAndPlay(track)
         } else if (mc.isPlaying) {
@@ -257,7 +337,7 @@ class ClassicalPlaybackController(
     fun seekTo(positionMs: Long) {
         val clamped = positionMs.coerceIn(0L, _state.value.durationMs.coerceAtLeast(1L))
         val mc = controller
-        if (mc != null && mc.mediaItemCount > 0) {
+        if (mc != null && mc.mediaItemCount > 0 && isControllerSyncedWithCurrent(mc)) {
             mc.seekTo(clamped)
         }
         _state.update { it.copy(positionMs = clamped) }
@@ -371,12 +451,14 @@ class ClassicalPlaybackController(
 
     private fun loadAndPlay(track: MovementTrack, skipClients: Set<String> = emptySet()) {
         loadJob?.cancel()
+        val gen = ++loadGeneration
         loadJob = scope.launch(Dispatchers.Main) {
             _state.update { it.copy(isBuffering = true) }
             val mc = ensureController() ?: run {
-                _state.update { it.copy(isBuffering = false) }
+                if (gen == loadGeneration) _state.update { it.copy(isBuffering = false, isPlaying = false) }
                 return@launch
             }
+            if (gen != loadGeneration || _state.value.currentTrack?.id != track.id) return@launch
 
             // Play exact YouTube videoId directly when present; otherwise run strict title+artist+duration match
             val effectiveVideoId = track.youtubeVideoId?.takeIf { it.isNotBlank() }
@@ -391,6 +473,8 @@ class ClassicalPlaybackController(
                 } else {
                     null
                 }
+
+            if (gen != loadGeneration || _state.value.currentTrack?.id != track.id) return@launch
 
             val bundle = when {
                 !effectiveVideoId.isNullOrBlank() -> {
@@ -415,14 +499,25 @@ class ClassicalPlaybackController(
                 else -> null
             }
 
+            if (gen != loadGeneration || _state.value.currentTrack?.id != track.id) return@launch
+
             if (bundle == null) {
                 Log.w(TAG, "Unable to resolve playable stream for '${track.title}' by '${track.artists}'")
+                mc.stop()
+                mc.clearMediaItems()
                 _state.update { it.copy(isBuffering = false, isPlaying = false) }
                 return@launch
             }
 
+            val updatedTrack = if (!effectiveVideoId.isNullOrBlank() && track.youtubeVideoId.isNullOrBlank()) {
+                track.copy(youtubeVideoId = effectiveVideoId)
+            } else {
+                track
+            }
+
             _state.update {
                 it.copy(
+                    currentTrack = updatedTrack,
                     codecLabel = bundle.codec,
                     bitrateKbps = bundle.bitrate,
                     sampleRateHz = bundle.sampleRate,
@@ -432,25 +527,26 @@ class ClassicalPlaybackController(
             }
 
             val metaBuilder = MediaMetadata.Builder()
-                .setTitle(track.title)
-                .setArtist(track.artists)
-                .setAlbumTitle(track.workTitle)
-            track.artwork.uri?.takeIf { it.isNotBlank() }?.let { art ->
+                .setTitle(updatedTrack.title)
+                .setArtist(updatedTrack.artists)
+                .setAlbumTitle(updatedTrack.workTitle)
+            updatedTrack.artwork.uri?.takeIf { it.isNotBlank() }?.let { art ->
                 metaBuilder.setArtworkUri(Uri.parse(art))
             }
 
             val mediaItem = MediaItem.Builder()
-                .setMediaId(track.id)
+                .setMediaId(updatedTrack.id)
                 .setUri(bundle.uri)
                 .setMediaMetadata(metaBuilder.build())
                 .build()
 
-            Log.d(TAG, "Playing ${track.title} from ${bundle.source} (${bundle.codec} ${bundle.bitrate}kbps)")
+            Log.d(TAG, "Playing ${updatedTrack.title} [vid=$effectiveVideoId] from ${bundle.source} (${bundle.codec} ${bundle.bitrate}kbps)")
             mc.setMediaItem(mediaItem)
             mc.prepare()
             mc.play()
+            recordRecent(updatedTrack)
             if (!effectiveVideoId.isNullOrBlank() && _state.value.queue.size <= 1) {
-                fetchYouTubeUpNext(track.copy(youtubeVideoId = effectiveVideoId))
+                fetchYouTubeUpNext(updatedTrack)
             }
         }
     }
@@ -463,54 +559,6 @@ class ClassicalPlaybackController(
         val lossless: Boolean,
         val source: String,
     )
-
-    private fun getOrGeneratePreviewWav(track: MovementTrack): File {
-        val out = File(context.cacheDir, "preview_${track.id}.wav")
-        if (out.exists() && out.length() > 44) return out
-
-        val sampleRate = 22_050
-        val seconds = ((track.durationMs / 1000L).coerceIn(18L, 60L)).toInt()
-        val totalSamples = sampleRate * seconds
-        val pcm = ByteArray(totalSamples * 2)
-        val ratios = doubleArrayOf(1.0, 1.25, 1.5, 2.0, 1.5, 1.25, 1.125, 1.5)
-        val noteLen = sampleRate * 3 / 4
-        val buf = ByteBuffer.wrap(pcm).order(ByteOrder.LITTLE_ENDIAN)
-
-        for (i in 0 until totalSamples) {
-            val noteIdx = (i / noteLen) % ratios.size
-            val local = (i % noteLen).toDouble() / sampleRate
-            val freq = track.previewBaseFreqHz * ratios[noteIdx]
-            val env = (1.0 - exp(-local * 38.0)) * exp(-local * 2.8)
-            val fundamental = sin(2.0 * PI * freq * local)
-            val harmonic2 = 0.28 * sin(2.0 * PI * freq * 2.0 * local)
-            val harmonic3 = 0.10 * sin(2.0 * PI * freq * 3.0 * local)
-            val sample = ((fundamental + harmonic2 + harmonic3) * env * 0.26 * Short.MAX_VALUE)
-                .toInt()
-                .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
-                .toShort()
-            buf.putShort(sample)
-        }
-
-        FileOutputStream(out).use { fos ->
-            val header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN)
-            header.put("RIFF".toByteArray())
-            header.putInt(36 + pcm.size)
-            header.put("WAVE".toByteArray())
-            header.put("fmt ".toByteArray())
-            header.putInt(16)
-            header.putShort(1)
-            header.putShort(1)
-            header.putInt(sampleRate)
-            header.putInt(sampleRate * 2)
-            header.putShort(2)
-            header.putShort(16)
-            header.put("data".toByteArray())
-            header.putInt(pcm.size)
-            fos.write(header.array())
-            fos.write(pcm)
-        }
-        return out
-    }
 
     fun release() {
         tickerJob?.cancel()
