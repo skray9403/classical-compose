@@ -413,6 +413,35 @@ private fun ClassicalCloneRoot(
                 derivedStateOf { uiState.isPlayerExpanded || isDraggingSheet || sheetOffsetY.value < collapsedSheetY - 1.5f }
             }
             if (sheetVisible) {
+                val handleSheetDragDelta: (Float) -> Unit = { dragAmount ->
+                    isDraggingSheet = true
+                    scope.launch {
+                        val next = (sheetOffsetY.value + dragAmount).coerceIn(0f, collapsedSheetY)
+                        sheetOffsetY.snapTo(next)
+                    }
+                }
+                val handleSheetDragEnd: (Float) -> Unit = { velY ->
+                    isDraggingSheet = false
+                    val shouldDismiss = velY > flingThresholdPx ||
+                        sheetOffsetY.value > collapsedSheetY * ClassicalMotion.SheetPositionalThreshold
+                    if (shouldDismiss) {
+                        vm.closePlayer()
+                        scope.launch {
+                            sheetOffsetY.animateTo(collapsedSheetY, animationSpec = ClassicalMotion.sheetSpring())
+                            sheetOffsetY.snapTo(collapsedSheetY)
+                        }
+                    } else {
+                        scope.launch {
+                            sheetOffsetY.animateTo(0f, animationSpec = ClassicalMotion.sheetSpring())
+                        }
+                    }
+                }
+                val handleSheetDragCancel: () -> Unit = {
+                    isDraggingSheet = false
+                    scope.launch {
+                        sheetOffsetY.animateTo(0f, animationSpec = ClassicalMotion.sheetSpring())
+                    }
+                }
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -479,9 +508,9 @@ private fun ClassicalCloneRoot(
                             sheetOffsetY.snapTo(collapsedSheetY)
                         }
                     },
-                    onSheetDragDelta = {},
-                    onSheetDragEnd = {},
-                    onSheetDragCancel = {},
+                    onSheetDragDelta = handleSheetDragDelta,
+                    onSheetDragEnd = handleSheetDragEnd,
+                    onSheetDragCancel = handleSheetDragCancel,
                     onToggleMode = vm::togglePlayerMode,
                     onTogglePlay = vm.playbackController::togglePlayPause,
                     onPrev = vm.playbackController::skipPrevious,

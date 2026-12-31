@@ -136,6 +136,8 @@ fun SweptLyricsPanel(
     positionMs: Long,
     isPlaying: Boolean,
     controlsVisible: Boolean,
+    onRevealControls: () -> Unit = {},
+    onHideControls: () -> Unit = {},
     onToggleControls: () -> Unit,
     onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier,
@@ -184,6 +186,7 @@ fun SweptLyricsPanel(
     LaunchedEffect(isUserDragging) {
         if (isUserDragging) {
             userScrolling = true
+            onHideControls()
         }
     }
 
@@ -279,8 +282,8 @@ fun SweptLyricsPanel(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .pointerInput(Unit) {
-                detectTapGestures(onTap = { onToggleControls() })
+            .pointerInput(controlsVisible) {
+                detectTapGestures(onTap = { if (!controlsVisible) onRevealControls() else onToggleControls() })
             },
     ) {
         when {
@@ -395,6 +398,17 @@ fun SweptLyricsPanel(
                     }
                 }
             }
+        }
+        if (!controlsVisible) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(140.dp)
+                    .pointerInput(Unit) {
+                        detectTapGestures(onTap = { onRevealControls() })
+                    },
+            )
         }
     }
 }

@@ -119,6 +119,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import com.classical.clone.ui.components.classicalPressScale
 import com.classical.clone.ui.components.classicalRowPress
 import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
 import kotlin.math.pow
 import androidx.compose.runtime.derivedStateOf
 
@@ -266,6 +267,7 @@ fun ExpandedNowPlayingOverlay(
         detectVerticalDragGestures(
             onDragStart = { tracker.resetTracking() },
             onVerticalDrag = { change, dragAmount ->
+                change.consume()
                 tracker.addPosition(change.uptimeMillis, change.position)
                 onSheetDragDelta(dragAmount)
             },
@@ -304,11 +306,20 @@ fun ExpandedNowPlayingOverlay(
         val artworkCornerShape = remember { RoundedCornerShape(8.dp) }
         var lastOverlayMode by remember { mutableStateOf(PlayerTabMode.INFO) }
         var lyricsControlsVisible by remember { mutableStateOf(true) }
+        var lyricsInteractionNonce by remember { mutableStateOf(0) }
         LaunchedEffect(tabMode) {
             if (tabMode != PlayerTabMode.ARTWORK) {
                 lastOverlayMode = tabMode
             }
             if (tabMode != PlayerTabMode.INFO) {
+                lyricsControlsVisible = true
+            }
+        }
+        LaunchedEffect(tabMode, playback.isPlaying, lyricsControlsVisible, lyricsInteractionNonce) {
+            if (tabMode == PlayerTabMode.INFO && playback.isPlaying && lyricsControlsVisible) {
+                delay(3_500L)
+                lyricsControlsVisible = false
+            } else if (tabMode == PlayerTabMode.INFO && !playback.isPlaying) {
                 lyricsControlsVisible = true
             }
         }
@@ -514,13 +525,21 @@ fun ExpandedNowPlayingOverlay(
                 .statusBarsPadding()
                 .navigationBarsPadding(),
         ) {
-            // Clean top breathing space (1000149780.png has no visible grabber pill; swipe-down active anywhere)
-            Spacer(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(14.dp)
+                    .height(22.dp)
                     .then(dragGestureModifier),
-            )
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(36.dp)
+                        .height(4.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.28f)),
+                )
+            }
 
             // Synchronized Center Area: Compact Header (fixed 68dp overlay), Expanded Metadata & Info/Queue
             // ALL driven purely in GPU graphicsLayer via compactProgressState.value -> ZERO layout passes per frame!
@@ -718,7 +737,17 @@ fun ExpandedNowPlayingOverlay(
                                     positionMs = playback.positionMs,
                                     isPlaying = playback.isPlaying,
                                     controlsVisible = lyricsControlsVisible,
-                                    onToggleControls = { lyricsControlsVisible = !lyricsControlsVisible },
+                                    onRevealControls = {
+                                        lyricsControlsVisible = true
+                                        lyricsInteractionNonce++
+                                    },
+                                    onHideControls = {
+                                        if (playback.isPlaying) lyricsControlsVisible = false
+                                    },
+                                    onToggleControls = {
+                                        lyricsControlsVisible = !lyricsControlsVisible
+                                        if (lyricsControlsVisible) lyricsInteractionNonce++
+                                    },
                                     onSeek = onSeek,
                                     modifier = Modifier.fillMaxSize(),
                                 )
