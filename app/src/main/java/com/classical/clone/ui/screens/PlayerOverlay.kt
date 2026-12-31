@@ -901,7 +901,6 @@ fun ExpandedNowPlayingOverlay(
                 playback.isLosslessStream,
                 playback.codecLabel,
                 playback.sampleRateHz,
-                track.audioBadges,
             ) {
                 when {
                     playback.isLosslessStream -> "Lossless"

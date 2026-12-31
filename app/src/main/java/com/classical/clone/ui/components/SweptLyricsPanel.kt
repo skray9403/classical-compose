@@ -442,7 +442,7 @@ private fun ContentDrawScope.sweepTo(
 
         if (clipRight > clipLeft) {
             clipRect(left = clipLeft, top = lineTop, right = clipRight, bottom = lineBottom) {
-                drawContent()
+                this@sweepTo.drawContent()
                 if (cut && featherPx > 1f) {
                     val gradStartX = if (rtl) lead else (lead - featherPx).coerceAtLeast(lineLeft)
                     val gradEndX = if (rtl) (lead + featherPx).coerceAtMost(lineRight) else lead
