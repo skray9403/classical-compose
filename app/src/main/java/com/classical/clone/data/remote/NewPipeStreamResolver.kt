@@ -104,6 +104,10 @@ object NewPipeStreamResolver {
 
     private val extractionGate = Mutex()
 
+    @Volatile
+    var lastError: String? = null
+        private set
+
     suspend fun resolve(videoId: String): ResolvedStream? = withContext(Dispatchers.IO) {
         if (videoId.isBlank()) return@withContext null
         initOnce
@@ -165,7 +169,9 @@ object NewPipeStreamResolver {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                Log.w(TAG, "NewPipe extraction failed for $videoId: ${e.javaClass.simpleName}: ${e.message}")
+                lastError = "${e.javaClass.simpleName}: ${e.message}"
+                Log.w(TAG, "NewPipe extraction failed for $videoId: $lastError")
+                System.err.println("[NewPipeResolver] FAILED $videoId: $lastError")
                 null
             }
         }

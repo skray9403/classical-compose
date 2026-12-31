@@ -27,7 +27,7 @@ jobs:
           gradle-version: '8.10.2'
 
       - name: Cloud Playback Smoke Test (Real Stream + HTTP 206 Verification)
-        run: gradle :app:testDebugUnitTest --tests "com.classical.clone.data.remote.StreamResolutionSmokeTest" --info --stacktrace
+        run: gradle :app:testDebugUnitTest --tests "com.classical.clone.data.remote.StreamResolutionSmokeTest" --stacktrace
 
       - name: Build R8-Optimized Debug-Signed Release APK
         run: gradle assembleRelease --stacktrace
