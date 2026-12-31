@@ -115,6 +115,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import com.classical.clone.ui.components.classicalPressScale
 import com.classical.clone.ui.components.classicalRowPress
+import androidx.compose.runtime.LaunchedEffect
 
 // Exact 64.0dp Mini-Player docked directly above the 80dp bottom nav bar, with 1:1 drag-up gesture
 @Composable
