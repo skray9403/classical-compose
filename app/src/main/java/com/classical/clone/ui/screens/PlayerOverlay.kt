@@ -1008,26 +1008,6 @@ fun ExpandedNowPlayingOverlay(
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun TranslucentCircleAction(
-    onClick: () -> Unit,
-    contentDescription: String,
-    content: @Composable () -> Unit,
-) {
-    val colors = LocalClassicalColors.current
-    ClassicalPressIconButton(onClick = onClick, modifier = Modifier.size(36.dp), targetScale = 0.88f) {
-        Box(
-            modifier = Modifier
-                .size(32.dp)
-                .clip(CircleShape)
-                .background(colors.whiteOverlay10),
-            contentAlignment = Alignment.Center,
-        ) {
-            content()
-        }
         // Single persistent shared-element ClassicalArtwork:
         // Glides smoothly between centered square (ARTWORK) <-> 56dp top-left header (INFO/QUEUE)
         // and tracks 1:1 into the Mini-Player's (16dp, 8dp, 48dp) slot during collapse!
@@ -1103,6 +1083,26 @@ private fun TranslucentCircleAction(
             shape = RoundedCornerShape(artCorner),
             monogramSizeSp = if (tabMode == PlayerTabMode.ARTWORK) 72 else 18,
         )
+    }
+}
+
+@Composable
+private fun TranslucentCircleAction(
+    onClick: () -> Unit,
+    contentDescription: String,
+    content: @Composable () -> Unit,
+) {
+    val colors = LocalClassicalColors.current
+    ClassicalPressIconButton(onClick = onClick, modifier = Modifier.size(36.dp), targetScale = 0.88f) {
+        Box(
+            modifier = Modifier
+                .size(32.dp)
+                .clip(CircleShape)
+                .background(colors.whiteOverlay10),
+            contentAlignment = Alignment.Center,
+        ) {
+            content()
+        }
     }
 }
 
