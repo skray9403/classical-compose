@@ -58,9 +58,9 @@ class StreamResolutionSmokeTest {
         var directUrl: String? = null
         http.newCall(req).execute().use { resp ->
             val body = resp.body?.string().orEmpty()
-            val status = Regex(""status":"([^"]+)"").find(body)?.groupValues?.getOrNull(1)
-            val reason = Regex(""reason":"([^"]+)"").find(body)?.groupValues?.getOrNull(1)
-            val urlMatches = Regex(""url":"(https://[^"]+googlevideo\.com[^"]+)"").findAll(body)
+            val status = Regex("\"status\":\"([^\"]+)\"").find(body)?.groupValues?.getOrNull(1)
+            val reason = Regex("\"reason\":\"([^\"]+)\"").find(body)?.groupValues?.getOrNull(1)
+            val urlMatches = Regex("\"url\":\"(https://[^\"]+googlevideo\\.com[^\"]+)\"").findAll(body)
                 .map { it.groupValues[1].replace("\\u0026", "&") }
                 .toList()
             directUrl = urlMatches.firstOrNull { it.contains("mime=audio") } ?: urlMatches.firstOrNull()
