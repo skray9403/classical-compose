@@ -1,0 +1,62 @@
+package com.classical.clone.data.prefs
+
+import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.classical.clone.data.ThemeMode
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+private val Context.classicalDataStore by preferencesDataStore(name = "classical_settings")
+
+data class ClassicalSettingsSnapshot(
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val animatedArtEnabled: Boolean = true,
+    val losslessAudioEnabled: Boolean = true,
+    val bitPerfectUsbDacEnabled: Boolean = false,
+    val cellularStreamingQuality: String = "High Efficiency",
+)
+
+class ClassicalPreferences(private val context: Context) {
+    private object Keys {
+        val THEME_MODE = stringPreferencesKey("theme_mode")
+        val ANIMATED_ART = booleanPreferencesKey("animated_art")
+        val LOSSLESS_AUDIO = booleanPreferencesKey("lossless_audio")
+        val BIT_PERFECT_DAC = booleanPreferencesKey("bit_perfect_usb_dac")
+        val CELLULAR_QUALITY = stringPreferencesKey("cellular_quality")
+    }
+
+    val settingsFlow: Flow<ClassicalSettingsSnapshot> = context.classicalDataStore.data.map { prefs ->
+        val themeName = prefs[Keys.THEME_MODE] ?: ThemeMode.SYSTEM.name
+        val theme = runCatching { ThemeMode.valueOf(themeName) }.getOrDefault(ThemeMode.SYSTEM)
+        ClassicalSettingsSnapshot(
+            themeMode = theme,
+            animatedArtEnabled = prefs[Keys.ANIMATED_ART] ?: true,
+            losslessAudioEnabled = prefs[Keys.LOSSLESS_AUDIO] ?: true,
+            bitPerfectUsbDacEnabled = prefs[Keys.BIT_PERFECT_DAC] ?: false,
+            cellularStreamingQuality = prefs[Keys.CELLULAR_QUALITY] ?: "High Efficiency",
+        )
+    }
+
+    suspend fun setThemeMode(mode: ThemeMode) {
+        context.classicalDataStore.edit { it[Keys.THEME_MODE] = mode.name }
+    }
+
+    suspend fun setAnimatedArt(enabled: Boolean) {
+        context.classicalDataStore.edit { it[Keys.ANIMATED_ART] = enabled }
+    }
+
+    suspend fun setLosslessAudio(enabled: Boolean) {
+        context.classicalDataStore.edit { it[Keys.LOSSLESS_AUDIO] = enabled }
+    }
+
+    suspend fun setBitPerfectUsbDac(enabled: Boolean) {
+        context.classicalDataStore.edit { it[Keys.BIT_PERFECT_DAC] = enabled }
+    }
+
+    suspend fun setCellularQuality(quality: String) {
+        context.classicalDataStore.edit { it[Keys.CELLULAR_QUALITY] = quality }
+    }
+}

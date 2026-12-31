@@ -121,6 +121,7 @@ data class MovementTrack(
     val durationMs: Long,
     val artwork: ArtworkPalette,
     val audioUri: String? = null,
+    val youtubeVideoId: String? = null,
     val previewBaseFreqHz: Double = 261.63,
     val traits: List<AudioTrait> = emptyList(),
     val listeningGuide: List<ListeningGuideSegment> = emptyList(),

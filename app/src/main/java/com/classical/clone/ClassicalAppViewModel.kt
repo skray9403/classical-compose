@@ -1,9 +1,11 @@
 package com.classical.clone
 
 import android.app.Application
+import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.classical.clone.data.AlbumBooklet
+import com.classical.clone.data.ArtworkPalette
 import com.classical.clone.data.AudioTrait
 import com.classical.clone.data.ClassicalDemoCatalog
 import com.classical.clone.data.ClassicalPlaylist
@@ -18,8 +20,19 @@ import com.classical.clone.data.PlayerTabMode
 import com.classical.clone.data.Recording
 import com.classical.clone.data.ThemeMode
 import com.classical.clone.data.Work
+import com.classical.clone.data.db.ClassicalDatabase
+import com.classical.clone.data.db.FavoriteTrackEntity
+import com.classical.clone.data.db.SearchHistoryEntity
+import com.classical.clone.data.prefs.ClassicalPreferences
+import com.classical.clone.data.remote.AppleMusicMetadataClient
+import com.classical.clone.data.remote.InnerTubeClient
 import com.classical.clone.playback.ClassicalPlaybackController
 import com.classical.clone.playback.PlaybackUiState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -58,6 +71,9 @@ data class AppUiState(
     val isScanningLocal: Boolean = false,
     val searchQuery: String = "",
     val isSearchActive: Boolean = false,
+    val isSearchingOnline: Boolean = false,
+    val onlineSearchResults: List<MovementTrack> = emptyList(),
+    val searchHistory: List<String> = emptyList(),
     val isPlayerExpanded: Boolean = false,
     val playerTabMode: PlayerTabMode = PlayerTabMode.ARTWORK,
     val favoriteTrackIds: Set<String> = setOf("trk_goldberg_aria"),
@@ -67,6 +83,7 @@ data class AppUiState(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val animatedArtEnabled: Boolean = true,
     val losslessAudioEnabled: Boolean = true,
+    val bitPerfectUsbDacEnabled: Boolean = false,
     val cellularStreamingQuality: String = "High Efficiency",
     val diagnosticsAutoSend: Boolean = false,
     val showCastDialog: Boolean = false,
@@ -95,13 +112,24 @@ data class AppUiState(
 }
 
 class ClassicalAppViewModel(application: Application) : AndroidViewModel(application) {
+    private val db = ClassicalDatabase.getInstance(application.applicationContext)
+    private val dao = db.dao()
+    private val prefs = ClassicalPreferences(application.applicationContext)
+    private val appleClient = AppleMusicMetadataClient(dao)
     private val localRepo = LocalAudioRepository(application.applicationContext)
-    val playbackController = ClassicalPlaybackController(application.applicationContext, viewModelScope)
+    val playbackController = ClassicalPlaybackController(
+        application.applicationContext,
+        viewModelScope,
+        dao,
+        appleClient,
+    )
 
     val playbackState: StateFlow<PlaybackUiState> = playbackController.state
 
     private val _uiState = MutableStateFlow(AppUiState())
     val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
+
+    private var onlineSearchJob: Job? = null
 
     init {
         playbackController.primeDefault(
@@ -112,6 +140,35 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
                 ClassicalDemoCatalog.allDemoTracks.find { it.id == "trk_beeth5_1" },
             ),
         )
+        observePersistence()
+    }
+
+    private fun observePersistence() {
+        viewModelScope.launch {
+            prefs.settingsFlow.collect { snap ->
+                _uiState.update {
+                    it.copy(
+                        themeMode = snap.themeMode,
+                        animatedArtEnabled = snap.animatedArtEnabled,
+                        losslessAudioEnabled = snap.losslessAudioEnabled,
+                        bitPerfectUsbDacEnabled = snap.bitPerfectUsbDacEnabled,
+                        cellularStreamingQuality = snap.cellularStreamingQuality,
+                    )
+                }
+            }
+        }
+        viewModelScope.launch {
+            dao.observeFavoriteIds().collect { ids ->
+                if (ids.isNotEmpty()) {
+                    _uiState.update { it.copy(favoriteTrackIds = ids.toSet()) }
+                }
+            }
+        }
+        viewModelScope.launch {
+            dao.observeSearchHistory().collect { history ->
+                _uiState.update { it.copy(searchHistory = history) }
+            }
+        }
     }
 
     fun onPermissionResult(granted: Boolean) {
@@ -130,7 +187,7 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
                     snackbarMessage = if (snap.tracks.isNotEmpty()) {
                         "Loaded ${snap.tracks.size} local audio tracks"
                     } else {
-                        "No local audio found — using curated Classical catalog"
+                        "No local audio found — using catalog & YouTube Music streaming"
                     },
                 )
             }
@@ -140,11 +197,10 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
     fun selectTab(tab: RootTab) {
         _uiState.update { state ->
             if (state.activeTab == tab) {
-                // Re-tapping active tab pops to root just like iOS/Apple Music Classical
                 when (tab) {
                     RootTab.HOME -> state.copy(homeStack = listOf(ClassicalRoute.Root))
                     RootTab.LIBRARY -> state.copy(libraryStack = listOf(ClassicalRoute.Root))
-                    RootTab.SEARCH -> state.copy(searchStack = listOf(ClassicalRoute.Root), isSearchActive = false, searchQuery = "")
+                    RootTab.SEARCH -> state.copy(searchStack = listOf(ClassicalRoute.Root), isSearchActive = false, searchQuery = "", onlineSearchResults = emptyList())
                 }
             } else {
                 state.copy(activeTab = tab)
@@ -183,7 +239,7 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
             return true
         }
         if (state.activeTab == RootTab.SEARCH && state.isSearchActive) {
-            _uiState.update { it.copy(isSearchActive = false, searchQuery = "") }
+            _uiState.update { it.copy(isSearchActive = false, searchQuery = "", onlineSearchResults = emptyList()) }
             return true
         }
         return false
@@ -222,17 +278,33 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
     }
 
     fun toggleFavoriteTrack(trackId: String) {
-        _uiState.update { state ->
-            val updated = state.favoriteTrackIds.toMutableSet()
-            val added = if (updated.contains(trackId)) {
-                updated.remove(trackId); false
-            } else {
-                updated.add(trackId); true
-            }
-            state.copy(
+        val cur = _uiState.value
+        val track = cur.allTracks.find { it.id == trackId }
+            ?: cur.onlineSearchResults.find { it.id == trackId }
+            ?: playbackState.value.currentTrack?.takeIf { it.id == trackId }
+        val wasFav = cur.favoriteTrackIds.contains(trackId)
+        val updated = cur.favoriteTrackIds.toMutableSet().apply {
+            if (wasFav) remove(trackId) else add(trackId)
+        }
+        _uiState.update {
+            it.copy(
                 favoriteTrackIds = updated,
-                snackbarMessage = if (added) "Added to Favorites" else "Removed from Favorites",
+                snackbarMessage = if (!wasFav) "Added to Favorites" else "Removed from Favorites",
             )
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            if (wasFav) {
+                dao.deleteFavorite(trackId)
+            } else {
+                dao.upsertFavorite(
+                    FavoriteTrackEntity(
+                        trackId = trackId,
+                        title = track?.title ?: trackId,
+                        artist = track?.artists.orEmpty(),
+                        artworkUri = track?.artwork?.uri,
+                    ),
+                )
+            }
         }
     }
 
@@ -253,10 +325,63 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
 
     fun setSearchQuery(q: String) {
         _uiState.update { it.copy(searchQuery = q, isSearchActive = true) }
+        onlineSearchJob?.cancel()
+        val trimmed = q.trim()
+        if (trimmed.length < 2) {
+            _uiState.update { it.copy(isSearchingOnline = false, onlineSearchResults = emptyList()) }
+            return
+        }
+        onlineSearchJob = viewModelScope.launch(Dispatchers.IO) {
+            delay(360L)
+            _uiState.update { it.copy(isSearchingOnline = true) }
+            val ytResults = InnerTubeClient.searchSongs(trimmed, limit = 14)
+            if (ytResults.isNotEmpty()) {
+                dao.upsertSearchQuery(SearchHistoryEntity(query = trimmed))
+            }
+            // Enrich thumbnails & metadata with Apple Music priority (fallback to YouTube)
+            val enriched = ytResults.mapIndexed { idx, item ->
+                async {
+                    val apple = if (idx < 8) appleClient.enrich(item.title, item.artist) else null
+                    val artUrl = apple?.artworkUrl ?: item.youtubeThumbnailUrl
+                    MovementTrack(
+                        id = "yt_${item.videoId}",
+                        recordingId = "yt_rec_${item.videoId}",
+                        workId = "yt_work_${item.videoId}",
+                        workTitle = apple?.albumName ?: item.album,
+                        composerName = apple?.canonicalArtist ?: item.artist,
+                        composerShort = (apple?.canonicalArtist ?: item.artist).uppercase().take(18),
+                        catalogNumber = "",
+                        title = apple?.canonicalTitle ?: item.title,
+                        artists = apple?.canonicalArtist ?: item.artist,
+                        durationMs = item.durationMs,
+                        artwork = ArtworkPalette(
+                            primary = Color(0xFF282830),
+                            secondary = Color(0xFF42424E),
+                            accent = Color(0xFFFA2D48),
+                            monogram = item.title.take(2).uppercase(),
+                            uri = artUrl,
+                        ),
+                        youtubeVideoId = item.videoId,
+                        recordLabel = if (apple != null) "Apple Music · YouTube" else "YouTube Music",
+                    )
+                }
+            }.awaitAll()
+            _uiState.update { it.copy(isSearchingOnline = false, onlineSearchResults = enriched) }
+        }
+    }
+
+    fun clearSearchHistory() {
+        viewModelScope.launch(Dispatchers.IO) { dao.clearSearchHistory() }
     }
 
     fun setSearchActive(active: Boolean) {
-        _uiState.update { it.copy(isSearchActive = active, searchQuery = if (!active) "" else it.searchQuery) }
+        _uiState.update {
+            it.copy(
+                isSearchActive = active,
+                searchQuery = if (!active) "" else it.searchQuery,
+                onlineSearchResults = if (!active) emptyList() else it.onlineSearchResults,
+            )
+        }
     }
 
     fun setLibraryFilter(filter: LibraryFilter) {
@@ -269,18 +394,27 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
 
     fun setThemeMode(mode: ThemeMode) {
         _uiState.update { it.copy(themeMode = mode) }
+        viewModelScope.launch { prefs.setThemeMode(mode) }
     }
 
     fun setAnimatedArt(enabled: Boolean) {
         _uiState.update { it.copy(animatedArtEnabled = enabled) }
+        viewModelScope.launch { prefs.setAnimatedArt(enabled) }
     }
 
     fun setLosslessAudio(enabled: Boolean) {
         _uiState.update { it.copy(losslessAudioEnabled = enabled) }
+        viewModelScope.launch { prefs.setLosslessAudio(enabled) }
+    }
+
+    fun setBitPerfectUsbDac(enabled: Boolean) {
+        _uiState.update { it.copy(bitPerfectUsbDacEnabled = enabled) }
+        viewModelScope.launch { prefs.setBitPerfectUsbDac(enabled) }
     }
 
     fun setCellularStreamingQuality(quality: String) {
         _uiState.update { it.copy(cellularStreamingQuality = quality) }
+        viewModelScope.launch { prefs.setCellularQuality(quality) }
     }
 
     fun setDiagnosticsAutoSend(enabled: Boolean) {
@@ -322,6 +456,7 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
 
     override fun onCleared() {
         super.onCleared()
+        onlineSearchJob?.cancel()
         playbackController.release()
     }
 }

@@ -302,6 +302,54 @@ fun SearchScreen(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = 160.dp),
             ) {
+                if (uiState.isSearchingOnline && uiState.onlineSearchResults.isEmpty()) {
+                    item(key = "srch_online_loading") {
+                        Text(
+                            text = "Searching YouTube Music & Apple Music artwork…",
+                            style = typo.footnote,
+                            color = colors.labelSecondary,
+                            modifier = Modifier.padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 14.dp),
+                        )
+                    }
+                }
+                if (uiState.onlineSearchResults.isNotEmpty()) {
+                    item(key = "srch_online_hdr") { ClassicalSectionHeading("Top Streaming Results", showChevron = false) }
+                    items(uiState.onlineSearchResults, key = { "so_${it.id}" }) { track ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(68.dp)
+                                .classicalRowPress(haptic = true) { onPlayTrack(track) }
+                                .padding(horizontal = ClassicalDimens.ScreenSideMargin),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            ClassicalArtwork(
+                                palette = track.artwork,
+                                modifier = Modifier.size(50.dp),
+                                shape = RoundedCornerShape(6.dp),
+                                monogramSizeSp = 15,
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = track.title,
+                                    style = typo.headline,
+                                    color = colors.labelPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = "${track.artists} · ${track.workTitle}",
+                                    style = typo.footnote,
+                                    color = colors.labelSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        ClassicalDivider(startIndent = 78.dp)
+                    }
+                }
                 if (matchedComposers.isNotEmpty()) {
                     item(key = "srch_comp_hdr") { ClassicalSectionHeading("Composers", showChevron = false) }
                     items(matchedComposers, key = { "sc_${it.id}" }) { comp ->
