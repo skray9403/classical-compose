@@ -1,21 +1,30 @@
 package com.classical.clone.service
 
 import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
+import android.media.AudioFormat
+import android.os.Handler
+import android.os.Looper
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
+import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
 import com.classical.clone.MainActivity
+import com.classical.clone.data.prefs.ClassicalPreferences
 import com.classical.clone.data.remote.InnerTubeClient
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
@@ -24,12 +33,16 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
 /**
  * Pure Android Media3 MediaLibraryService modeled on PixelMusic's MusicService (GPL-3.0)
- * + Laya's googlevideo c=/cver= header-matching interceptor (GPL-3.0).
+ * + Laya's googlevideo c=/cver= header-matching interceptor & ChunkedDataSource (GPL-3.0)
+ * + Android 14+ Bit-Perfect USB DAC mixer hook (LGPL-3.0).
  */
 @OptIn(UnstableApi::class)
 class ClassicalMediaService : MediaLibraryService() {
@@ -37,6 +50,8 @@ class ClassicalMediaService : MediaLibraryService() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var mediaLibrarySession: MediaLibrarySession? = null
     private lateinit var player: ExoPlayer
+    private lateinit var bitPerfectMixer: BitPerfectMixerController
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     companion object {
         const val ROOT_ID = "classical_root"
@@ -45,6 +60,8 @@ class ClassicalMediaService : MediaLibraryService() {
 
     override fun onCreate() {
         super.onCreate()
+        LosslessOutputMonitor.init(applicationContext)
+        bitPerfectMixer = BitPerfectMixerController(applicationContext)
 
         // Match exact minting client headers (c=/cver=) on every googlevideo.com request & redirect
         val okHttpClient = OkHttpClient.Builder()
@@ -79,12 +96,53 @@ class ClassicalMediaService : MediaLibraryService() {
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
             .build()
 
-        player = ExoPlayer.Builder(this)
+        // Custom RenderersFactory: integer PCM (enableFloatOutput = false) + pre-AudioTrack bit-perfect mixer hook
+        val renderersFactory = object : DefaultRenderersFactory(this) {
+            override fun buildAudioSink(
+                context: Context,
+                enableFloatOutput: Boolean,
+                enableAudioTrackPlaybackParams: Boolean,
+            ): AudioSink {
+                val baseSink = DefaultAudioSink.Builder(context)
+                    .setEnableFloatOutput(false)
+                    .setEnableAudioTrackPlaybackParams(false)
+                    .build()
+                return BitPerfectHookAudioSink(baseSink) { inputFormat ->
+                    val bits = pcmBitsFromFormat(inputFormat)
+                    val pinnedUsb = bitPerfectMixer.prepareForFormat(
+                        sampleRateHz = inputFormat.sampleRate,
+                        sourceBits = bits,
+                        channelCount = inputFormat.channelCount,
+                    )
+                    mainHandler.post {
+                        if (::player.isInitialized) {
+                            runCatching { player.setPreferredAudioDevice(pinnedUsb) }
+                        }
+                    }
+                }
+            }
+        }
+
+        player = ExoPlayer.Builder(this, renderersFactory)
             .setMediaSourceFactory(DefaultMediaSourceFactory(dataSourceFactory))
             .setAudioAttributes(audioAttributes, true)
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
+
+        // Observe Bit-Perfect USB DAC setting live from DataStore
+        val prefs = ClassicalPreferences(applicationContext)
+        serviceScope.launch {
+            prefs.settingsFlow
+                .map { it.bitPerfectUsbDacEnabled }
+                .distinctUntilChanged()
+                .collect { enabled ->
+                    bitPerfectMixer.enabled = enabled
+                    if (!enabled) {
+                        runCatching { player.setPreferredAudioDevice(null) }
+                    }
+                }
+        }
 
         val openAppIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -102,6 +160,23 @@ class ClassicalMediaService : MediaLibraryService() {
             .build()
     }
 
+    private fun pcmBitsFromFormat(format: Format): Int = when (format.pcmEncoding) {
+        C.ENCODING_PCM_16BIT -> 16
+        C.ENCODING_PCM_24BIT, C.ENCODING_PCM_24BIT_BIG_ENDIAN -> 24
+        C.ENCODING_PCM_32BIT, C.ENCODING_PCM_32BIT_BIG_ENDIAN -> 32
+        else -> 24
+    }
+
+    private class BitPerfectHookAudioSink(
+        private val delegate: AudioSink,
+        private val onBeforeConfigure: (Format) -> Unit,
+    ) : AudioSink by delegate {
+        override fun configure(inputFormat: Format, specifiedBufferSize: Int, outputChannels: IntArray?) {
+            onBeforeConfigure(inputFormat)
+            delegate.configure(inputFormat, specifiedBufferSize, outputChannels)
+        }
+    }
+
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? {
         return mediaLibrarySession
     }
@@ -114,12 +189,18 @@ class ClassicalMediaService : MediaLibraryService() {
     }
 
     override fun onDestroy() {
+        // Cancel scope FIRST so no in-flight settingsFlow emission re-engages bit-perfect during teardown
+        serviceScope.cancel()
+        mainHandler.removeCallbacksAndMessages(null)
+        if (::bitPerfectMixer.isInitialized) {
+            bitPerfectMixer.release()
+        }
         mediaLibrarySession?.run {
+            runCatching { player.setPreferredAudioDevice(null) }
             player.release()
             release()
             mediaLibrarySession = null
         }
-        serviceScope.cancel()
         super.onDestroy()
     }
 

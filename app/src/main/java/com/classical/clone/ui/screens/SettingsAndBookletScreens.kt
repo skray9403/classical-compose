@@ -51,6 +51,7 @@ import com.classical.clone.ClassicalRoute
 import com.classical.clone.R
 import com.classical.clone.data.AlbumBooklet
 import com.classical.clone.data.ThemeMode
+import com.classical.clone.service.AudioOutputRouteState
 import com.classical.clone.ui.components.ClassicalDivider
 import com.classical.clone.ui.theme.ClassicalDimens
 import com.classical.clone.ui.theme.LocalClassicalColors
@@ -248,8 +249,10 @@ fun SettingsScreen(
 @Composable
 fun AudioQualitySettingsScreen(
     uiState: AppUiState,
+    outputRoute: AudioOutputRouteState,
     onBack: () -> Unit,
     onSetLossless: (Boolean) -> Unit,
+    onSetBitPerfectUsbDac: (Boolean) -> Unit,
     onSetCellular: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -314,6 +317,45 @@ fun AudioQualitySettingsScreen(
                 Text("Cellular Streaming", style = typo.body, color = colors.labelPrimary)
                 Text(uiState.cellularStreamingQuality, style = typo.footnote, color = colors.labelSecondary)
             }
+        }
+        ClassicalDivider(startIndent = 0.dp)
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Bit-Perfect USB DAC Output", style = typo.body, color = colors.labelPrimary)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Bypass Android's audio mixer on Android 14+ when a compatible USB DAC is connected. Volume is controlled by the DAC and may play at full scale on DACs without hardware volume.",
+                    style = typo.footnote,
+                    color = colors.labelSecondary,
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Switch(
+                checked = uiState.bitPerfectUsbDacEnabled,
+                onCheckedChange = onSetBitPerfectUsbDac,
+                colors = SwitchDefaults.colors(checkedTrackColor = colors.systemBlue),
+            )
+        }
+        ClassicalDivider(startIndent = 0.dp)
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 14.dp),
+        ) {
+            Text("Active Output Route", style = typo.body, color = colors.labelPrimary)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                outputRoute.statusSummary,
+                style = typo.footnote,
+                color = if (outputRoute.isBitPerfectActive || outputRoute.offersBitPerfect) colors.systemBlue else colors.labelSecondary,
+            )
         }
         ClassicalDivider(startIndent = 0.dp)
     }

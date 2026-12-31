@@ -18,6 +18,7 @@ import com.classical.clone.data.db.ClassicalDao
 import com.classical.clone.data.db.RecentTrackEntity
 import com.classical.clone.data.remote.AppleMusicMetadataClient
 import com.classical.clone.data.remote.InnerTubeClient
+import com.classical.clone.data.remote.LosslessStreamResolver
 import com.classical.clone.service.ClassicalMediaService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -54,6 +55,7 @@ class ClassicalPlaybackController(
     private val scope: CoroutineScope,
     private val dao: ClassicalDao,
     private val appleClient: AppleMusicMetadataClient,
+    private val isLosslessEnabled: () -> Boolean = { true },
 ) {
     companion object {
         private const val TAG = "ClassicalPlayback"
@@ -125,9 +127,10 @@ class ClassicalPlaybackController(
             _state.update { it.copy(isBuffering = false, isPlaying = false) }
             if (cur != null && retriedTrackId != cur.id) {
                 retriedTrackId = cur.id
-                val skip = lastClientUsed?.let { setOf(it) } ?: emptySet()
-                Log.w(TAG, "Retrying ${cur.title} skipping client $skip")
-                loadAndPlay(cur, skipClients = skip)
+                val failedLossless = lastClientUsed == "LOSSLESS"
+                val skip = lastClientUsed?.takeIf { it != "LOSSLESS" }?.let { setOf(it) } ?: emptySet()
+                Log.w(TAG, "Retrying ${cur.title} (skipLossless=$failedLossless, skipClients=$skip)")
+                loadAndPlay(cur, skipClients = skip, skipLossless = failedLossless)
             }
         }
     }
@@ -449,7 +452,7 @@ class ClassicalPlaybackController(
         }
     }
 
-    private fun loadAndPlay(track: MovementTrack, skipClients: Set<String> = emptySet()) {
+    private fun loadAndPlay(track: MovementTrack, skipClients: Set<String> = emptySet(), skipLossless: Boolean = false) {
         loadJob?.cancel()
         val gen = ++loadGeneration
         loadJob = scope.launch(Dispatchers.Main) {
@@ -476,7 +479,35 @@ class ClassicalPlaybackController(
 
             if (gen != loadGeneration || _state.value.currentTrack?.id != track.id) return@launch
 
+            // Drop 2: Try duration-verified lossless FLAC first when Lossless Audio is enabled
+            val losslessStream = if (
+                track.audioUri.isNullOrBlank() &&
+                isLosslessEnabled() &&
+                !skipLossless
+            ) {
+                LosslessStreamResolver.resolve(
+                    title = track.title,
+                    artist = track.artists.ifBlank { track.composerName },
+                    targetDurationMs = track.durationMs,
+                )
+            } else {
+                null
+            }
+
+            if (gen != loadGeneration || _state.value.currentTrack?.id != track.id) return@launch
+
             val bundle = when {
+                losslessStream != null -> {
+                    lastClientUsed = losslessStream.clientName
+                    StreamBundle(
+                        uri = Uri.parse(losslessStream.url),
+                        codec = losslessStream.codecLabel,
+                        bitrate = losslessStream.bitrateKbps,
+                        sampleRate = losslessStream.sampleRateHz,
+                        lossless = true,
+                        source = losslessStream.sourceName,
+                    )
+                }
                 !effectiveVideoId.isNullOrBlank() -> {
                     val resolved = InnerTubeClient.resolveStream(effectiveVideoId, skipClients = skipClients)
                     if (resolved != null) {

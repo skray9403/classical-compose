@@ -29,6 +29,8 @@ import com.classical.clone.data.remote.InnerTubeClient
 import com.classical.clone.data.remote.LiveHomeFeed
 import com.classical.clone.playback.ClassicalPlaybackController
 import com.classical.clone.playback.PlaybackUiState
+import com.classical.clone.service.AudioOutputRouteState
+import com.classical.clone.service.LosslessOutputMonitor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -136,7 +138,10 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
         viewModelScope,
         dao,
         appleClient,
+        isLosslessEnabled = { _uiState.value.losslessAudioEnabled },
     )
+
+    val outputRoute: StateFlow<AudioOutputRouteState> = LosslessOutputMonitor.state
 
     val playbackState: StateFlow<PlaybackUiState> = playbackController.state
 
@@ -148,6 +153,7 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
     private var restoredInitialPlayer = false
 
     init {
+        LosslessOutputMonitor.init(application.applicationContext)
         observePersistence()
         refreshHomeFeed()
     }

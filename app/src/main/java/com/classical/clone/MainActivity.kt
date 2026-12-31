@@ -115,6 +115,7 @@ private fun ClassicalCloneRoot(
 ) {
     val uiState by vm.uiState.collectAsStateWithLifecycle()
     val playback by vm.playbackState.collectAsStateWithLifecycle()
+    val outputRoute by vm.outputRoute.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -353,8 +354,10 @@ private fun ClassicalCloneRoot(
                 ClassicalRoute.AudioQualitySettings -> {
                     AudioQualitySettingsScreen(
                         uiState = uiState,
+                        outputRoute = outputRoute,
                         onBack = { vm.popBack() },
                         onSetLossless = vm::setLosslessAudio,
+                        onSetBitPerfectUsbDac = vm::setBitPerfectUsbDac,
                         onSetCellular = vm::setCellularStreamingQuality,
                     )
                 }
