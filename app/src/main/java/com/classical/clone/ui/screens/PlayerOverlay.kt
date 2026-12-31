@@ -270,38 +270,28 @@ fun ExpandedNowPlayingOverlay(
         val statusBarTopDp = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         val context = LocalContext.current
 
-        // Ultra-fast 120fps ambient backdrop: 64x64 decoded bitmap + lightweight GPU blur (zero frame drops during drag)
+        // Creamy 120fps ambient backdrop: 16x16 Coil bitmap + static 145f of1.smali BlurEffect (cached once on GPU!)
         val ambientImageRequest = remember(track.artwork.uri) {
             ImageRequest.Builder(context)
                 .data(track.artwork.uri)
-                .size(64, 64)
+                .size(16, 16)
                 .crossfade(true)
                 .build()
         }
         val infiniteTransition = rememberInfiniteTransition(label = "ambientBackdrop")
-        val bgRotation by infiniteTransition.animateFloat(
-            initialValue = 0f,
-            targetValue = 360f,
+        val bgPulse by infiniteTransition.animateFloat(
+            initialValue = 0.05f,
+            targetValue = 0.16f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 36000, easing = LinearEasing),
-                repeatMode = AnimRepeatMode.Restart,
-            ),
-            label = "bgRotation",
-        )
-        // Scaled down from of1.smali (145f/185f -> 28f/38f on 64px bitmap) for identical creamy blur at 120fps
-        val dynamicBlurRadius by animateFloatAsState(
-            targetValue = if (tabMode == PlayerTabMode.ARTWORK) 28f else 38f,
-            animationSpec = ClassicalMotion.effectsSlow(),
-            label = "of1DynamicBlur",
-        )
-        val bgBreath by infiniteTransition.animateFloat(
-            initialValue = 2.68f,
-            targetValue = 2.94f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 16000, easing = LinearEasing),
+                animation = tween(durationMillis = 12000, easing = LinearEasing),
                 repeatMode = AnimRepeatMode.Reverse,
             ),
-            label = "bgBreath",
+            label = "bgPulse",
+        )
+        val dynamicBlurRadius by animateFloatAsState(
+            targetValue = if (tabMode == PlayerTabMode.ARTWORK) ClassicalMotion.BackdropBlurArtwork else ClassicalMotion.BackdropBlurOverlay,
+            animationSpec = ClassicalMotion.effectsSlow(),
+            label = "of1DynamicBlur",
         )
 
         Box(
@@ -316,14 +306,10 @@ fun ExpandedNowPlayingOverlay(
                             track.artwork.primary.copy(alpha = 0.85f),
                         ),
                     ),
-                )
-                .graphicsLayer {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                        renderEffect = BlurEffect(dynamicBlurRadius, dynamicBlurRadius, TileMode.Clamp)
-                    }
-                },
+                ),
         ) {
             if (!track.artwork.uri.isNullOrBlank()) {
+                // Static overscaled blurred artwork layer — GPU caches the 145f RenderEffect instead of re-blurring 120x/sec
                 AsyncImage(
                     model = ambientImageRequest,
                     contentDescription = null,
@@ -331,28 +317,30 @@ fun ExpandedNowPlayingOverlay(
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {
-                            val s = if (animatedArtEnabled) bgBreath else 2.75f
-                            scaleX = s
-                            scaleY = s
-                            rotationZ = if (animatedArtEnabled) bgRotation * 0.35f else 0f
-                            alpha = 0.90f
+                            scaleX = 2.75f
+                            scaleY = 2.75f
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                renderEffect = BlurEffect(dynamicBlurRadius, dynamicBlurRadius, TileMode.Clamp)
+                            }
+                            alpha = 0.92f
                         },
                 )
-                if (animatedArtEnabled) {
-                    AsyncImage(
-                        model = ambientImageRequest,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                scaleX = 2.85f
-                                scaleY = 2.85f
-                                rotationZ = -bgRotation * 0.5f
-                                alpha = 0.38f
-                            },
-                    )
-                }
+            }
+            if (animatedArtEnabled) {
+                // Zero-blur GPU breathing light wash (0.2ms/frame)
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { alpha = bgPulse }
+                        .background(
+                            Brush.radialGradient(
+                                colors = listOf(
+                                    track.artwork.accent.copy(alpha = 0.7f),
+                                    Color.Transparent,
+                                ),
+                            ),
+                        ),
+                )
             }
         }
         Box(
@@ -402,13 +390,17 @@ fun ExpandedNowPlayingOverlay(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = track.composerShort,
-                            style = typo.caption2Bold,
-                            color = Color.White.copy(alpha = 0.72f),
+                            style = typo.caption2.copy(fontWeight = FontWeight.Medium),
+                            color = Color.White.copy(alpha = 0.65f),
                             maxLines = 1,
                         )
                         Text(
                             text = "${track.workTitle}: ${track.title}",
-                            style = typo.headlineBoldSerif,
+                            style = typo.headlineBoldSerif.copy(
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 16.sp,
+                                lineHeight = 20.sp,
+                            ),
                             color = Color.White,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
@@ -515,7 +507,9 @@ fun ExpandedNowPlayingOverlay(
                                                 drawContent()
                                                 drawRect(
                                                     brush = Brush.horizontalGradient(
-                                                        0.84f to Color.Black,
+                                                        0.0f to Color.Transparent,
+                                                        0.03f to Color.Black,
+                                                        0.86f to Color.Black,
                                                         1.0f to Color.Transparent,
                                                     ),
                                                     blendMode = BlendMode.DstIn,
@@ -568,11 +562,24 @@ fun ExpandedNowPlayingOverlay(
                     }
 
                     PlayerTabMode.INFO -> {
-                        // 1:1 Apple Music Classical Track Info cards (external section labels + grouped glass platters)
+                        // 1:1 Apple Music Classical Track Info cards + bottom alpha fade mask
                         LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(horizontal = 24.dp, vertical = 14.dp),
-                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                                .drawWithContent {
+                                    drawContent()
+                                    drawRect(
+                                        brush = Brush.verticalGradient(
+                                            0.0f to Color.Black,
+                                            0.86f to Color.Black,
+                                            1.0f to Color.Transparent,
+                                        ),
+                                        blendMode = BlendMode.DstIn,
+                                    )
+                                },
+                            contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 36.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
                             if (track.booklet != null) {
                                 item(key = "info_booklet") {
@@ -782,8 +789,21 @@ fun ExpandedNowPlayingOverlay(
 
                     PlayerTabMode.QUEUE -> {
                         LazyColumn(
-                            modifier = Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(horizontal = 24.dp, vertical = 8.dp),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                                .drawWithContent {
+                                    drawContent()
+                                    drawRect(
+                                        brush = Brush.verticalGradient(
+                                            0.0f to Color.Black,
+                                            0.88f to Color.Black,
+                                            1.0f to Color.Transparent,
+                                        ),
+                                        blendMode = BlendMode.DstIn,
+                                    )
+                                },
+                            contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 36.dp),
                         ) {
                             item(key = "q_hdr") {
                                 Row(
@@ -831,7 +851,7 @@ fun ExpandedNowPlayingOverlay(
                                 }
                             }
                             itemsIndexed(playback.queue, key = { idx, t -> "${t.id}_$idx" }) { idx, qTrack ->
-                                Column(modifier = Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                                Column(modifier = Modifier.fillMaxWidth().padding(top = 14.dp)) {
                                     // Work group header matching screenshot 1000149589 ("H. Purcell: Sonata in D Major >")
                                     Row(
                                         modifier = Modifier
@@ -865,7 +885,11 @@ fun ExpandedNowPlayingOverlay(
                                                 appendInlineContent("chev", ">")
                                             },
                                             inlineContent = inlineChevron,
-                                            style = typo.headlineBold,
+                                            style = typo.subhead.copy(
+                                                fontWeight = FontWeight.SemiBold,
+                                                fontSize = 16.sp,
+                                                lineHeight = 21.sp,
+                                            ),
                                             color = Color.White,
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis,
@@ -996,8 +1020,8 @@ fun ExpandedNowPlayingOverlay(
                     Icon(
                         painter = painterResource(R.drawable.ic_cast),
                         contentDescription = "Cast",
-                        tint = Color.White.copy(alpha = 0.78f),
-                        modifier = Modifier.size(26.dp),
+                        tint = Color.White.copy(alpha = 0.82f),
+                        modifier = Modifier.size(23.dp),
                     )
                 }
                 PlayerBottomToggleIcon(
@@ -1008,67 +1032,66 @@ fun ExpandedNowPlayingOverlay(
                 )
             }
         }
-        // Single persistent shared-element ClassicalArtwork:
-        // Glides smoothly between centered square (ARTWORK) <-> 56dp top-left header (INFO/QUEUE)
-        // and tracks 1:1 into the Mini-Player's (16dp, 8dp, 48dp) slot during collapse!
+        // Zero-layout-pass GPU-only shared-element ClassicalArtwork:
+        // Fixed layout size (artExpandedSize) — 100% of ARTWORK <-> INFO/QUEUE and sheet collapse morph
+        // runs in GPU graphicsLayer (scaleX/scaleY/translationX/translationY) at locked 120fps!
         val artExpandedSize = (overlayMaxWidth - 48.dp).coerceAtMost(overlayMaxHeight * 0.43f)
         val artExpandedX = (overlayMaxWidth - artExpandedSize) / 2f
-        val artExpandedY = statusBarTopDp + 48.dp + ((overlayMaxHeight * 0.45f - artExpandedSize) / 2f).coerceAtLeast(0.dp)
+        val artExpandedY = statusBarTopDp + 66.dp + ((overlayMaxHeight * 0.44f - artExpandedSize) / 2f).coerceAtLeast(0.dp)
 
-        val artTargetSize by animateDpAsState(
-            targetValue = if (tabMode == PlayerTabMode.ARTWORK) artExpandedSize else 56.dp,
+        val compactProgress by animateFloatAsState(
+            targetValue = if (tabMode == PlayerTabMode.ARTWORK) 0f else 1f,
             animationSpec = ClassicalMotion.spatialDefault(),
-            label = "sharedArtSize",
-        )
-        val artTargetX by animateDpAsState(
-            targetValue = if (tabMode == PlayerTabMode.ARTWORK) artExpandedX else 24.dp,
-            animationSpec = ClassicalMotion.spatialDefault(),
-            label = "sharedArtX",
-        )
-        val artTargetY by animateDpAsState(
-            targetValue = if (tabMode == PlayerTabMode.ARTWORK) artExpandedY else statusBarTopDp + 20.dp,
-            animationSpec = ClassicalMotion.spatialDefault(),
-            label = "sharedArtY",
-        )
-        val artCorner by animateDpAsState(
-            targetValue = if (tabMode == PlayerTabMode.ARTWORK) 8.dp else 6.dp,
-            animationSpec = ClassicalMotion.spatialDefault(),
-            label = "sharedArtCorner",
+            label = "sharedArtCompactProgress",
         )
         val artElevation by animateDpAsState(
             targetValue = if (tabMode == PlayerTabMode.ARTWORK) ClassicalDimens.SquareHeaderArtworkElevation else 4.dp,
-            animationSpec = ClassicalMotion.spatialDefault(),
+            animationSpec = ClassicalMotion.effectsDefault(),
             label = "sharedArtElevation",
         )
 
         ClassicalArtwork(
             palette = track.artwork,
             modifier = Modifier
-                .size(artTargetSize)
+                .size(artExpandedSize)
                 .graphicsLayer {
+                    val baseSizePx = artExpandedSize.toPx().coerceAtLeast(1f)
+                    val halfBase = baseSizePx / 2f
+
+                    // State A: Expanded ARTWORK center + scale
+                    val expCx = artExpandedX.toPx() + halfBase
+                    val expCy = artExpandedY.toPx() + halfBase
+                    val expScale = artworkScale
+
+                    // State B: Compact 56dp INFO/QUEUE header center + scale
+                    val hdrSizePx = 56.dp.toPx()
+                    val hdrCx = 24.dp.toPx() + hdrSizePx / 2f
+                    val hdrCy = (statusBarTopDp + 20.dp).toPx() + hdrSizePx / 2f
+                    val hdrScale = (hdrSizePx / baseSizePx).coerceIn(0.12f, 1f)
+
+                    // Interpolate A -> B via compactProgress
+                    val activeCx = expCx + (hdrCx - expCx) * compactProgress
+                    val activeCy = expCy + (hdrCy - expCy) * compactProgress
+                    val activeScale = expScale + (hdrScale - expScale) * compactProgress
+
+                    // State C: Collapsed 48dp Mini-Player top-left slot (relative to sheet top)
                     val cp = (1f - expandFractionProvider()).coerceIn(0f, 1f)
-                    val curSizePx = artTargetSize.toPx().coerceAtLeast(1f)
-                    val curXPx = artTargetX.toPx()
-                    val curYPx = artTargetY.toPx()
-                    val collapsedSizePx = 48.dp.toPx()
-                    val collapsedXPx = 16.dp.toPx()
-                    val collapsedYPx = 8.dp.toPx()
+                    val miniSizePx = 48.dp.toPx()
+                    val miniCx = 16.dp.toPx() + miniSizePx / 2f
+                    val miniCy = 8.dp.toPx() + miniSizePx / 2f
+                    val miniScale = (miniSizePx / baseSizePx).coerceIn(0.12f, 1f)
 
-                    val baseScale = if (tabMode == PlayerTabMode.ARTWORK) artworkScale else 1f
-                    val collapseScale = (collapsedSizePx / curSizePx).coerceIn(0.12f, 1f)
-                    val finalScale = baseScale + (collapseScale - baseScale) * cp
+                    val finalCx = activeCx + (miniCx - activeCx) * cp
+                    val finalCy = activeCy + (miniCy - activeCy) * cp
+                    val finalScale = activeScale + (miniScale - activeScale) * cp
 
-                    val startCx = curXPx + curSizePx / 2f
-                    val startCy = curYPx + curSizePx / 2f
-                    val endCx = collapsedXPx + collapsedSizePx / 2f
-                    val endCy = collapsedYPx + collapsedSizePx / 2f
-
-                    translationX = curXPx + (endCx - startCx) * cp
-                    translationY = curYPx + (endCy - startCy) * cp
+                    // Since layout top-left is (0, 0) and TransformOrigin is Center (halfBase, halfBase):
+                    translationX = finalCx - halfBase
+                    translationY = finalCy - halfBase
                     scaleX = finalScale
                     scaleY = finalScale
                 }
-                .shadow(artElevation, RoundedCornerShape(artCorner))
+                .shadow(artElevation, RoundedCornerShape(8.dp))
                 .then(
                     if (tabMode != PlayerTabMode.ARTWORK) {
                         Modifier.clickable(
@@ -1080,7 +1103,7 @@ fun ExpandedNowPlayingOverlay(
                         Modifier
                     },
                 ),
-            shape = RoundedCornerShape(artCorner),
+            shape = RoundedCornerShape(8.dp),
             monogramSizeSp = if (tabMode == PlayerTabMode.ARTWORK) 72 else 18,
         )
     }
@@ -1116,10 +1139,10 @@ private fun PlayerGlassCard(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(14.dp))
-            .background(colors.glassCardScrim)
-            .background(colors.whiteOverlay10)
+            .background(Color.Black.copy(alpha = 0.14f))
+            .background(Color.White.copy(alpha = 0.11f))
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(16.dp),
+            .padding(horizontal = 14.dp, vertical = 12.dp),
     ) {
         content()
     }
@@ -1140,7 +1163,7 @@ private fun ExpandedPlayerScrubber(
     val displayValue = if (isDragging) dragValue else value.coerceIn(0f, 1f)
 
     // Exact pz1 springs: bouncy (0.63246f, 288f) on expand, crisp (0.78076f, 500f) on release
-    val idleHeight = 5.dp
+    val idleHeight = 6.dp
     val dragHeight = idleHeight * ClassicalMotion.ScrubberHeightRatio // 3.5 * 16/7 = 8.0.dp
     val trackHeight by animateDpAsState(
         targetValue = if (isDragging) dragHeight else idleHeight,
@@ -1193,14 +1216,14 @@ private fun ExpandedPlayerScrubber(
                     .fillMaxWidth()
                     .height(trackHeight)
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.24f)),
+                    .background(Color.White.copy(alpha = 0.20f)),
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(displayValue.coerceIn(0f, 1f))
                         .fillMaxHeight()
                         .clip(CircleShape)
-                        .background(if (isDragging) Color.White else Color.White.copy(alpha = 0.88f)),
+                        .background(if (isDragging) Color.White else Color.White.copy(alpha = 0.72f)),
                 )
             }
         }

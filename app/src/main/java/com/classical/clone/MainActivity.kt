@@ -330,7 +330,11 @@ private fun ClassicalCloneRoot(
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .navigationBarsPadding()
-                        .padding(bottom = ClassicalDimens.BottomBarHeight),
+                        .padding(bottom = ClassicalDimens.BottomBarHeight)
+                        .graphicsLayer {
+                            // Hide Mini-Player while sheet is open/collapsing so only ONE artwork is ever visible
+                            alpha = ((0.14f - expandFractionProvider()) / 0.14f).coerceIn(0f, 1f)
+                        },
                 ) {
                     ClassicalMiniPlayer(
                         playback = playback,
@@ -463,7 +467,7 @@ private fun ClassicalCloneRoot(
                     modifier = Modifier.graphicsLayer {
                         translationY = sheetOffsetY.value
                         val ef = expandFractionProvider()
-                        alpha = ((ef - 0.08f) / 0.14f).coerceIn(0f, 1f)
+                        alpha = ((ef - 0.04f) / 0.12f).coerceIn(0f, 1f)
                     },
                 )
                 }
@@ -476,7 +480,9 @@ private fun ClassicalCloneRoot(
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .graphicsLayer {
-                            translationY = expandFractionProvider() * navBarSlidePx
+                            // Finish nav bar slide-up by ef=0.14f so no gap ever opens below Mini-Player
+                            val navT = ((expandFractionProvider() - 0.14f) / 0.86f).coerceIn(0f, 1f)
+                            translationY = navT * navBarSlidePx
                         }
                         .background(colors.navBarBackground)
                         .navigationBarsPadding(),
