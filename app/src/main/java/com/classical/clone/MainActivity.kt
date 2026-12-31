@@ -94,6 +94,8 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.RectangleShape
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -156,7 +158,7 @@ private fun ClassicalCloneRoot(
         val typo = LocalClassicalTypography.current
         val density = LocalDensity.current
         val route = uiState.currentRoute
-        val hideChrome = route is ClassicalRoute.BookletViewer || route is ClassicalRoute.Settings || route is ClassicalRoute.AudioQualitySettings
+        val hideChrome = route is ClassicalRoute.BookletViewer || route is ClassicalRoute.Settings || route is ClassicalRoute.AudioQualitySettings || uiState.isSearchActive
 
         BoxWithConstraints(
             modifier = Modifier
@@ -501,6 +503,9 @@ private fun ClassicalCloneRoot(
                     onMessage = vm::showMessage,
                     modifier = Modifier.graphicsLayer {
                         translationY = sheetOffsetY.value
+                        val ef = expandFractionProvider()
+                        shape = if (ef < 0.985f) RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp) else RectangleShape
+                        clip = true
                     },
                 )
                 }
@@ -513,8 +518,8 @@ private fun ClassicalCloneRoot(
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .graphicsLayer {
-                            // Matches Apple filmstrip (1000150077 -> 1000150075): peeks at ef=0.72, settled by ef=0.25
-                            val navT = ((expandFractionProvider() - 0.25f) / 0.47f).coerceIn(0f, 1f)
+                            // Matches Apple video (1000150148.mp4 1.12s-1.38s & 4.62s-4.75s): enters in bottom third
+                            val navT = ((expandFractionProvider() - 0.04f) / 0.32f).coerceIn(0f, 1f)
                             translationY = navT * navBarSlidePx
                         }
                         .background(colors.navBarBackground)

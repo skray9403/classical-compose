@@ -116,6 +116,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import com.classical.clone.ui.components.classicalPressScale
 import com.classical.clone.ui.components.classicalRowPress
 import androidx.compose.runtime.LaunchedEffect
+import kotlin.math.pow
 
 // Exact 64.0dp Mini-Player docked directly above the 80dp bottom nav bar, with 1:1 drag-up gesture
 @Composable
@@ -274,10 +275,11 @@ fun ExpandedNowPlayingOverlay(
         )
     }
 
-    // Staggered Apple Music Classical fade curves (1000150077 -> 1000150076)
-    val metaAlphaProvider = { ((expandFractionProvider() - 0.52f) / 0.38f).coerceIn(0f, 1f) }
-    val controlsAlphaProvider = { ((expandFractionProvider() - 0.42f) / 0.36f).coerceIn(0f, 1f) }
-    val miniVeilAlphaProvider = { ((0.32f - expandFractionProvider()) / 0.30f).coerceIn(0f, 1f) }
+    // Exact Apple Music Classical video fade curves (1000150148.mp4 1.25s-1.50s & 4.50s-4.75s)
+    // Metadata & transport stay visible down into the bottom third, fading cleanly right before landing
+    val metaAlphaProvider = { ((expandFractionProvider() - 0.14f) / 0.28f).coerceIn(0f, 1f) }
+    val controlsAlphaProvider = { ((expandFractionProvider() - 0.10f) / 0.26f).coerceIn(0f, 1f) }
+    val miniVeilAlphaProvider = { ((0.24f - expandFractionProvider()) / 0.22f).coerceIn(0f, 1f) }
     val miniContentAlphaProvider = { ((0.14f - expandFractionProvider()) / 0.14f).coerceIn(0f, 1f) }
 
     BoxWithConstraints(
@@ -290,6 +292,19 @@ fun ExpandedNowPlayingOverlay(
         val overlayMaxHeight = maxHeight
         val statusBarTopDp = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         val context = LocalContext.current
+
+        // Single synchronized progress clock (0f = ARTWORK, 1f = INFO/LISTENING_GUIDE/QUEUE)
+        val compactProgress by animateFloatAsState(
+            targetValue = if (tabMode == PlayerTabMode.ARTWORK) 0f else 1f,
+            animationSpec = ClassicalMotion.spatialDefault(),
+            label = "sharedArtCompactProgress",
+        )
+        var lastOverlayMode by remember { mutableStateOf(PlayerTabMode.INFO) }
+        LaunchedEffect(tabMode) {
+            if (tabMode != PlayerTabMode.ARTWORK) {
+                lastOverlayMode = tabMode
+            }
+        }
 
         // Creamy 120fps ambient backdrop: 16x16 Coil bitmap + static 145f of1.smali BlurEffect (cached once on GPU!)
         val ambientImageRequest = remember(track.artwork.uri) {
@@ -441,16 +456,18 @@ fun ExpandedNowPlayingOverlay(
                     .then(dragGestureModifier),
             )
 
-            AnimatedVisibility(
-                visible = tabMode != PlayerTabMode.ARTWORK,
-                enter = expandVertically(animationSpec = ClassicalMotion.spatialDefault()) + fadeIn(animationSpec = ClassicalMotion.effectsDefault()),
-                exit = shrinkVertically(animationSpec = ClassicalMotion.spatialFast()) + fadeOut(animationSpec = ClassicalMotion.effectsFast()),
-            ) {
-                // Compact 56dp header when Info / Listening Guide / Queue is open
+            // Compact 56dp header driven by the exact same compactProgress clock (zero early vanish)
+            val compactHeaderHeight = (68.dp * compactProgress)
+            if (compactProgress > 0.01f) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .graphicsLayer { alpha = metaAlphaProvider() }
+                        .height(compactHeaderHeight)
+                        .graphicsLayer {
+                            val hdrAlpha = ((compactProgress - 0.35f) / 0.65f).coerceIn(0f, 1f)
+                            alpha = hdrAlpha * metaAlphaProvider()
+                            translationY = (1f - compactProgress) * 44.dp.toPx()
+                        }
                         .then(dragGestureModifier)
                         .padding(horizontal = 24.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -519,34 +536,28 @@ fun ExpandedNowPlayingOverlay(
                 }
             }
 
-            // Center Mode Switcher (Artwork / Info / Listening Guide / Queue) with fluid spring slide + fade
-            AnimatedContent(
-                targetState = tabMode,
-                transitionSpec = {
-                    (fadeIn(animationSpec = ClassicalMotion.effectsDefault()) +
-                        slideInVertically(animationSpec = ClassicalMotion.spatialDefault()) { it / 16 }) togetherWith
-                        fadeOut(animationSpec = ClassicalMotion.effectsFast())
-                },
-                modifier = Modifier.weight(1f),
-                label = "playerModeContent",
-            ) { mode ->
-                when (mode) {
-                    PlayerTabMode.ARTWORK -> {
-                        Column(
-                            modifier = Modifier.fillMaxSize(),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
+            // Synchronized Center Area: Expanded Metadata & Info/Queue driven by one compactProgress clock
+            // Zero artwork/card overlap, zero 1-line flicker, zero empty-screen gap!
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                // Expanded Metadata block (glides smoothly up and fades into compact header as compactProgress -> 1)
+                if (compactProgress < 0.99f) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                val expMetaAlpha = ((0.62f - compactProgress) / 0.62f).coerceIn(0f, 1f)
+                                alpha = expMetaAlpha * metaAlphaProvider()
+                                translationY = -compactProgress * 120.dp.toPx()
+                            },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Bottom,
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = ClassicalDimens.PlayerMetaSideMargin),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            // Center artwork space occupied by the single persistent morphing ClassicalArtwork overlay
-                            Spacer(modifier = Modifier.weight(1f))
-                            // Metadata block at exact 32dp side margins (New York Serif Semibold title + translucent pill buttons)
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .graphicsLayer { alpha = metaAlphaProvider() }
-                                    .padding(horizontal = ClassicalDimens.PlayerMetaSideMargin),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = track.composerShort,
@@ -622,11 +633,28 @@ fun ExpandedNowPlayingOverlay(
                                     )
                                 }
                             }
-                            Spacer(Modifier.height(14.dp))
-                        }
+                        Spacer(Modifier.height(14.dp))
                     }
+                }
 
-                    PlayerTabMode.INFO -> {
+                // Info / Listening Guide / Queue panel: stays invisible & pushed down until artwork clears (compactProgress > 0.35)
+                if (compactProgress > 0.01f) {
+                    AnimatedContent(
+                        targetState = lastOverlayMode,
+                        transitionSpec = {
+                            fadeIn(animationSpec = tween(160)) togetherWith fadeOut(animationSpec = tween(120))
+                        },
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                val panelAlpha = ((compactProgress - 0.35f) / 0.65f).coerceIn(0f, 1f)
+                                alpha = panelAlpha * metaAlphaProvider()
+                                translationY = (1f - compactProgress) * 140.dp.toPx()
+                            },
+                        label = "playerOverlayPanel",
+                    ) { mode ->
+                        when (mode) {
+                            PlayerTabMode.ARTWORK, PlayerTabMode.INFO -> {
                         // 1:1 Apple Music Classical Track Info cards + bottom alpha fade mask
                         LazyColumn(
                             modifier = Modifier
@@ -1017,6 +1045,8 @@ fun ExpandedNowPlayingOverlay(
                         }
                     }
                 }
+                }
+            }
             }
 
             // Exact pz1 scrubber (16f/7f thickness multiplier + 1.05f scale on bar & timecodes), smoothly animated for Queue mode
@@ -1119,11 +1149,6 @@ fun ExpandedNowPlayingOverlay(
         val artExpandedX = (overlayMaxWidth - artExpandedSize) / 2f
         val artExpandedY = statusBarTopDp + 66.dp + ((overlayMaxHeight * 0.44f - artExpandedSize) / 2f).coerceAtLeast(0.dp)
 
-        val compactProgress by animateFloatAsState(
-            targetValue = if (tabMode == PlayerTabMode.ARTWORK) 0f else 1f,
-            animationSpec = ClassicalMotion.spatialDefault(),
-            label = "sharedArtCompactProgress",
-        )
         val artElevation by animateDpAsState(
             targetValue = if (tabMode == PlayerTabMode.ARTWORK) ClassicalDimens.SquareHeaderArtworkElevation else 4.dp,
             animationSpec = ClassicalMotion.effectsDefault(),
@@ -1154,8 +1179,9 @@ fun ExpandedNowPlayingOverlay(
                     val activeCy = expCy + (hdrCy - expCy) * compactProgress
                     val activeScale = expScale + (hdrScale - expScale) * compactProgress
 
-                    // State C: Collapsed 48dp Mini-Player top-left slot (relative to sheet top)
-                    val cp = (1f - expandFractionProvider()).coerceIn(0f, 1f)
+                    // State C: Collapsed 48dp Mini-Player top-left slot (eased-out diagonal flight matching 1000150148.mp4)
+                    val cpRaw = (1f - expandFractionProvider()).coerceIn(0f, 1f)
+                    val cp = 1f - (1f - cpRaw).pow(1.45f)
                     val miniSizePx = 48.dp.toPx()
                     val miniCx = 16.dp.toPx() + miniSizePx / 2f
                     val miniCy = 8.dp.toPx() + miniSizePx / 2f
