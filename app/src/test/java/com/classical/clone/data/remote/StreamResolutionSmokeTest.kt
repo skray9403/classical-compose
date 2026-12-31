@@ -1,12 +1,10 @@
 package com.classical.clone.data.remote
 
-import com.grack.nanojson.JsonParser
 import kotlinx.coroutines.runBlocking
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -49,7 +47,7 @@ class StreamResolutionSmokeTest {
         val np = NewPipeStreamResolver.resolve(videoId)
         println("[CLOUD-SMOKE] NewPipe($videoId) -> ${if (np != null) "${np.codecLabel} ${np.bitrateKbps}kbps" else "NULL (err=${NewPipeStreamResolver.lastError})"}")
 
-        // 2. Test direct IOS 20.10.4 /player using nanojson (bypassing android.jar stub org.json)
+        // 2. Test direct IOS 20.10.4 /player directly (independent of android.jar stub org.json)
         val payload = """{"context":{"client":{"clientName":"IOS","clientVersion":"20.10.4","deviceMake":"Apple","deviceModel":"iPhone16,2","osName":"iOS","osVersion":"18.3.2","hl":"en","gl":"US"}},"videoId":"$videoId","contentCheckOk":true,"racyCheckOk":true}"""
         val req = Request.Builder()
             .url("https://www.youtube.com/youtubei/v1/player?prettyPrint=false")
@@ -60,25 +58,13 @@ class StreamResolutionSmokeTest {
         var directUrl: String? = null
         http.newCall(req).execute().use { resp ->
             val body = resp.body?.string().orEmpty()
-            val root = JsonParser.`object`().from(body)
-            val status = root.getObject("playabilityStatus")?.getString("status")
-            val reason = root.getObject("playabilityStatus")?.getString("reason")
-            val formats = root.getObject("streamingData")?.getArray("adaptiveFormats")
-            var audioCount = 0
-            if (formats != null) {
-                for (i in 0 until formats.size) {
-                    val fmt = formats.getObject(i) ?: continue
-                    val mime = fmt.getString("mimeType", "")
-                    val u = fmt.getString("url", "")
-                    if (mime.startsWith("audio/") && u.isNotBlank()) {
-                        audioCount++
-                        if (directUrl == null || fmt.getInt("itag") == 140) {
-                            directUrl = u
-                        }
-                    }
-                }
-            }
-            println("[CLOUD-SMOKE] Direct IOS 20.10.4($videoId) -> HTTP=${resp.code} status=$status reason=$reason audioUrls=$audioCount")
+            val status = Regex(""status":"([^"]+)"").find(body)?.groupValues?.getOrNull(1)
+            val reason = Regex(""reason":"([^"]+)"").find(body)?.groupValues?.getOrNull(1)
+            val urlMatches = Regex(""url":"(https://[^"]+googlevideo\.com[^"]+)"").findAll(body)
+                .map { it.groupValues[1].replace("\\u0026", "&") }
+                .toList()
+            directUrl = urlMatches.firstOrNull { it.contains("mime=audio") } ?: urlMatches.firstOrNull()
+            println("[CLOUD-SMOKE] Direct IOS 20.10.4($videoId) -> HTTP=${resp.code} status=$status reason=$reason audioUrls=${urlMatches.size}")
         }
 
         val winnerUrl = directUrl ?: np?.url
@@ -95,7 +81,6 @@ class StreamResolutionSmokeTest {
                 assertTrue("Expected >= 1024 audio bytes but got ${bytes.size}", bytes.size >= 1024)
             }
         } else {
-            // If GitHub Actions Azure datacenter IP is bot-blocked by YouTube, fail clearly with the exact reason
             println("[CLOUD-SMOKE] Neither Direct IOS nor NewPipe returned a stream on Azure runner IP (NewPipe err=${NewPipeStreamResolver.lastError})")
             assertNotNull("Expected either Direct IOS or NewPipe to resolve on cloud runner (NewPipe err=${NewPipeStreamResolver.lastError})", winnerUrl)
         }
