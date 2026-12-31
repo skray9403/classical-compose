@@ -105,6 +105,9 @@ import com.classical.clone.ui.components.ClassicalArtwork
 import com.classical.clone.ui.components.ClassicalDivider
 import com.classical.clone.ui.components.ClassicalPressIconButton
 import com.classical.clone.ui.components.SweptLyricsPanel
+import com.classical.clone.data.remote.AppleMotionPosterClient
+import com.classical.clone.data.remote.MotionPosterResult
+import com.classical.clone.ui.components.MotionPosterVideo
 import com.classical.clone.ui.components.rememberExtractedBackdropPalette
 import com.classical.clone.ui.components.formatTimecode
 import com.classical.clone.ui.theme.ClassicalDimens
@@ -347,12 +350,26 @@ fun ExpandedNowPlayingOverlay(
             label = "scrimBottomColor",
         )
 
+        var motionPoster by remember(track.id) { mutableStateOf<MotionPosterResult?>(null) }
+        LaunchedEffect(track.id, animatedArtEnabled) {
+            motionPoster = if (animatedArtEnabled && !track.isLocal) {
+                AppleMotionPosterClient.resolve(
+                    title = track.title,
+                    artist = track.artists.ifBlank { track.composerName },
+                    album = track.workTitle,
+                )
+            } else {
+                null
+            }
+        }
+        val activeHeroVideoUrl = motionPoster?.tallMp4Url ?: motionPoster?.squareMp4Url
+
         // Apple Music adaptive presentation: full-bleed top hero for streamed/editorial tracks when
-        // Animated Art is enabled; crisp 1:1 rounded square card for classical guided/local tracks.
+        // Animated Art is enabled (or when a tall motion poster exists); 1:1 square for classical/local tracks.
         val useFullBleedArt = animatedArtEnabled &&
             !track.isLocal &&
-            !track.artwork.uri.isNullOrBlank() &&
-            track.listeningGuide.isEmpty()
+            (!track.artwork.uri.isNullOrBlank() || activeHeroVideoUrl != null) &&
+            (track.listeningGuide.isEmpty() || motionPoster?.tallMp4Url != null)
 
         val infiniteTransition = rememberInfiniteTransition(label = "ambientBackdrop")
         val bgPulseState = infiniteTransition.animateFloat(
@@ -394,9 +411,10 @@ fun ExpandedNowPlayingOverlay(
                 )
             }
 
-            // Full-bleed edge-to-edge top hero artwork melting seamlessly into extracted dominantBgColor
+            // Full-bleed edge-to-edge top hero (Apple Music Motion Poster + static fallback)
+            // Uses BlendMode.DstIn alpha feathering so the bottom dissolves to 0% alpha with ZERO seam!
             if (useFullBleedArt) {
-                val heroHeight = overlayMaxHeight * 0.59f
+                val heroHeight = overlayMaxHeight * 0.62f
                 val fullBleedRequest = remember(track.artwork.uri) {
                     ImageRequest.Builder(context)
                         .data(track.artwork.uri)
@@ -409,20 +427,44 @@ fun ExpandedNowPlayingOverlay(
                         .fillMaxWidth()
                         .height(heroHeight)
                         .graphicsLayer {
+                            compositingStrategy = CompositingStrategy.Offscreen
                             val cpVal = compactProgressState.value
                             val heroAlpha = ((0.65f - cpVal) / 0.65f).coerceIn(0f, 1f) * metaAlphaProvider()
                             alpha = heroAlpha
-                            val subtleScale = 1.0f + (1.0f - artworkScaleState.value) * 0.18f
+                            val subtleScale = 1.0f + (1.0f - artworkScaleState.value) * 0.14f
                             scaleX = subtleScale
                             scaleY = subtleScale
+                        }
+                        .drawWithContent {
+                            drawContent()
+                            drawRect(
+                                brush = Brush.verticalGradient(
+                                    0.00f to Color.Black,
+                                    0.50f to Color.Black,
+                                    0.68f to Color.Black.copy(alpha = 0.72f),
+                                    0.83f to Color.Black.copy(alpha = 0.28f),
+                                    0.94f to Color.Black.copy(alpha = 0.05f),
+                                    1.00f to Color.Transparent,
+                                ),
+                                blendMode = BlendMode.DstIn,
+                            )
                         },
                 ) {
-                    AsyncImage(
-                        model = fullBleedRequest,
-                        contentDescription = track.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
+                    if (!track.artwork.uri.isNullOrBlank()) {
+                        AsyncImage(
+                            model = fullBleedRequest,
+                            contentDescription = track.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                    if (activeHeroVideoUrl != null) {
+                        MotionPosterVideo(
+                            videoUrl = activeHeroVideoUrl,
+                            isActive = tabMode == PlayerTabMode.ARTWORK && playback.isPlaying,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                     // Subtle top status-bar legibility veil
                     Box(
                         modifier = Modifier
@@ -433,22 +475,6 @@ fun ExpandedNowPlayingOverlay(
                                 Brush.verticalGradient(
                                     0.0f to Color.Black.copy(alpha = 0.34f),
                                     1.0f to Color.Transparent,
-                                ),
-                            ),
-                    )
-                    // Seamless multi-stop bottom feather melting artwork into extracted dominantBgColor
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .fillMaxHeight(0.56f)
-                            .background(
-                                Brush.verticalGradient(
-                                    0.00f to Color.Transparent,
-                                    0.35f to dominantBgColor.copy(alpha = 0.36f),
-                                    0.68f to dominantBgColor.copy(alpha = 0.82f),
-                                    0.90f to dominantBgColor.copy(alpha = 0.97f),
-                                    1.00f to dominantBgColor,
                                 ),
                             ),
                     )

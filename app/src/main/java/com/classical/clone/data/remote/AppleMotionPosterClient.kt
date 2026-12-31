@@ -1,0 +1,360 @@
+package com.classical.clone.data.remote
+
+import android.util.Log
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONObject
+import java.util.Base64
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+
+data class MotionPosterResult(
+    val tallMp4Url: String? = null,
+    val squareMp4Url: String? = null,
+) {
+    val hasAny: Boolean get() = !tallMp4Url.isNullOrBlank() || !squareMp4Url.isNullOrBlank()
+}
+
+/**
+ * Apple Music real Animated Artwork (Motion Poster) resolver ported from Laya's
+ * AppleMusicCanvas + AppleClip (GPL-3.0):
+ *  1. Scrapes the anonymous Apple Music web player JWT token (cached until expiry).
+ *  2. Queries amp-api.music.apple.com for `editorialVideo` (motionDetailTall + motionDetailSquare).
+ *  3. Flattens Apple's single-file HLS `.m3u8` into a direct H.264 `.mp4` URL playable by ExoPlayer
+ *     with zero extra HLS dependency.
+ */
+object AppleMotionPosterClient {
+    private const val TAG = "AppleMotionPoster"
+    private const val AMP_BASE = "https://amp-api.music.apple.com/v1/catalog"
+    private const val WEB_PLAYER = "https://music.apple.com/us/browse"
+    private const val UA = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
+    private const val TOKEN_RETRY_MS = 30L * 60_000L
+    private const val MAX_WIDTH = 1080
+
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(6, TimeUnit.SECONDS)
+        .readTimeout(8, TimeUnit.SECONDS)
+        .followRedirects(true)
+        .build()
+
+    private val cache = ConcurrentHashMap<String, MotionPosterResult>()
+    private val tokenLock = Any()
+    private val rejectedTokens = mutableSetOf<String>()
+
+    @Volatile
+    private var cachedToken: String? = null
+
+    @Volatile
+    private var tokenExpiresAtMs: Long = 0L
+
+    @Volatile
+    private var retryTokenAfterMs: Long = 0L
+
+    private val scriptRegex = Regex("""/assets/index(?:-legacy)?[~-][A-Za-z0-9_-]+\.js""")
+    private val jwtRegex = Regex("""ey[A-Za-z0-9_-]+\.ey[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+""")
+    private val expRegex = Regex(""""exp"\s*:\s*(\d+)""")
+    private val resRegex = Regex("""RESOLUTION=(\d+)x\d+""")
+    private val bwRegex = Regex("""(?<![-_A-Z])BANDWIDTH=(\d+)""")
+    private val mapUriRegex = Regex("""#EXT-X-MAP:URI="([^"]+)"""")
+    private val parenRegex = Regex("""\s*[\[(][^)\]]*[\])]""")
+    private val nonAlnumRegex = Regex("""[^\p{L}\p{N}\s]""")
+
+    private val compilationMarkers = listOf(
+        "playlist", "set list", "essentials", "dj mix", "mixed",
+        "apple music", "today's hits", "session",
+    )
+
+    suspend fun resolve(
+        title: String,
+        artist: String,
+        album: String? = null,
+    ): MotionPosterResult? = withContext(Dispatchers.IO) {
+        val cleanTitle = title.trim()
+        val cleanArtist = artist.trim()
+        if (cleanTitle.isBlank()) return@withContext null
+
+        val key = "${cleanTitle.lowercase(Locale.ROOT)}|${cleanArtist.lowercase(Locale.ROOT)}"
+        cache[key]?.let { return@withContext it.takeIf { r -> r.hasAny } }
+
+        val resolved = runCatching {
+            fetchMotionPoster(cleanTitle, cleanArtist, album?.trim())
+        }.getOrNull() ?: MotionPosterResult()
+
+        cache[key] = resolved
+        resolved.takeIf { it.hasAny }
+    }
+
+    private fun fetchMotionPoster(
+        title: String,
+        artist: String,
+        album: String?,
+    ): MotionPosterResult? {
+        val bearer = getWebPlayerToken() ?: return null
+        val storefront = Locale.getDefault().country.lowercase(Locale.ROOT)
+            .takeIf { it.length == 2 } ?: "us"
+
+        val term = buildString {
+            if (artist.isNotBlank() && !title.contains(artist, ignoreCase = true)) {
+                append(artist).append(' ')
+            }
+            append(title)
+            if (!album.isNullOrBlank() &&
+                !title.contains(album, ignoreCase = true) &&
+                !album.equals("Single", ignoreCase = true)
+            ) {
+                append(' ').append(album)
+            }
+        }.trim()
+
+        val searchUrl = "$AMP_BASE/$storefront/search".toHttpUrl().newBuilder()
+            .addQueryParameter("term", term)
+            .addQueryParameter("types", "songs")
+            .addQueryParameter("limit", "8")
+            .addQueryParameter("extend", "editorialVideo")
+            .addQueryParameter("include", "albums")
+            .build()
+            .toString()
+
+        val body = ampGet(searchUrl, bearer) ?: return null
+        val hits = runCatching {
+            JSONObject(body)
+                .optJSONObject("results")
+                ?.optJSONObject("songs")
+                ?.optJSONArray("data")
+        }.getOrNull() ?: return null
+
+        val ranked = mutableListOf<Pair<Int, JSONObject>>()
+        for (i in 0 until hits.length()) {
+            val song = hits.optJSONObject(i) ?: continue
+            val sc = scoreHit(song, title, artist, album) ?: continue
+            if (sc >= 10) ranked.add(sc to song)
+        }
+        ranked.sortByDescending { it.first }
+
+        for ((_, song) in ranked) {
+            val attrs = song.optJSONObject("attributes") ?: continue
+            val inlineVideo = attrs.optJSONObject("editorialVideo")
+            if (inlineVideo != null) {
+                extractMotionResult(inlineVideo)?.let { return it }
+            }
+
+            val albumId = extractAlbumId(song) ?: continue
+            val albumUrl = "$AMP_BASE/$storefront/albums/$albumId".toHttpUrl().newBuilder()
+                .addQueryParameter("extend", "editorialVideo")
+                .build()
+                .toString()
+            val albumBody = ampGet(albumUrl, bearer) ?: continue
+            val albumObj = runCatching {
+                JSONObject(albumBody).optJSONArray("data")?.optJSONObject(0)
+            }.getOrNull() ?: continue
+            val albumAttrs = albumObj.optJSONObject("attributes") ?: continue
+            val albumName = albumAttrs.optString("name", "")
+            if (isCompilation(albumName)) continue
+            val albumVideo = albumAttrs.optJSONObject("editorialVideo") ?: continue
+            extractMotionResult(albumVideo)?.let {
+                Log.d(TAG, "Resolved Apple Music motion poster for '$title' (album=$albumName)")
+                return it
+            }
+        }
+        return null
+    }
+
+    private fun extractMotionResult(video: JSONObject): MotionPosterResult? {
+        fun link(key: String): String? {
+            val asset = video.optJSONObject(key) ?: return null
+            return listOf("video", "videoUrl", "hlsUrl", "url")
+                .firstNotNullOfOrNull { k -> asset.optString(k, "").takeIf { it.isNotBlank() } }
+        }
+
+        val tallRaw = link("motionDetailTall") ?: link("motionTallVideo3x4")
+        val squareRaw = link("motionDetailSquare") ?: link("motionSquareVideo1x1") ?: link("motionDetailRaw")
+        val tallMp4 = tallRaw?.let { flattenHlsToMp4(it) }
+        val squareMp4 = squareRaw?.let { flattenHlsToMp4(it) }
+        if (tallMp4 == null && squareMp4 == null) return null
+        return MotionPosterResult(tallMp4Url = tallMp4, squareMp4Url = squareMp4)
+    }
+
+    private fun flattenHlsToMp4(url: String): String? {
+        val clean = url.substringBefore('?').substringBefore('#').lowercase(Locale.ROOT)
+        if (!clean.endsWith(".m3u8")) return url
+        return runCatching {
+            val master = plainGet(url) ?: return null
+            val variantUrl = pickH264Variant(master, url) ?: return null
+            val media = plainGet(variantUrl) ?: return null
+            extractSingleMp4(media, variantUrl)
+        }.getOrNull()
+    }
+
+    private fun pickH264Variant(master: String, masterUrl: String): String? {
+        val lines = master.lines().map { it.trim() }
+        val variants = mutableListOf<Triple<String, Int, Long>>()
+        for (i in lines.indices) {
+            val info = lines[i]
+            if (!info.startsWith("#EXT-X-STREAM-INF:")) continue
+            val uri = lines.getOrNull(i + 1)?.takeIf { it.isNotEmpty() && !it.startsWith("#") } ?: continue
+            if (!info.contains("avc1")) continue
+            val width = resRegex.find(info)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: continue
+            val bw = bwRegex.find(info)?.groupValues?.getOrNull(1)?.toLongOrNull() ?: 0L
+            variants.add(Triple(resolveRelative(uri, masterUrl), width, bw))
+        }
+        val fits = variants.filter { it.second <= MAX_WIDTH }
+        val chosen = fits.maxWithOrNull(compareBy({ it.second }, { it.third }))
+            ?: variants.minByOrNull { it.second }
+        return chosen?.first
+    }
+
+    private fun extractSingleMp4(media: String, mediaUrl: String): String? {
+        val init = mapUriRegex.find(media)?.groupValues?.getOrNull(1) ?: return null
+        val segments = media.lines()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && !it.startsWith("#") }
+            .distinct()
+        if (segments.isEmpty() || segments.any { it != init }) return null
+        return resolveRelative(init, mediaUrl)
+    }
+
+    private fun resolveRelative(uri: String, base: String): String =
+        if (uri.startsWith("http://") || uri.startsWith("https://")) uri
+        else base.substringBefore('?').substringBeforeLast('/') + "/" + uri
+
+    private fun scoreHit(song: JSONObject, title: String, artist: String, album: String?): Int? {
+        val attrs = song.optJSONObject("attributes") ?: return null
+        val hitName = attrs.optString("name", "")
+        val hitArtist = attrs.optString("artistName", "")
+        val hitAlbum = attrs.optString("albumName", "")
+        if (isCompilation(hitName) || isCompilation(hitAlbum)) return null
+
+        val wantArtist = normalize(artist)
+        val gotArtist = normalize(hitArtist)
+        if (wantArtist.isNotBlank() && gotArtist.isNotBlank()) {
+            val primaryWant = wantArtist.split(" ", ",", "&").firstOrNull { it.length >= 3 } ?: wantArtist
+            if (!gotArtist.contains(primaryWant) && !wantArtist.contains(gotArtist)) return null
+        }
+
+        var score = 10
+        val wantTitle = normalize(title)
+        val gotTitle = normalize(hitName)
+        score += when {
+            gotTitle == wantTitle -> 15
+            gotTitle.contains(wantTitle) || wantTitle.contains(gotTitle) -> 8
+            else -> -12
+        }
+
+        if (!album.isNullOrBlank() && hitAlbum.isNotBlank()) {
+            val wa = normalize(album)
+            val ga = normalize(hitAlbum)
+            if (ga == wa) score += 15 else if (ga.contains(wa) || wa.contains(ga)) score += 7
+        }
+        return score
+    }
+
+    private fun extractAlbumId(song: JSONObject): String? {
+        val relId = song.optJSONObject("relationships")
+            ?.optJSONObject("albums")
+            ?.optJSONArray("data")
+            ?.optJSONObject(0)
+            ?.optString("id", "")
+            ?.takeIf { it.isNotBlank() && !it.startsWith("pl.") }
+        if (relId != null) return relId
+
+        val webUrl = song.optJSONObject("attributes")?.optString("url", "").orEmpty()
+        return webUrl.substringAfter("/album/", "")
+            .substringBefore("?")
+            .substringAfterLast("/")
+            .takeIf { it.isNotBlank() && it.all(Char::isDigit) }
+    }
+
+    private fun getWebPlayerToken(): String? = synchronized(tokenLock) {
+        val now = System.currentTimeMillis()
+        cachedToken?.let { if (now < tokenExpiresAtMs - 60_000L) return@synchronized it }
+        if (now < retryTokenAfterMs) return@synchronized null
+
+        val html = plainGet(WEB_PLAYER) ?: run {
+            retryTokenAfterMs = now + TOKEN_RETRY_MS
+            return@synchronized null
+        }
+        val scripts = scriptRegex.findAll(html).map { it.value }.distinct().toList()
+        for (path in scripts) {
+            val js = plainGet("https://music.apple.com$path") ?: continue
+            val candidates = jwtRegex.findAll(js)
+                .map { it.value }
+                .distinct()
+                .filter { it !in rejectedTokens }
+                .mapNotNull { jwt -> jwtExpiryMs(jwt)?.let { jwt to it } }
+                .filter { it.second > now }
+                .toList()
+            if (candidates.isEmpty()) continue
+
+            val (jwt, expMs) = candidates.firstOrNull { isWebPlayerJwt(it.first) } ?: candidates.first()
+            cachedToken = jwt
+            tokenExpiresAtMs = expMs
+            Log.d(TAG, "Scraped Apple Music web player token cleanly")
+            return@synchronized jwt
+        }
+        retryTokenAfterMs = now + TOKEN_RETRY_MS
+        null
+    }
+
+    private fun isWebPlayerJwt(jwt: String): Boolean = runCatching {
+        val parts = jwt.split(".")
+        val header = decodeB64Url(parts[0])
+        val payload = decodeB64Url(parts[1])
+        header.contains("WebPlayKid") || payload.contains("AMPWebPlay")
+    }.getOrDefault(false)
+
+    private fun jwtExpiryMs(jwt: String): Long? = runCatching {
+        val payload = decodeB64Url(jwt.split(".")[1])
+        expRegex.find(payload)?.groupValues?.getOrNull(1)?.toLongOrNull()?.times(1000L)
+    }.getOrNull()
+
+    private fun decodeB64Url(part: String): String =
+        String(Base64.getUrlDecoder().decode(part), Charsets.UTF_8)
+
+    private fun plainGet(url: String): String? = runCatching {
+        val req = Request.Builder().url(url).header("User-Agent", UA).build()
+        client.newCall(req).execute().use { resp ->
+            if (resp.isSuccessful) resp.body?.string() else null
+        }
+    }.getOrNull()
+
+    private fun ampGet(url: String, bearer: String): String? = runCatching {
+        val req = Request.Builder()
+            .url(url)
+            .header("User-Agent", UA)
+            .header("Authorization", "Bearer $bearer")
+            .header("Origin", "https://music.apple.com")
+            .header("Referer", "https://music.apple.com/")
+            .build()
+        client.newCall(req).execute().use { resp ->
+            when {
+                resp.isSuccessful -> resp.body?.string()
+                resp.code == 401 -> {
+                    synchronized(tokenLock) {
+                        rejectedTokens += bearer
+                        if (cachedToken == bearer) {
+                            cachedToken = null
+                            tokenExpiresAtMs = 0L
+                        }
+                    }
+                    null
+                }
+                else -> null
+            }
+        }
+    }.getOrNull()
+
+    private fun isCompilation(name: String): Boolean {
+        val lower = name.lowercase(Locale.ROOT)
+        return compilationMarkers.any { lower.contains(it) }
+    }
+
+    private fun normalize(text: String): String =
+        nonAlnumRegex.replace(parenRegex.replace(text, " "), " ")
+            .lowercase(Locale.ROOT)
+            .replace(Regex("\\s+"), " ")
+            .trim()
+}
