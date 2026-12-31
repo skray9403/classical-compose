@@ -105,6 +105,7 @@ import com.classical.clone.playback.PlaybackUiState
 import com.classical.clone.ui.components.ClassicalArtwork
 import com.classical.clone.ui.components.ClassicalDivider
 import com.classical.clone.ui.components.ClassicalPressIconButton
+import com.classical.clone.ui.components.SweptLyricsPanel
 import com.classical.clone.ui.components.formatTimecode
 import com.classical.clone.ui.theme.ClassicalDimens
 import com.classical.clone.ui.theme.ClassicalMotion
@@ -304,9 +305,13 @@ fun ExpandedNowPlayingOverlay(
         )
         val artworkCornerShape = remember { RoundedCornerShape(8.dp) }
         var lastOverlayMode by remember { mutableStateOf(PlayerTabMode.INFO) }
+        var lyricsControlsVisible by remember { mutableStateOf(true) }
         LaunchedEffect(tabMode) {
             if (tabMode != PlayerTabMode.ARTWORK) {
                 lastOverlayMode = tabMode
+            }
+            if (tabMode != PlayerTabMode.INFO) {
+                lyricsControlsVisible = true
             }
         }
 
@@ -486,23 +491,44 @@ fun ExpandedNowPlayingOverlay(
                     )
                     Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = track.composerShort,
-                            style = typo.caption2.copy(fontWeight = FontWeight.Medium),
-                            color = Color.White.copy(alpha = 0.65f),
-                            maxLines = 1,
-                        )
-                        Text(
-                            text = "${track.workTitle}: ${track.title}",
-                            style = typo.headlineBoldSerif.copy(
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 16.sp,
-                                lineHeight = 20.sp,
-                            ),
-                            color = Color.White,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        if (lastOverlayMode == PlayerTabMode.INFO) {
+                            Text(
+                                text = track.title,
+                                style = typo.subhead.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 16.sp,
+                                    lineHeight = 20.sp,
+                                ),
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = track.artists.ifBlank { track.composerName },
+                                style = typo.footnote.copy(fontSize = 14.sp),
+                                color = Color.White.copy(alpha = 0.68f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        } else {
+                            Text(
+                                text = track.composerShort,
+                                style = typo.caption2.copy(fontWeight = FontWeight.Medium),
+                                color = Color.White.copy(alpha = 0.65f),
+                                maxLines = 1,
+                            )
+                            Text(
+                                text = "${track.workTitle}: ${track.title}",
+                                style = typo.headlineBoldSerif.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 16.sp,
+                                    lineHeight = 20.sp,
+                                ),
+                                color = Color.White,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                     Spacer(Modifier.width(8.dp))
                     TranslucentCircleAction(
@@ -653,192 +679,16 @@ fun ExpandedNowPlayingOverlay(
                 ) { mode ->
                         when (mode) {
                             PlayerTabMode.ARTWORK, PlayerTabMode.INFO -> {
-                        // 1:1 Apple Music Classical Track Info cards + bottom alpha fade mask
-                        LazyColumn(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .graphicsLayer {
-                                    compositingStrategy = CompositingStrategy.Offscreen
-                                    alpha = metaAlphaProvider()
-                                }
-                                .drawWithContent {
-                                    drawContent()
-                                    drawRect(
-                                        brush = Brush.verticalGradient(
-                                            0.0f to Color.Black,
-                                            0.86f to Color.Black,
-                                            1.0f to Color.Transparent,
-                                        ),
-                                        blendMode = BlendMode.DstIn,
-                                    )
-                                },
-                            contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 36.dp),
-                            verticalArrangement = Arrangement.spacedBy(14.dp),
-                        ) {
-                            if (track.booklet != null) {
-                                item(key = "info_booklet") {
-                                    PlayerGlassCard(onClick = { onOpenBooklet(track.booklet) }) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(40.dp)
-                                                    .clip(RoundedCornerShape(8.dp))
-                                                    .background(Color.White.copy(alpha = 0.12f)),
-                                                contentAlignment = Alignment.Center,
-                                            ) {
-                                                Icon(
-                                                    painter = painterResource(R.drawable.ic_booklet_player_metadata),
-                                                    contentDescription = null,
-                                                    tint = Color.White,
-                                                    modifier = Modifier.size(22.dp),
-                                                )
-                                            }
-                                            Spacer(Modifier.width(14.dp))
-                                            Text(stringResource(R.string.player_album_booklet), style = typo.body, color = Color.White, modifier = Modifier.weight(1f))
-                                            Icon(
-                                                painter = painterResource(R.drawable.ic_chevron_small),
-                                                contentDescription = null,
-                                                tint = Color.White.copy(alpha = 0.65f),
-                                                modifier = Modifier.size(18.dp),
-                                            )
-                                        }
-                                    }
-                                }
+                                SweptLyricsPanel(
+                                    track = track,
+                                    positionMs = playback.positionMs,
+                                    isPlaying = playback.isPlaying,
+                                    controlsVisible = lyricsControlsVisible,
+                                    onToggleControls = { lyricsControlsVisible = !lyricsControlsVisible },
+                                    onSeek = onSeek,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
                             }
-                            item(key = "info_composer") {
-                                Column {
-                                    Text(
-                                        text = stringResource(R.string.player_composer),
-                                        style = typo.caption2Bold,
-                                        color = Color.White.copy(alpha = 0.58f),
-                                        modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
-                                    )
-                                    PlayerGlassCard(onClick = { val cid = ClassicalDemoCatalog.composers.find { it.name == track.composerName }?.id ?: ClassicalDemoCatalog.composers.first().id; onNavigateFromPlayer(ClassicalRoute.ComposerDetail(cid)) }) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            ClassicalArtwork(
-                                                palette = track.artwork,
-                                                modifier = Modifier.size(44.dp),
-                                                shape = CircleShape,
-                                                monogramSizeSp = 15,
-                                                isPerson = true,
-                                            )
-                                            Spacer(Modifier.width(12.dp))
-                                            Text(track.composerName, style = typo.body, color = Color.White, modifier = Modifier.weight(1f))
-                                            Icon(
-                                                painter = painterResource(R.drawable.ic_chevron_small),
-                                                contentDescription = null,
-                                                tint = Color.White.copy(alpha = 0.65f),
-                                                modifier = Modifier.size(18.dp),
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                            item(key = "info_work") {
-                                Column {
-                                    Text(
-                                        text = "${stringResource(R.string.player_work)} & MOVEMENT",
-                                        style = typo.caption2Bold,
-                                        color = Color.White.copy(alpha = 0.58f),
-                                        modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
-                                    )
-                                    PlayerGlassCard(onClick = { onNavigateFromPlayer(ClassicalRoute.WorkDetail(track.workId)) }) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Text(track.workTitle, style = typo.body, color = Color.White, modifier = Modifier.weight(1f))
-                                            Icon(
-                                                painter = painterResource(R.drawable.ic_chevron_small),
-                                                contentDescription = null,
-                                                tint = Color.White.copy(alpha = 0.65f),
-                                                modifier = Modifier.size(18.dp),
-                                            )
-                                        }
-                                        Spacer(Modifier.height(12.dp))
-                                        HorizontalDivider(color = Color.White.copy(alpha = 0.12f), thickness = 0.5.dp)
-                                        Spacer(Modifier.height(12.dp))
-                                        Text(
-                                            text = if (track.catalogNumber.isNotBlank() && !track.title.contains(track.catalogNumber, ignoreCase = true)) "${track.title} · ${track.catalogNumber}" else track.title,
-                                            style = typo.body,
-                                            color = Color.White.copy(alpha = 0.92f),
-                                        )
-                                    }
-                                }
-                            }
-                            item(key = "info_artists") {
-                                Column {
-                                    Text(
-                                        text = stringResource(R.string.player_performing_artists),
-                                        style = typo.caption2Bold,
-                                        color = Color.White.copy(alpha = 0.58f),
-                                        modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
-                                    )
-                                    PlayerGlassCard(onClick = { onNavigateFromPlayer(ClassicalRoute.RecordingDetail(track.recordingId)) }) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            ClassicalArtwork(
-                                                palette = track.artwork,
-                                                modifier = Modifier.size(44.dp),
-                                                shape = CircleShape,
-                                                monogramSizeSp = 15,
-                                                isPerson = true,
-                                            )
-                                            Spacer(Modifier.width(12.dp))
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(track.artists, style = typo.body, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                                if (track.orchestra.isNotBlank()) {
-                                                    Text(track.orchestra, style = typo.footnote, color = Color.White.copy(alpha = 0.68f))
-                                                }
-                                            }
-                                            Icon(
-                                                painter = painterResource(R.drawable.ic_chevron_small),
-                                                contentDescription = null,
-                                                tint = Color.White.copy(alpha = 0.65f),
-                                                modifier = Modifier.size(18.dp),
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                            if (track.conductor.isNotBlank()) {
-                                item(key = "info_conductor") {
-                                    Column {
-                                        Text(
-                                            text = stringResource(R.string.player_conductor),
-                                            style = typo.caption2Bold,
-                                            color = Color.White.copy(alpha = 0.58f),
-                                            modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
-                                        )
-                                        PlayerGlassCard {
-                                            Text(track.conductor, style = typo.body, color = Color.White)
-                                        }
-                                    }
-                                }
-                            }
-                            item(key = "info_label") {
-                                Column {
-                                    Text(
-                                        text = stringResource(R.string.player_record_label),
-                                        style = typo.caption2Bold,
-                                        color = Color.White.copy(alpha = 0.58f),
-                                        modifier = Modifier.padding(start = 4.dp, bottom = 6.dp),
-                                    )
-                                    PlayerGlassCard {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(
-                                                painter = painterResource(R.drawable.ic_record_label_icon),
-                                                contentDescription = null,
-                                                tint = Color.White.copy(alpha = 0.75f),
-                                                modifier = Modifier.size(20.dp),
-                                            )
-                                            Spacer(Modifier.width(12.dp))
-                                            Text(track.recordLabel, style = typo.body, color = Color.White)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
 
                     PlayerTabMode.LISTENING_GUIDE -> {
                         LazyColumn(
@@ -1046,9 +896,31 @@ fun ExpandedNowPlayingOverlay(
             }
             }
 
-            // Exact pz1 scrubber (16f/7f thickness multiplier + 1.05f scale on bar & timecodes), smoothly animated for Queue mode
+            val showBottomControls = tabMode != PlayerTabMode.INFO || lyricsControlsVisible
+            val codecBadgeLabel = remember(
+                playback.isLosslessStream,
+                playback.codecLabel,
+                playback.sampleRateHz,
+                track.audioBadges,
+            ) {
+                when {
+                    playback.isLosslessStream -> "Lossless"
+                    playback.codecLabel.isNotBlank() && playback.sampleRateHz > 0 -> {
+                        val khz = if (playback.sampleRateHz % 1000 == 0) {
+                            "${playback.sampleRateHz / 1000} kHz"
+                        } else {
+                            String.format(java.util.Locale.US, "%.1f kHz", playback.sampleRateHz / 1000.0)
+                        }
+                        "${playback.codecLabel} · $khz"
+                    }
+                    playback.codecLabel.isNotBlank() -> playback.codecLabel
+                    else -> "Lossless"
+                }
+            }
+
+            // Exact pz1 scrubber (16f/7f thickness multiplier + 1.05f scale on bar & timecodes), smoothly animated for Queue & immersive Lyrics
             AnimatedVisibility(
-                visible = tabMode != PlayerTabMode.QUEUE,
+                visible = tabMode != PlayerTabMode.QUEUE && showBottomControls,
                 enter = expandVertically(animationSpec = ClassicalMotion.spatialDefault()) + fadeIn(animationSpec = ClassicalMotion.effectsDefault()),
                 exit = shrinkVertically(animationSpec = ClassicalMotion.spatialFast()) + fadeOut(animationSpec = ClassicalMotion.effectsFast()),
             ) {
@@ -1058,6 +930,7 @@ fun ExpandedNowPlayingOverlay(
                     value = progress,
                     positionMs = playback.positionMs,
                     durationMs = dur,
+                    codecBadgeLabel = codecBadgeLabel,
                     onValueChange = { frac -> onSeek((frac * dur).toLong()) },
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1066,57 +939,64 @@ fun ExpandedNowPlayingOverlay(
                 )
             }
 
-            // Transport row: pixel-matched to 1000150236.png (y=725dp, 39dp tall bold glyphs, 64dp outer margins)
-            Spacer(Modifier.height(42.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .graphicsLayer { alpha = controlsAlphaProvider() }
-                    .padding(horizontal = 52.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+            // Transport + Bottom bar smoothly collapse when tapping lyrics for full-height immersive mode (1000150444.png)
+            AnimatedVisibility(
+                visible = showBottomControls,
+                enter = expandVertically(animationSpec = ClassicalMotion.spatialDefault()) + fadeIn(animationSpec = ClassicalMotion.effectsDefault()),
+                exit = shrinkVertically(animationSpec = ClassicalMotion.spatialFast()) + fadeOut(animationSpec = ClassicalMotion.effectsFast()),
             ) {
-                ClassicalPressIconButton(onClick = onPrev, modifier = Modifier.size(68.dp), targetScale = 0.90f, haptic = true) {
-                    Icon(painterResource(R.drawable.ic_rewind), contentDescription = "Previous track", tint = Color.White, modifier = Modifier.size(46.dp))
-                }
-                ClassicalPressIconButton(onClick = onTogglePlay, modifier = Modifier.size(72.dp), targetScale = 0.90f, haptic = true) {
-                    AnimatedContent(
-                        targetState = playback.isPlaying,
-                        transitionSpec = {
-                            (scaleIn(initialScale = 0.82f, animationSpec = tween(150)) + fadeIn(tween(150))) togetherWith
-                                (scaleOut(targetScale = 0.82f, animationSpec = tween(110)) + fadeOut(tween(110)))
-                        },
-                        label = "expandedPlayPauseIcon",
-                    ) { playing ->
-                        Icon(
-                            painter = painterResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play),
-                            contentDescription = if (playing) "Pause" else "Play",
-                            tint = Color.White,
-                            modifier = Modifier.size(56.dp),
-                        )
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    // Transport row: pixel-matched to 1000150236.png (y=725dp, 39dp tall bold glyphs, 64dp outer margins)
+                    Spacer(Modifier.height(42.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .graphicsLayer { alpha = controlsAlphaProvider() }
+                            .padding(horizontal = 52.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ClassicalPressIconButton(onClick = onPrev, modifier = Modifier.size(68.dp), targetScale = 0.90f, haptic = true) {
+                            Icon(painterResource(R.drawable.ic_rewind), contentDescription = "Previous track", tint = Color.White, modifier = Modifier.size(46.dp))
+                        }
+                        ClassicalPressIconButton(onClick = onTogglePlay, modifier = Modifier.size(72.dp), targetScale = 0.90f, haptic = true) {
+                            AnimatedContent(
+                                targetState = playback.isPlaying,
+                                transitionSpec = {
+                                    (scaleIn(initialScale = 0.82f, animationSpec = tween(150)) + fadeIn(tween(150))) togetherWith
+                                        (scaleOut(targetScale = 0.82f, animationSpec = tween(110)) + fadeOut(tween(110)))
+                                },
+                                label = "expandedPlayPauseIcon",
+                            ) { playing ->
+                                Icon(
+                                    painter = painterResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play),
+                                    contentDescription = if (playing) "Pause" else "Play",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(56.dp),
+                                )
+                            }
+                        }
+                        ClassicalPressIconButton(onClick = onNext, modifier = Modifier.size(68.dp), targetScale = 0.90f, haptic = true) {
+                            Icon(painterResource(R.drawable.ic_forward), contentDescription = "Next track", tint = Color.White, modifier = Modifier.size(46.dp))
+                        }
                     }
-                }
-                ClassicalPressIconButton(onClick = onNext, modifier = Modifier.size(68.dp), targetScale = 0.90f, haptic = true) {
-                    Icon(painterResource(R.drawable.ic_forward), contentDescription = "Next track", tint = Color.White, modifier = Modifier.size(46.dp))
-                }
-            }
 
-            // Bottom action bar: pixel-matched to 1000150236.png (y=832dp, 80dp outer icon edges)
-            Spacer(Modifier.height(34.dp))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .graphicsLayer { alpha = controlsAlphaProvider() }
-                    .padding(start = 64.dp, end = 64.dp, bottom = 26.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                PlayerBottomToggleIcon(
-                    iconRes = if (tabMode == PlayerTabMode.INFO) R.drawable.ic_player_info_selected else R.drawable.ic_player_info,
-                    contentDescription = "Info",
-                    selected = tabMode == PlayerTabMode.INFO,
-                    onClick = { onToggleMode(PlayerTabMode.INFO) },
-                )
+                    // Bottom action bar: pixel-matched to 1000150445.png (Lyrics quote bubble left, Cast center, Queue right)
+                    Spacer(Modifier.height(34.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .graphicsLayer { alpha = controlsAlphaProvider() }
+                            .padding(start = 64.dp, end = 64.dp, bottom = 26.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        PlayerBottomToggleIcon(
+                            iconRes = if (tabMode == PlayerTabMode.INFO) R.drawable.ic_player_lyrics_selected else R.drawable.ic_player_lyrics,
+                            contentDescription = "Lyrics",
+                            selected = tabMode == PlayerTabMode.INFO,
+                            onClick = { onToggleMode(PlayerTabMode.INFO) },
+                        )
                 if (track.listeningGuide.isNotEmpty()) {
                     PlayerBottomToggleIcon(
                         iconRes = if (tabMode == PlayerTabMode.LISTENING_GUIDE) R.drawable.ic_player_listening_guide_selected else R.drawable.ic_player_listening_guide,
@@ -1133,12 +1013,14 @@ fun ExpandedNowPlayingOverlay(
                         modifier = Modifier.size(23.dp),
                     )
                 }
-                PlayerBottomToggleIcon(
-                    iconRes = if (tabMode == PlayerTabMode.QUEUE) R.drawable.ic_player_queue_selected else R.drawable.ic_player_queue,
-                    contentDescription = "Queue",
-                    selected = tabMode == PlayerTabMode.QUEUE,
-                    onClick = { onToggleMode(PlayerTabMode.QUEUE) },
-                )
+                        PlayerBottomToggleIcon(
+                            iconRes = if (tabMode == PlayerTabMode.QUEUE) R.drawable.ic_player_queue_selected else R.drawable.ic_player_queue,
+                            contentDescription = "Queue",
+                            selected = tabMode == PlayerTabMode.QUEUE,
+                            onClick = { onToggleMode(PlayerTabMode.QUEUE) },
+                        )
+                    }
+                }
             }
         }
         // Zero-layout-pass GPU-only shared-element ClassicalArtwork:
@@ -1259,6 +1141,7 @@ private fun ExpandedPlayerScrubber(
     durationMs: Long,
     onValueChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
+    codecBadgeLabel: String = "",
 ) {
     val typo = LocalClassicalTypography.current
     val haptic = LocalHapticFeedback.current
@@ -1343,8 +1226,9 @@ private fun ExpandedPlayerScrubber(
             }
         }
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             val activePos = if (isDragging) (dragValue * durationMs).toLong() else positionMs
             Text(
@@ -1352,6 +1236,32 @@ private fun ExpandedPlayerScrubber(
                 style = typo.timecode,
                 color = Color.White.copy(alpha = if (isActive) 0.96f else 0.48f),
             )
+            if (codecBadgeLabel.isNotBlank()) {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color.White.copy(alpha = 0.14f))
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_audio_trait_lossless),
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.85f),
+                        modifier = Modifier.size(13.dp),
+                    )
+                    Text(
+                        text = codecBadgeLabel,
+                        style = typo.caption2.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 11.sp,
+                        ),
+                        color = Color.White.copy(alpha = 0.88f),
+                        maxLines = 1,
+                    )
+                }
+            }
             Text(
                 text = "-${formatTimecode((durationMs - activePos).coerceAtLeast(0L))}",
                 style = typo.timecode,

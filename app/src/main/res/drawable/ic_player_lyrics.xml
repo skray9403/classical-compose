@@ -1,0 +1,17 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Apple Music Lyrics Speech Bubble with Quote Marks (unselected outline) -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.9"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M5.5,4.2 L18.5,4.2 C19.9,4.2 21,5.3 21,6.7 L21,15.5 C21,16.9 19.9,18 18.5,18 L10.2,18 L6.2,20.8 L6.8,18 L5.5,18 C4.1,18 3,16.9 3,15.5 L3,6.7 C3,5.3 4.1,4.2 5.5,4.2 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M8.6,9.0 C7.8,9.0 7.2,9.6 7.2,10.4 C7.2,11.1 7.7,11.7 8.4,11.8 C8.3,12.4 7.9,12.9 7.4,13.2 L8.1,14.0 C9.2,13.4 9.9,12.2 9.9,10.7 C9.9,9.6 9.3,9.0 8.6,9.0 Z M13.8,9.0 C13.0,9.0 12.4,9.6 12.4,10.4 C12.4,11.1 12.9,11.7 13.6,11.8 C13.5,12.4 13.1,12.9 12.6,13.2 L13.3,14.0 C14.4,13.4 15.1,12.2 15.1,10.7 C15.1,9.6 14.5,9.0 13.8,9.0 Z" />
+</vector>
