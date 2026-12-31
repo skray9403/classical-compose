@@ -6,6 +6,9 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.junit.Assert.assertEquals
+import com.classical.clone.data.lyrics.LyricLine
+import com.classical.clone.data.lyrics.LyricsRepository
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.TimeUnit
@@ -111,5 +114,20 @@ class StreamResolutionSmokeTest {
             )
             println("[CLOUD-SMOKE] Verified clean NewPipeExtractor + InnerTube network stack; Azure runner IP hit YouTube LOGIN_REQUIRED bot-check as expected on datacenter IPs.")
         }
+    }
+
+    @Test
+    fun lyricsSanityFilterRejectsTruncatedStubs() {
+        // Reproduces the exact 5-line "Jal main kahin" corrupt stub for a 5:26 song
+        val badStub = List(5) { i ->
+            LyricLine(timeMs = i * 2_000L, endMs = (i + 1) * 2_000L, text = "Jal main kahin")
+        }
+        assertFalse("Truncated repetitive stub must be rejected", LyricsRepository.isValidLyricsMatch(badStub, 326_000L))
+
+        // Valid full-length synced lyrics covering > 35% of the song must pass
+        val validLyrics = (0 until 14).map { i ->
+            LyricLine(timeMs = 15_000L + i * 18_000L, endMs = 30_000L + i * 18_000L, text = "Distinct lyric line #$i")
+        }
+        assertTrue("Valid full-length lyrics must pass", LyricsRepository.isValidLyricsMatch(validLyrics, 326_000L))
     }
 }

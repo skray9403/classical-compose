@@ -105,6 +105,7 @@ import com.classical.clone.ui.components.ClassicalArtwork
 import com.classical.clone.ui.components.ClassicalDivider
 import com.classical.clone.ui.components.ClassicalPressIconButton
 import com.classical.clone.ui.components.SweptLyricsPanel
+import com.classical.clone.ui.components.rememberExtractedBackdropPalette
 import com.classical.clone.ui.components.formatTimecode
 import com.classical.clone.ui.theme.ClassicalDimens
 import com.classical.clone.ui.theme.ClassicalMotion
@@ -312,20 +313,40 @@ fun ExpandedNowPlayingOverlay(
             }
         }
 
-        // Zero-RenderEffect 120fps creamy ambient color cloud: isolated 5x5 cache key + Precision.EXACT (never hits full-res cache!)
-        val ambientImageRequest = remember(track.artwork.uri) {
-            ImageRequest.Builder(context)
-                .data(track.artwork.uri)
-                .memoryCacheKey("ambient_5x5_${track.artwork.uri}")
-                .size(5, 5)
-                .precision(Precision.EXACT)
-                .crossfade(false)
-                .build()
-        }
+        // Apple Music-grade real bitmap color extraction (cached per artwork URI, crossfaded smoothly)
+        val extractedPalette = rememberExtractedBackdropPalette(track.artwork)
+        val dominantBgColor by animateColorAsState(
+            targetValue = extractedPalette.dominantDeep,
+            animationSpec = tween(durationMillis = 550),
+            label = "dominantBgColor",
+        )
+        val vibrantTopColor by animateColorAsState(
+            targetValue = extractedPalette.vibrantTop,
+            animationSpec = tween(durationMillis = 550),
+            label = "vibrantTopColor",
+        )
+        val secondaryGlowColor by animateColorAsState(
+            targetValue = extractedPalette.secondaryGlow,
+            animationSpec = tween(durationMillis = 550),
+            label = "secondaryGlowColor",
+        )
+        val scrimBottomColor by animateColorAsState(
+            targetValue = extractedPalette.scrimBottom,
+            animationSpec = tween(durationMillis = 550),
+            label = "scrimBottomColor",
+        )
+
+        // Apple Music adaptive presentation: full-bleed top hero for streamed/editorial tracks when
+        // Animated Art is enabled; crisp 1:1 rounded square card for classical guided/local tracks.
+        val useFullBleedArt = animatedArtEnabled &&
+            !track.isLocal &&
+            !track.artwork.uri.isNullOrBlank() &&
+            track.listeningGuide.isEmpty()
+
         val infiniteTransition = rememberInfiniteTransition(label = "ambientBackdrop")
         val bgPulseState = infiniteTransition.animateFloat(
-            initialValue = 0.05f,
-            targetValue = 0.16f,
+            initialValue = 0.10f,
+            targetValue = 0.24f,
             animationSpec = infiniteRepeatable(
                 animation = tween(durationMillis = 12000, easing = LinearEasing),
                 repeatMode = AnimRepeatMode.Reverse,
@@ -333,37 +354,20 @@ fun ExpandedNowPlayingOverlay(
             label = "bgPulse",
         )
 
+        // Apple Music extracted multi-lobe color backdrop
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .clipToBounds()
                 .background(
                     Brush.verticalGradient(
-                        colors = listOf(
-                            track.artwork.secondary,
-                            track.artwork.primary,
-                            track.artwork.primary.copy(alpha = 0.92f),
-                        ),
+                        0.0f to vibrantTopColor,
+                        0.48f to dominantBgColor,
+                        1.0f to scrimBottomColor,
                     ),
                 ),
         ) {
-            if (!track.artwork.uri.isNullOrBlank()) {
-                AsyncImage(
-                    model = ambientImageRequest,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    filterQuality = FilterQuality.Medium,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            scaleX = 1.6f
-                            scaleY = 1.6f
-                            alpha = 0.72f
-                        },
-                )
-            }
             if (animatedArtEnabled) {
-                // Zero-recomposition GPU breathing light wash (reads bgPulseState.value only in draw phase)
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -371,12 +375,73 @@ fun ExpandedNowPlayingOverlay(
                         .background(
                             Brush.radialGradient(
                                 colors = listOf(
-                                    track.artwork.accent.copy(alpha = 0.65f),
+                                    secondaryGlowColor.copy(alpha = 0.85f),
                                     Color.Transparent,
                                 ),
                             ),
                         ),
                 )
+            }
+
+            // Full-bleed edge-to-edge top hero artwork melting seamlessly into extracted dominantBgColor
+            if (useFullBleedArt) {
+                val heroHeight = overlayMaxHeight * 0.59f
+                val fullBleedRequest = remember(track.artwork.uri) {
+                    ImageRequest.Builder(context)
+                        .data(track.artwork.uri)
+                        .crossfade(320)
+                        .build()
+                }
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .height(heroHeight)
+                        .graphicsLayer {
+                            val cpVal = compactProgressState.value
+                            val heroAlpha = ((0.65f - cpVal) / 0.65f).coerceIn(0f, 1f) * metaAlphaProvider()
+                            alpha = heroAlpha
+                            val subtleScale = 1.0f + (1.0f - artworkScaleState.value) * 0.18f
+                            scaleX = subtleScale
+                            scaleY = subtleScale
+                        },
+                ) {
+                    AsyncImage(
+                        model = fullBleedRequest,
+                        contentDescription = track.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    // Subtle top status-bar legibility veil
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .fillMaxWidth()
+                            .height(statusBarTopDp + 44.dp)
+                            .background(
+                                Brush.verticalGradient(
+                                    0.0f to Color.Black.copy(alpha = 0.34f),
+                                    1.0f to Color.Transparent,
+                                ),
+                            ),
+                    )
+                    // Seamless multi-stop bottom feather melting artwork into extracted dominantBgColor
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .fillMaxHeight(0.56f)
+                            .background(
+                                Brush.verticalGradient(
+                                    0.00f to Color.Transparent,
+                                    0.35f to dominantBgColor.copy(alpha = 0.36f),
+                                    0.68f to dominantBgColor.copy(alpha = 0.82f),
+                                    0.90f to dominantBgColor.copy(alpha = 0.97f),
+                                    1.00f to dominantBgColor,
+                                ),
+                            ),
+                    )
+                }
             }
         }
         Box(
@@ -701,6 +766,16 @@ fun ExpandedNowPlayingOverlay(
                     }
 
                     PlayerTabMode.QUEUE -> {
+                        val upcomingItems = remember(playback.queue, playback.currentIndex) {
+                            playback.queue.mapIndexedNotNull { idx, t ->
+                                if (idx > playback.currentIndex) idx to t else null
+                            }
+                        }
+                        val queueSubtitle = when (upcomingItems.size) {
+                            0 -> "End of queue"
+                            1 -> "1 song up next"
+                            else -> "${upcomingItems.size} songs up next"
+                        }
                         LazyColumn(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -725,7 +800,7 @@ fun ExpandedNowPlayingOverlay(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(vertical = 8.dp),
+                                        .padding(top = 6.dp, bottom = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
@@ -747,7 +822,7 @@ fun ExpandedNowPlayingOverlay(
                                                 )
                                             }
                                         }
-                                        Text(stringResource(R.string.player_classical_station), style = typo.footnote, color = Color.White.copy(alpha = 0.65f))
+                                        Text(queueSubtitle, style = typo.footnote, color = Color.White.copy(alpha = 0.62f))
                                     }
                                     ClassicalPressIconButton(onClick = onCycleRepeat, modifier = Modifier.size(44.dp)) {
                                         val tint = if (playback.repeatMode == RepeatMode.OFF) Color.White.copy(alpha = 0.65f) else Color.White
@@ -766,96 +841,127 @@ fun ExpandedNowPlayingOverlay(
                                     }
                                 }
                             }
-                            itemsIndexed(playback.queue, key = { idx, t -> "${t.id}_$idx" }) { idx, qTrack ->
-                                Column(modifier = Modifier.fillMaxWidth().padding(top = 14.dp)) {
-                                    // Work group header matching screenshot 1000149589 ("H. Purcell: Sonata in D Major >")
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .classicalPressScale(targetScale = 0.98f, onClick = { onNavigateFromPlayer(ClassicalRoute.WorkDetail(qTrack.workId)) })
-                                            .padding(bottom = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        val composerDisplay = qTrack.composerName.ifBlank { qTrack.composerShort }
-                                        val inlineChevron = remember {
-                                            mapOf(
-                                                "chev" to InlineTextContent(
-                                                    Placeholder(
-                                                        width = 16.sp,
-                                                        height = 16.sp,
-                                                        placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter,
-                                                    ),
-                                                ) {
-                                                    Icon(
-                                                        painter = painterResource(R.drawable.ic_chevron_small),
-                                                        contentDescription = null,
-                                                        tint = Color.White.copy(alpha = 0.55f),
-                                                        modifier = Modifier.fillMaxSize(),
-                                                    )
+                            if (upcomingItems.isEmpty()) {
+                                item(key = "q_empty") {
+                                    Text(
+                                        text = "No more tracks in Up Next",
+                                        style = typo.subhead,
+                                        color = Color.White.copy(alpha = 0.55f),
+                                        modifier = Modifier.padding(top = 24.dp),
+                                    )
+                                }
+                            }
+                            itemsIndexed(upcomingItems, key = { _, pair -> "${pair.second.id}_${pair.first}" }) { pos, (queueIdx, qTrack) ->
+                                val prevTrack = upcomingItems.getOrNull(pos - 1)?.second
+                                val nextTrack = upcomingItems.getOrNull(pos + 1)?.second
+                                // Show work group header ONLY when 2+ consecutive upcoming tracks share the same multi-track work
+                                val sharesWorkWithNext = nextTrack != null &&
+                                    qTrack.workId.isNotBlank() &&
+                                    qTrack.workId == nextTrack.workId &&
+                                    qTrack.workTitle.isNotBlank() &&
+                                    !qTrack.workTitle.equals(qTrack.title, ignoreCase = true)
+                                val sameWorkAsPrev = prevTrack != null &&
+                                    qTrack.workId.isNotBlank() &&
+                                    qTrack.workId == prevTrack.workId
+                                val showWorkHeader = sharesWorkWithNext && !sameWorkAsPrev
+
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    if (showWorkHeader) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .classicalPressScale(targetScale = 0.98f, onClick = { onNavigateFromPlayer(ClassicalRoute.WorkDetail(qTrack.workId)) })
+                                                .padding(top = 14.dp, bottom = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            val composerDisplay = qTrack.composerName.ifBlank { qTrack.composerShort }
+                                            val inlineChevron = remember {
+                                                mapOf(
+                                                    "chev" to InlineTextContent(
+                                                        Placeholder(
+                                                            width = 16.sp,
+                                                            height = 16.sp,
+                                                            placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter,
+                                                        ),
+                                                    ) {
+                                                        Icon(
+                                                            painter = painterResource(R.drawable.ic_chevron_small),
+                                                            contentDescription = null,
+                                                            tint = Color.White.copy(alpha = 0.55f),
+                                                            modifier = Modifier.fillMaxSize(),
+                                                        )
+                                                    },
+                                                )
+                                            }
+                                            Text(
+                                                text = buildAnnotatedString {
+                                                    append("$composerDisplay: ${qTrack.workTitle} ")
+                                                    appendInlineContent("chev", ">")
                                                 },
+                                                inlineContent = inlineChevron,
+                                                style = typo.subhead.copy(
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    fontSize = 15.sp,
+                                                    lineHeight = 20.sp,
+                                                ),
+                                                color = Color.White.copy(alpha = 0.90f),
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
                                             )
                                         }
-                                        Text(
-                                            text = buildAnnotatedString {
-                                                append("$composerDisplay: ${qTrack.workTitle} ")
-                                                appendInlineContent("chev", ">")
-                                            },
-                                            inlineContent = inlineChevron,
-                                            style = typo.subhead.copy(
-                                                fontWeight = FontWeight.SemiBold,
-                                                fontSize = 16.sp,
-                                                lineHeight = 21.sp,
-                                            ),
-                                            color = Color.White,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
                                     }
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clip(RoundedCornerShape(10.dp))
-                                            .classicalRowPress(targetScale = 0.985f, highlightColor = Color.White, haptic = true, onClick = { onPlayQueueIndex(idx) })
-                                            .padding(vertical = 6.dp),
+                                            .classicalRowPress(targetScale = 0.985f, highlightColor = Color.White, haptic = true, onClick = { onPlayQueueIndex(queueIdx) })
+                                            .padding(vertical = 7.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         ClassicalArtwork(
                                             palette = qTrack.artwork,
                                             modifier = Modifier.size(48.dp),
-                                            shape = RoundedCornerShape(6.dp),
+                                            shape = RoundedCornerShape(7.dp),
                                             monogramSizeSp = 14,
                                         )
                                         Spacer(Modifier.width(12.dp))
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
                                                 text = qTrack.title,
-                                                style = typo.subhead,
+                                                style = typo.subhead.copy(fontWeight = FontWeight.Medium),
                                                 color = Color.White,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
                                             Text(
-                                                text = qTrack.artists,
+                                                text = qTrack.artists.ifBlank { qTrack.composerName },
                                                 style = typo.footnote,
-                                                color = Color.White.copy(alpha = 0.68f),
+                                                color = Color.White.copy(alpha = 0.64f),
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
                                         }
-                                        // Authentic 3-line ic_edit_drag handle (tap moves up to next position)
                                         ClassicalPressIconButton(
                                             onClick = {
-                                                if (idx > 0) onMoveQueueItem(idx, idx - 1)
+                                                val minTarget = (playback.currentIndex + 1).coerceAtLeast(0)
+                                                if (queueIdx > minTarget) onMoveQueueItem(queueIdx, queueIdx - 1)
                                             },
                                             modifier = Modifier.size(40.dp),
                                         ) {
                                             Icon(
                                                 painter = painterResource(R.drawable.ic_edit_drag),
-                                                contentDescription = "Reorder track",
-                                                tint = Color.White.copy(alpha = 0.55f),
-                                                modifier = Modifier.size(22.dp),
+                                                contentDescription = "Move up",
+                                                tint = Color.White.copy(alpha = 0.48f),
+                                                modifier = Modifier.size(20.dp),
                                             )
                                         }
+                                    }
+                                    if (pos < upcomingItems.lastIndex) {
+                                        HorizontalDivider(
+                                            modifier = Modifier.padding(start = 60.dp),
+                                            thickness = 0.5.dp,
+                                            color = Color.White.copy(alpha = 0.08f),
+                                        )
                                     }
                                 }
                             }
@@ -1033,6 +1139,13 @@ fun ExpandedNowPlayingOverlay(
                     translationY = finalCy - halfBase
                     scaleX = finalScale
                     scaleY = finalScale
+                    if (useFullBleedArt) {
+                        val compactOrMiniVis = maxOf(
+                            ((cpCompact - 0.30f) / 0.70f).coerceIn(0f, 1f),
+                            ((cp - 0.35f) / 0.65f).coerceIn(0f, 1f),
+                        )
+                        alpha = compactOrMiniVis
+                    }
                     val expElevPx = ClassicalDimens.SquareHeaderArtworkElevation.toPx()
                     val hdrElevPx = 4.dp.toPx()
                     shadowElevation = (expElevPx + (hdrElevPx - expElevPx) * cpCompact) * (1f - cp)

@@ -77,8 +77,8 @@ import kotlin.math.floor
 import kotlin.math.roundToInt
 
 private val WIPE_FEATHER = 28.dp
-private const val UNSUNG_ALPHA = 0.38f
-private const val PAST_ALPHA = 0.28f
+private const val UNSUNG_ALPHA = 0.46f
+private const val PAST_ALPHA = 0.32f
 
 /**
  * 120fps monotonic lyric playhead clock ported from Laya's LyricClock.kt (GPL-3.0).
@@ -202,7 +202,7 @@ fun SweptLyricsPanel(
     // Pre-cached discrete API 31+ blur buckets (never allocated per frame)
     val nearBlurEffect = remember(density) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val r = with(density) { 1.6.dp.toPx() }
+            val r = with(density) { 0.9.dp.toPx() }
             BlurEffect(r, r, TileMode.Decal)
         } else {
             null
@@ -210,7 +210,7 @@ fun SweptLyricsPanel(
     }
     val farBlurEffect = remember(density) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val r = with(density) { 2.6.dp.toPx() }
+            val r = with(density) { 1.5.dp.toPx() }
             BlurEffect(r, r, TileMode.Decal)
         } else {
             null

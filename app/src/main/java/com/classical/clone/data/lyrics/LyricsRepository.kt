@@ -155,7 +155,7 @@ object LyricsRepository {
             .build()
         val body = httpGetCancellable(url.toString()) ?: return null
         val lines = parseLyricsPlusV2(body)
-        if (lines.isEmpty()) return null
+        if (!isValidLyricsMatch(lines, durationMs)) return null
         val isWord = lines.any { it.isWordSynced }
         return LyricsFetchResult(lines, if (isWord) "Apple Music" else "LyricsPlus", isWord)
     }
@@ -328,6 +328,33 @@ object LyricsRepository {
             val end = raw.getOrNull(idx + 1)?.first?.takeIf { it > start } ?: (start + 4_500L)
             LyricLine(timeMs = start, endMs = end, text = text, words = emptyList())
         }
+    }
+
+
+    /**
+     * Rejects truncated, stub, or corrupted lyric matches (e.g. a 5-line repetitive stub
+     * covering only 10 seconds of a 5-minute song) so we cleanly fall back to LRCLIB.
+     */
+    internal fun isValidLyricsMatch(lines: List<LyricLine>, durationMs: Long): Boolean {
+        if (lines.isEmpty()) return false
+        val normalizedTexts = lines.map { it.text.trim().lowercase() }.filter { it.isNotEmpty() }
+        if (normalizedTexts.isEmpty()) return false
+
+        // Reject corrupt repetitive stubs where >= 60% of all lines are the exact same phrase
+        if (normalizedTexts.size >= 4) {
+            val mostCommonCount = normalizedTexts.groupingBy { it }.eachCount().values.maxOrNull() ?: 0
+            if (mostCommonCount.toFloat() / normalizedTexts.size.toFloat() >= 0.60f && normalizedTexts.size < 16) {
+                return false
+            }
+        }
+
+        // For full-length songs (>= 90s), require reasonable line count & >= 35% timestamp coverage
+        if (durationMs >= 90_000L) {
+            if (lines.size < 6) return false
+            val lastEnd = maxOf(lines.last().timeMs, lines.last().endMs)
+            if (lastEnd < (durationMs * 0.35).toLong()) return false
+        }
+        return true
     }
 
     private fun cleanQuery(raw: String): String =
