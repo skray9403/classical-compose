@@ -68,8 +68,6 @@ fun SettingsScreen(
     onRequestLocalScan: () -> Unit,
     onSetAnimatedArt: (Boolean) -> Unit,
     onSetThemeMode: (ThemeMode) -> Unit,
-    onSetDiagnostics: (Boolean) -> Unit,
-    onMessage: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalClassicalColors.current
@@ -173,32 +171,9 @@ fun SettingsScreen(
                 ClassicalDivider(startIndent = 0.dp)
             }
 
-            // Section 4: Diagnostics (1000149591: System Blue switch, NO chevrons)
-            item(key = "sec_diag") {
-                SettingsSectionHeader(stringResource(R.string.settings_diagnostics))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(64.dp)
-                        .padding(horizontal = ClassicalDimens.ScreenSideMargin),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("Automatically Send", style = typo.body, color = colors.labelPrimary, modifier = Modifier.weight(1f))
-                    Switch(
-                        checked = uiState.diagnosticsAutoSend,
-                        onCheckedChange = onSetDiagnostics,
-                        colors = SwitchDefaults.colors(checkedTrackColor = colors.systemBlue),
-                    )
-                }
-                SettingsSimpleRow("About Diagnostics & Privacy") { onMessage("No diagnostic data is collected") }
-                ClassicalDivider(startIndent = 0.dp)
-            }
-
-            // Section 5: About (1000149591: NO chevrons, verbatim "4.1 (262)")
+            // Section 4: About (static version info only)
             item(key = "sec_about") {
                 SettingsSectionHeader(stringResource(R.string.settings_about))
-                SettingsSimpleRow("About Classical & Privacy") { onMessage("100% local & private playback") }
-                SettingsSimpleRow("Acknowledgements") { onMessage("Built with Jetpack Compose & Media3 ExoPlayer") }
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -253,13 +228,10 @@ fun AudioQualitySettingsScreen(
     onBack: () -> Unit,
     onSetLossless: (Boolean) -> Unit,
     onSetBitPerfectUsbDac: (Boolean) -> Unit,
-    onSetCellular: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalClassicalColors.current
     val typo = LocalClassicalTypography.current
-    var showCellularDialog by remember { mutableStateOf(false) }
-    val options = listOf("High Efficiency", "High Quality (AAC 256 kbps)", "Lossless (ALAC 24-bit/48 kHz)", "Hi-Res Lossless (24-bit/192 kHz)")
 
     Column(
         modifier = modifier
@@ -308,21 +280,6 @@ fun AudioQualitySettingsScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(64.dp)
-                .classicalRowPress { showCellularDialog = true }
-                .padding(horizontal = ClassicalDimens.ScreenSideMargin),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text("Cellular Streaming", style = typo.body, color = colors.labelPrimary)
-                Text(uiState.cellularStreamingQuality, style = typo.footnote, color = colors.labelSecondary)
-            }
-        }
-        ClassicalDivider(startIndent = 0.dp)
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
                 .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -360,39 +317,6 @@ fun AudioQualitySettingsScreen(
         ClassicalDivider(startIndent = 0.dp)
     }
 
-    if (showCellularDialog) {
-        AlertDialog(
-            onDismissRequest = { showCellularDialog = false },
-            containerColor = colors.surfaceElevated,
-            title = { Text("Cellular Streaming", style = typo.headlineBold, color = colors.labelPrimary) },
-            text = {
-                Column {
-                    options.forEach { opt ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .classicalRowPress {
-                                    onSetCellular(opt)
-                                    showCellularDialog = false
-                                },
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(opt, style = typo.subhead, color = colors.labelPrimary, modifier = Modifier.weight(1f))
-                            if (uiState.cellularStreamingQuality == opt) {
-                                Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.systemBlue)
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showCellularDialog = false }) {
-                    Text("Close", style = typo.headline, color = colors.systemBlue)
-                }
-            },
-        )
-    }
 }
 
 @Composable

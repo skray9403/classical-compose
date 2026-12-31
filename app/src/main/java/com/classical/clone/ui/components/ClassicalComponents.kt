@@ -213,7 +213,6 @@ fun ClassicalMenuIcon(
 fun ClassicalCollapsingTopBar(
     title: String,
     collapseFraction: Float,
-    onOpenCast: () -> Unit,
     onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -244,14 +243,6 @@ fun ClassicalCollapsingTopBar(
                     .weight(1f)
                     .graphicsLayer { alpha = barAlpha },
             )
-            ClassicalPressIconButton(onClick = onOpenCast, modifier = Modifier.size(48.dp)) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_cast),
-                    contentDescription = "Chromecast",
-                    tint = colors.labelPrimary,
-                    modifier = Modifier.size(24.dp),
-                )
-            }
             Box {
                 ClassicalPressIconButton(onClick = { showMoreMenu = true }, modifier = Modifier.size(48.dp)) {
                     Icon(
@@ -541,36 +532,6 @@ fun ClassicalDivider(
         modifier = modifier.padding(start = startIndent),
         thickness = 0.5.dp,
         color = LocalClassicalColors.current.divider.copy(alpha = 0.45f),
-    )
-}
-
-@Composable
-fun CastDeviceDialog(onDismiss: () -> Unit) {
-    val colors = LocalClassicalColors.current
-    val typo = LocalClassicalTypography.current
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = colors.surfaceElevated,
-        icon = { Icon(painterResource(R.drawable.ic_cast), contentDescription = null, tint = colors.systemBlue, modifier = Modifier.size(24.dp)) },
-        title = { Text("Cast to", style = typo.headlineBold, color = colors.labelPrimary) },
-        text = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(20.dp),
-                    strokeWidth = 2.dp,
-                    color = colors.systemBlue,
-                )
-                Text("Looking for devices...", style = typo.subhead, color = colors.labelSecondary)
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Close", style = typo.headline, color = colors.systemBlue)
-            }
-        },
     )
 }
 

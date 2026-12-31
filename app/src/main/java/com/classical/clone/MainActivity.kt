@@ -59,7 +59,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.classical.clone.data.PlayerTabMode
 import com.classical.clone.ui.components.AudioTraitInfoSheet
-import com.classical.clone.ui.components.CastDeviceDialog
 import com.classical.clone.ui.components.ClassicalDivider
 import com.classical.clone.ui.components.EditorialNotesModalSheet
 import com.classical.clone.ui.screens.AlbumBookletScreen
@@ -221,7 +220,6 @@ private fun ClassicalCloneRoot(
                         RootTab.HOME -> HomeScreen(
                             uiState = uiState,
                             onNavigate = vm::navigate,
-                            onOpenCast = { vm.setShowCastDialog(true) },
                             onPlayTracks = vm::playTracks,
                             onRefreshHome = vm::refreshHomeFeed,
                             onOpenSearch = { vm.selectTab(RootTab.SEARCH) },
@@ -229,7 +227,6 @@ private fun ClassicalCloneRoot(
                         RootTab.LIBRARY -> LibraryScreen(
                             uiState = uiState,
                             onNavigate = vm::navigate,
-                            onOpenCast = { vm.setShowCastDialog(true) },
                             onRequestLocalScan = requestLocalScan,
                         )
                         RootTab.SEARCH -> SearchScreen(
@@ -238,7 +235,6 @@ private fun ClassicalCloneRoot(
                             onSetActive = vm::setSearchActive,
                             onNavigate = vm::navigate,
                             onPlayTrack = { trk -> vm.playTracks(listOf(trk), 0) },
-                            onOpenCast = { vm.setShowCastDialog(true) },
                         )
                     }
                 }
@@ -252,7 +248,6 @@ private fun ClassicalCloneRoot(
                             onNavigate = vm::navigate,
                             onPlayPlaylist = vm::playPlaylist,
                             onShowEditorial = vm::showEditorialSheet,
-                            onMessage = vm::showMessage,
                         )
                     }
                 }
@@ -266,7 +261,6 @@ private fun ClassicalCloneRoot(
                             onNavigate = vm::navigate,
                             onPlayRecording = { vm.playRecording(it, 0) },
                             onShowEditorial = vm::showEditorialSheet,
-                            onMessage = vm::showMessage,
                         )
                     }
                 }
@@ -279,7 +273,6 @@ private fun ClassicalCloneRoot(
                             currentTrackId = playback.currentTrack?.id,
                             isPlaying = playback.isPlaying,
                             onBack = { vm.popBack() },
-                            onOpenCast = { vm.setShowCastDialog(true) },
                             onPlayTrackIndex = { idx -> vm.playRecording(rec, idx) },
                             onToggleLibrary = { vm.toggleLibraryRecording(rec.id) },
                             onToggleFavoriteTrack = vm::toggleFavoriteTrack,
@@ -300,7 +293,6 @@ private fun ClassicalCloneRoot(
                             currentTrackId = playback.currentTrack?.id,
                             isPlaying = playback.isPlaying,
                             onBack = { vm.popBack() },
-                            onOpenCast = { vm.setShowCastDialog(true) },
                             onPlayTracks = vm::playTracks,
                             onToggleFavoriteTrack = vm::toggleFavoriteTrack,
                             onPlayNext = vm.playbackController::playNextInQueue,
@@ -315,7 +307,6 @@ private fun ClassicalCloneRoot(
                         category = activeRoute.category,
                         uiState = uiState,
                         onBack = { vm.popBack() },
-                        onOpenCast = { vm.setShowCastDialog(true) },
                         onSetFilter = vm::setLibraryFilter,
                         onSetSort = vm::setLibrarySort,
                         onNavigate = vm::navigate,
@@ -347,8 +338,6 @@ private fun ClassicalCloneRoot(
                         onRequestLocalScan = requestLocalScan,
                         onSetAnimatedArt = vm::setAnimatedArt,
                         onSetThemeMode = vm::setThemeMode,
-                        onSetDiagnostics = vm::setDiagnosticsAutoSend,
-                        onMessage = vm::showMessage,
                     )
                 }
                 ClassicalRoute.AudioQualitySettings -> {
@@ -358,7 +347,6 @@ private fun ClassicalCloneRoot(
                         onBack = { vm.popBack() },
                         onSetLossless = vm::setLosslessAudio,
                         onSetBitPerfectUsbDac = vm::setBitPerfectUsbDac,
-                        onSetCellular = vm::setCellularStreamingQuality,
                     )
                 }
                 is ClassicalRoute.BookletViewer -> {
@@ -481,6 +469,7 @@ private fun ClassicalCloneRoot(
                     playback = playback,
                     tabMode = uiState.playerTabMode,
                     isFavorite = curId != null && uiState.favoriteTrackIds.contains(curId),
+                    canOpenAlbum = playback.currentTrack?.let { vm.findRecording(it.recordingId) != null } == true,
                     animatedArtEnabled = uiState.animatedArtEnabled,
                     expandFractionProvider = expandFractionProvider,
                     onCollapse = {
@@ -502,13 +491,10 @@ private fun ClassicalCloneRoot(
                     onCycleRepeat = vm.playbackController::cycleRepeatMode,
                     onPlayQueueIndex = { idx -> vm.playTracks(playback.queue, idx) },
                     onMoveQueueItem = vm.playbackController::moveQueueItem,
-                    onOpenCast = { vm.setShowCastDialog(true) },
-                    onOpenBooklet = vm::openBooklet,
                     onNavigateFromPlayer = { dest ->
                         vm.closePlayer()
                         vm.navigate(dest)
                     },
-                    onMessage = vm::showMessage,
                     modifier = Modifier.graphicsLayer {
                         translationY = sheetOffsetY.value
                         val ef = expandFractionProvider()
@@ -597,9 +583,6 @@ private fun ClassicalCloneRoot(
             )
         }
 
-        if (uiState.showCastDialog) {
-            CastDeviceDialog(onDismiss = { vm.setShowCastDialog(false) })
-        }
         uiState.editorialSheet?.let { sheet ->
             EditorialNotesModalSheet(data = sheet, onDismiss = vm::dismissEditorialSheet)
         }

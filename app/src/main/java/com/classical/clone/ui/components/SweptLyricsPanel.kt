@@ -1,10 +1,14 @@
 package com.classical.clone.ui.components
 
+import android.os.Build
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,6 +31,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableLongState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,13 +40,17 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
@@ -49,6 +58,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -64,10 +74,11 @@ import com.classical.clone.data.lyrics.LyricsRepository
 import kotlinx.coroutines.delay
 import kotlin.math.abs
 import kotlin.math.floor
+import kotlin.math.roundToInt
 
 private val WIPE_FEATHER = 28.dp
-private const val UNSUNG_ALPHA = 0.34f
-private const val PAST_ALPHA = 0.30f
+private const val UNSUNG_ALPHA = 0.38f
+private const val PAST_ALPHA = 0.28f
 
 /**
  * 120fps monotonic lyric playhead clock ported from Laya's LyricClock.kt (GPL-3.0).
@@ -114,12 +125,13 @@ private fun rememberLyricClock(
 }
 
 /**
- * Laya-style Apple Music real-time sweeping lyrics panel (GPL-3.0).
- * Replaces the Info panel inside ExpandedNowPlayingOverlay with:
- * - Per-syllable / per-word horizontal sweeping text with feathered leading edge
- * - Top & bottom vertical fade mask
- * - Tap-to-seek on any line
- * - Tap empty area to toggle immersive full-height lyrics vs controls-visible mode
+ * Apple Music-grade real-time sweeping lyrics panel:
+ * - Per-syllable / per-word horizontal sweeping text with feathered leading edge (Laya sweepTo)
+ * - Single-source elastic spring scroll anchored in upper third (~20% down)
+ * - Staggered per-line cascading wave impulse (38ms ripple per trailing line)
+ * - Left-anchored TransformOrigin scale (1.0f active vs 0.94f inactive) + -2dp active lift
+ * - Quantized cached API 31+ soft blur on inactive lines (clears immediately on manual swipe)
+ * - Pixel-derived top/bottom alpha fade mask (zero hard clipping into header or scrubber)
  */
 @Composable
 fun SweptLyricsPanel(
@@ -163,7 +175,12 @@ fun SweptLyricsPanel(
         }
     }
 
-    // Track user manual scrolling so auto-scroll pauses cleanly for 3.5s
+    // Track previous active index to distinguish smooth line-by-line advance from large scrub/seek jumps
+    var prevActiveIndex by remember(track.id) { mutableIntStateOf(-1) }
+    var waveDirection by remember(track.id) { mutableIntStateOf(0) }
+    var waveSerial by remember(track.id) { mutableIntStateOf(0) }
+
+    // Track user manual scrolling so auto-scroll pauses cleanly for 3.5s and blur clears immediately
     var userScrolling by remember(track.id) { mutableStateOf(false) }
     LaunchedEffect(listState.isScrollInProgress) {
         if (listState.isScrollInProgress) {
@@ -174,12 +191,78 @@ fun SweptLyricsPanel(
         }
     }
 
-    // Smooth auto-scroll keeping active line near the top-quarter (matching 1000150445 / 1000150444)
+    val topPaddingPx = with(density) { 56.dp.roundToPx() }
+    val topFadePx = with(density) { 48.dp.toPx() }
+    val bottomFadePx = with(density) { 56.dp.toPx() }
+
+    // Pre-cached discrete API 31+ blur buckets (never allocated per frame)
+    val nearBlurEffect = remember(density) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val r = with(density) { 1.6.dp.toPx() }
+            BlurEffect(r, r, TileMode.Decal)
+        } else {
+            null
+        }
+    }
+    val farBlurEffect = remember(density) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val r = with(density) { 2.6.dp.toPx() }
+            BlurEffect(r, r, TileMode.Decal)
+        } else {
+            null
+        }
+    }
+
+    // Single-source-of-truth elastic spring scroll keeping active line in the upper third (~20% down)
     LaunchedEffect(activeIndex, userScrolling) {
-        if (!userScrolling && activeIndex >= 0 && activeIndex < lines.size) {
-            val topOffsetPx = with(density) { -64.dp.roundToPx() }
+        if (activeIndex < 0 || activeIndex >= lines.size) return@LaunchedEffect
+        val deltaIdx = if (prevActiveIndex >= 0) activeIndex - prevActiveIndex else 0
+        val isLargeJump = prevActiveIndex < 0 || abs(deltaIdx) > 3
+        prevActiveIndex = activeIndex
+
+        if (userScrolling) return@LaunchedEffect
+
+        if (!isLargeJump && deltaIdx != 0) {
+            waveDirection = if (deltaIdx > 0) 1 else -1
+            waveSerial += 1
+        } else {
+            waveDirection = 0
+        }
+
+        val layoutInfo = listState.layoutInfo
+        val viewportHeight = layoutInfo.viewportSize.height
+        val targetAnchorPx = if (viewportHeight > 0) {
+            ((viewportHeight * 0.20f).roundToInt() - topPaddingPx).coerceAtLeast(0)
+        } else {
+            0
+        }
+
+        val visibleItem = layoutInfo.visibleItemsInfo.firstOrNull { it.index == activeIndex }
+        if (visibleItem != null && !isLargeJump) {
+            val deltaScrollPx = (visibleItem.offset - targetAnchorPx).toFloat()
+            if (abs(deltaScrollPx) > 1.5f) {
+                var consumed = 0f
+                runCatching {
+                    animate(
+                        initialValue = 0f,
+                        targetValue = deltaScrollPx,
+                        animationSpec = spring(
+                            dampingRatio = 0.85f,
+                            stiffness = 200f,
+                        ),
+                    ) { value, _ ->
+                        val step = value - consumed
+                        consumed = value
+                        listState.scrollBy(step)
+                    }
+                }
+            }
+        } else {
             runCatching {
-                listState.animateScrollToItem(index = activeIndex, scrollOffset = topOffsetPx)
+                listState.animateScrollToItem(
+                    index = activeIndex,
+                    scrollOffset = if (activeIndex == 0) 0 else -targetAnchorPx,
+                )
             }
         }
     }
@@ -187,10 +270,11 @@ fun SweptLyricsPanel(
     val lyricStyle = remember {
         TextStyle(
             fontFamily = FontFamily.SansSerif,
-            fontWeight = FontWeight.Bold,
-            fontSize = 30.sp,
-            lineHeight = 37.sp,
-            letterSpacing = (-0.45).sp,
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = 31.sp,
+            lineHeight = 38.sp,
+            letterSpacing = (-0.4).sp,
+            platformStyle = PlatformTextStyle(includeFontPadding = false),
         )
     }
 
@@ -208,14 +292,14 @@ fun SweptLyricsPanel(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     CircularProgressIndicator(
-                        color = Color.White.copy(alpha = 0.72f),
+                        color = Color.White.copy(alpha = 0.78f),
                         strokeWidth = 2.5.dp,
                         modifier = Modifier.size(28.dp),
                     )
                     Spacer(Modifier.height(14.dp))
                     Text(
                         text = "Loading synced lyrics…",
-                        color = Color.White.copy(alpha = 0.58f),
+                        color = Color.White.copy(alpha = 0.62f),
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Medium,
                     )
@@ -231,14 +315,14 @@ fun SweptLyricsPanel(
                 ) {
                     Text(
                         text = "No Synced Lyrics",
-                        color = Color.White.copy(alpha = 0.82f),
+                        color = Color.White.copy(alpha = 0.86f),
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
                         text = "${track.title} · ${track.artists}",
-                        color = Color.White.copy(alpha = 0.52f),
+                        color = Color.White.copy(alpha = 0.56f),
                         fontSize = 14.sp,
                         textAlign = TextAlign.Center,
                     )
@@ -251,34 +335,49 @@ fun SweptLyricsPanel(
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                        .drawWithContent {
-                            drawContent()
-                            drawRect(
-                                brush = Brush.verticalGradient(
-                                    0.00f to Color.Transparent,
-                                    0.09f to Color.Black,
-                                    0.83f to Color.Black,
-                                    1.00f to Color.Transparent,
-                                ),
-                                blendMode = BlendMode.DstIn,
+                        .drawWithCache {
+                            val h = size.height.coerceAtLeast(1f)
+                            val topStop = (topFadePx / h).coerceIn(0.02f, 0.25f)
+                            val bottomStop = ((h - bottomFadePx) / h).coerceIn(0.75f, 0.98f)
+                            val maskBrush = Brush.verticalGradient(
+                                0.00f to Color.Transparent,
+                                topStop to Color.Black,
+                                bottomStop to Color.Black,
+                                1.00f to Color.Transparent,
                             )
+                            onDrawWithContent {
+                                drawContent()
+                                drawRect(brush = maskBrush, blendMode = BlendMode.DstIn)
+                            }
                         },
                     contentPadding = PaddingValues(
-                        start = 26.dp,
-                        end = 26.dp,
-                        top = 24.dp,
-                        bottom = if (controlsVisible) 88.dp else 180.dp,
+                        start = 24.dp,
+                        end = 24.dp,
+                        top = 56.dp,
+                        bottom = if (controlsVisible) 130.dp else 210.dp,
                     ),
-                    verticalArrangement = Arrangement.spacedBy(24.dp),
+                    verticalArrangement = Arrangement.spacedBy(26.dp),
                 ) {
                     itemsIndexed(lines, key = { idx, line -> "${line.timeMs}_$idx" }) { idx, line ->
                         val isActive = idx == activeIndex
                         val isPast = activeIndex >= 0 && idx < activeIndex
+                        val distance = if (activeIndex >= 0) abs(idx - activeIndex) else 0
+                        val rowBlur = when {
+                            userScrolling || isActive || activeIndex < 0 -> null
+                            distance <= 2 -> nearBlurEffect
+                            else -> farBlurEffect
+                        }
                         SweptLyricLineRow(
                             line = line,
+                            lineIndex = idx,
+                            activeIndex = activeIndex,
+                            waveSerial = waveSerial,
+                            waveDirection = waveDirection,
+                            userScrolling = userScrolling,
                             clock = clock,
                             isActive = isActive,
                             isPast = isPast,
+                            blurEffect = rowBlur,
                             style = lyricStyle,
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -289,10 +388,10 @@ fun SweptLyricsPanel(
                     item(key = "lyrics_credit") {
                         Text(
                             text = "Lyrics via ${result?.source ?: "Apple Music"}",
-                            color = Color.White.copy(alpha = 0.35f),
+                            color = Color.White.copy(alpha = 0.36f),
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
-                            modifier = Modifier.padding(top = 12.dp),
+                            modifier = Modifier.padding(top = 14.dp),
                         )
                     }
                 }
@@ -304,26 +403,83 @@ fun SweptLyricsPanel(
 @Composable
 private fun SweptLyricLineRow(
     line: LyricLine,
+    lineIndex: Int,
+    activeIndex: Int,
+    waveSerial: Int,
+    waveDirection: Int,
+    userScrolling: Boolean,
     clock: MutableLongState,
     isActive: Boolean,
     isPast: Boolean,
+    blurEffect: BlurEffect?,
     style: TextStyle,
     onClick: () -> Unit,
 ) {
+    val density = LocalDensity.current
     var layoutResult by remember(line) { mutableStateOf<TextLayoutResult?>(null) }
 
-    // Subtle lift when line becomes active (matching Apple Music / Laya focus feel)
-    val liftScale by animateFloatAsState(
-        targetValue = if (isActive) 1.0f else 0.985f,
+    // Left-anchored (or right-anchored for duet) Apple Music scale: 1.0f active vs 0.94f inactive
+    val scaleState = animateFloatAsState(
+        targetValue = if (isActive) 1.0f else 0.94f,
         animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMediumLow,
+            dampingRatio = 0.82f,
+            stiffness = 240f,
         ),
         label = "lyricLineScale",
     )
 
+    // Subtle -2dp vertical lift when line becomes active
+    val activeLiftPx = with(density) { (-2).dp.toPx() }
+    val liftState = animateFloatAsState(
+        targetValue = if (isActive) activeLiftPx else 0f,
+        animationSpec = spring(
+            dampingRatio = 0.80f,
+            stiffness = 260f,
+        ),
+        label = "lyricActiveLift",
+    )
+
+    // Staggered Apple Music cascading wave impulse (lines below active ripple upward with 38ms stagger)
+    val maxImpulsePx = with(density) { 16.dp.toPx() }
+    val waveOffset = remember(line) { Animatable(0f) }
+
+    LaunchedEffect(userScrolling) {
+        if (userScrolling && waveOffset.value != 0f) {
+            waveOffset.snapTo(0f)
+        }
+    }
+
+    LaunchedEffect(waveSerial) {
+        if (waveSerial == 0 || waveDirection == 0 || userScrolling || activeIndex < 0) return@LaunchedEffect
+        val rel = lineIndex - activeIndex
+        if (rel in 1..5) {
+            val impulse = waveDirection * maxImpulsePx * (1f - (rel - 1) * 0.12f)
+            waveOffset.snapTo(impulse)
+            delay(rel * 38L)
+            waveOffset.animateTo(
+                targetValue = 0f,
+                animationSpec = spring(
+                    dampingRatio = 0.84f,
+                    stiffness = 220f,
+                ),
+            )
+        } else if (waveOffset.value != 0f) {
+            waveOffset.animateTo(
+                targetValue = 0f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessMedium,
+                ),
+            )
+        }
+    }
+
     val lineStyle = remember(style, line.alignEnd) {
         style.copy(textAlign = if (line.alignEnd) TextAlign.End else TextAlign.Start)
+    }
+
+    val origin = remember(line.alignEnd) {
+        TransformOrigin(if (line.alignEnd) 1f else 0f, 0.5f)
     }
 
     val dimColor = Color.White.copy(alpha = if (isPast) PAST_ALPHA else UNSUNG_ALPHA)
@@ -338,8 +494,12 @@ private fun SweptLyricLineRow(
                 onClick = onClick,
             )
             .graphicsLayer {
-                scaleX = liftScale
-                scaleY = liftScale
+                transformOrigin = origin
+                scaleX = scaleState.value
+                scaleY = scaleState.value
+                translationY = liftState.value + waveOffset.value
+                renderEffect = blurEffect
+                clip = false
             },
     ) {
         // 1. Base dim copy (always visible, zero per-frame redraw)
@@ -351,7 +511,7 @@ private fun SweptLyricLineRow(
             modifier = Modifier.fillMaxWidth(),
         )
 
-        // 2. Real-time horizontal sweeping bright white overlay (Laya sweepTo algorithm)
+        // 2. Real-time horizontal sweeping pure white overlay (Laya sweepTo algorithm)
         if (isActive) {
             Text(
                 text = line.text,
@@ -449,7 +609,11 @@ private fun ContentDrawScope.sweepTo(
                     if (gradEndX > gradStartX) {
                         drawRect(
                             brush = Brush.horizontalGradient(
-                                colors = if (rtl) listOf(Color.Transparent, Color.Black) else listOf(Color.Black, Color.Transparent),
+                                colors = if (rtl) {
+                                    listOf(Color.Transparent, Color.Black)
+                                } else {
+                                    listOf(Color.Black, Color.Transparent)
+                                },
                                 startX = gradStartX,
                                 endX = gradEndX,
                             ),

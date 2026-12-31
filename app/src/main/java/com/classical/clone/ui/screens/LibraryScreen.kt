@@ -75,7 +75,6 @@ private fun iconResForCategory(category: LibraryCategory): Int = when (category)
 fun LibraryScreen(
     uiState: AppUiState,
     onNavigate: (ClassicalRoute) -> Unit,
-    onOpenCast: () -> Unit,
     onRequestLocalScan: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -101,7 +100,6 @@ fun LibraryScreen(
         ClassicalCollapsingTopBar(
             title = "Library",
             collapseFraction = collapseFraction,
-            onOpenCast = onOpenCast,
             onOpenSettings = { onNavigate(ClassicalRoute.Settings) },
         )
 
@@ -243,7 +241,6 @@ fun LibrarySubListScreen(
     category: LibraryCategory,
     uiState: AppUiState,
     onBack: () -> Unit,
-    onOpenCast: () -> Unit,
     onSetFilter: (LibraryFilter) -> Unit,
     onSetSort: (LibrarySort) -> Unit,
     onNavigate: (ClassicalRoute) -> Unit,
@@ -293,9 +290,6 @@ fun LibrarySubListScreen(
                 color = colors.labelPrimary,
                 modifier = Modifier.weight(1f),
             )
-            ClassicalPressIconButton(onClick = onOpenCast, modifier = Modifier.size(48.dp)) {
-                Icon(painterResource(R.drawable.ic_cast), contentDescription = "Cast", tint = colors.labelPrimary, modifier = Modifier.size(22.dp))
-            }
             Box {
                 ClassicalPressIconButton(onClick = { showFilterMenu = true }, modifier = Modifier.size(48.dp)) {
                     Icon(painterResource(R.drawable.ic_filter), contentDescription = "Filters", tint = colors.labelPrimary)

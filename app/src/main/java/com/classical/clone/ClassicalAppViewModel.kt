@@ -92,9 +92,6 @@ data class AppUiState(
     val animatedArtEnabled: Boolean = true,
     val losslessAudioEnabled: Boolean = true,
     val bitPerfectUsbDacEnabled: Boolean = false,
-    val cellularStreamingQuality: String = "High Efficiency",
-    val diagnosticsAutoSend: Boolean = false,
-    val showCastDialog: Boolean = false,
     val editorialSheet: EditorialSheetData? = null,
     val audioTraitSheet: AudioTrait? = null,
     val snackbarMessage: String? = null,
@@ -203,7 +200,6 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
                         animatedArtEnabled = snap.animatedArtEnabled,
                         losslessAudioEnabled = snap.losslessAudioEnabled,
                         bitPerfectUsbDacEnabled = snap.bitPerfectUsbDacEnabled,
-                        cellularStreamingQuality = snap.cellularStreamingQuality,
                     )
                 }
             }
@@ -512,18 +508,8 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
         viewModelScope.launch { prefs.setBitPerfectUsbDac(enabled) }
     }
 
-    fun setCellularStreamingQuality(quality: String) {
-        _uiState.update { it.copy(cellularStreamingQuality = quality) }
-        viewModelScope.launch { prefs.setCellularQuality(quality) }
-    }
 
-    fun setDiagnosticsAutoSend(enabled: Boolean) {
-        _uiState.update { it.copy(diagnosticsAutoSend = enabled) }
-    }
 
-    fun setShowCastDialog(show: Boolean) {
-        _uiState.update { it.copy(showCastDialog = show) }
-    }
 
     fun showEditorialSheet(title: String, body: String) {
         _uiState.update { it.copy(editorialSheet = EditorialSheetData(title, body)) }

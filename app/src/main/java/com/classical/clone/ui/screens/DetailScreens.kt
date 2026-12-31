@@ -74,7 +74,6 @@ fun ComposerDetailScreen(
     onNavigate: (ClassicalRoute) -> Unit,
     onPlayPlaylist: (ClassicalPlaylist) -> Unit,
     onShowEditorial: (String, String) -> Unit,
-    onMessage: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalClassicalColors.current
@@ -242,9 +241,6 @@ fun ComposerDetailScreen(
             ClassicalPressIconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
                 Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back", tint = Color.White)
             }
-            ClassicalPressIconButton(onClick = { onMessage("Shared ${composer.name}") }, modifier = Modifier.size(48.dp)) {
-                Icon(painterResource(R.drawable.ic_share), contentDescription = "Share", tint = Color.White, modifier = Modifier.size(22.dp))
-            }
         }
     }
 }
@@ -257,7 +253,6 @@ fun WorkDetailScreen(
     onNavigate: (ClassicalRoute) -> Unit,
     onPlayRecording: (Recording) -> Unit,
     onShowEditorial: (String, String) -> Unit,
-    onMessage: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalClassicalColors.current
@@ -281,9 +276,6 @@ fun WorkDetailScreen(
         ) {
             ClassicalPressIconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
                 Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back", tint = colors.labelPrimary)
-            }
-            ClassicalPressIconButton(onClick = { onMessage("Shared ${work.title}") }, modifier = Modifier.size(48.dp)) {
-                Icon(painterResource(R.drawable.ic_share), contentDescription = "Share", tint = colors.labelPrimary, modifier = Modifier.size(22.dp))
             }
         }
 
@@ -389,7 +381,6 @@ fun RecordingDetailScreen(
     currentTrackId: String?,
     isPlaying: Boolean,
     onBack: () -> Unit,
-    onOpenCast: () -> Unit,
     onPlayTrackIndex: (Int) -> Unit,
     onToggleLibrary: () -> Unit,
     onToggleFavoriteTrack: (String) -> Unit,
@@ -423,9 +414,6 @@ fun RecordingDetailScreen(
                 Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back", tint = colors.labelPrimary)
             }
             Spacer(Modifier.weight(1f))
-            ClassicalPressIconButton(onClick = onOpenCast, modifier = Modifier.size(48.dp)) {
-                Icon(painterResource(R.drawable.ic_cast), contentDescription = "Cast", tint = colors.labelPrimary, modifier = Modifier.size(22.dp))
-            }
             ClassicalPressIconButton(onClick = onToggleLibrary, modifier = Modifier.size(48.dp)) {
                 Icon(
                     painter = painterResource(if (inLibrary) R.drawable.ic_added_to_library else R.drawable.ic_add),
@@ -458,11 +446,6 @@ fun RecordingDetailScreen(
                         text = { Text("Go to Composer", style = typo.body, color = colors.labelPrimary) },
                         trailingIcon = { ClassicalMenuIcon(R.drawable.ic_composers_small) },
                         onClick = { showTopMore = false; onNavigate(ClassicalRoute.ComposerDetail(recording.composerId)) },
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Share", style = typo.body, color = colors.labelPrimary) },
-                        trailingIcon = { ClassicalMenuIcon(R.drawable.ic_share) },
-                        onClick = { showTopMore = false; onMessage("Shared ${recording.title}") },
                     )
                 }
             }
@@ -607,16 +590,6 @@ fun RecordingDetailScreen(
                                 trailingIcon = { ClassicalMenuIcon(R.drawable.ic_play_next) },
                                 onClick = { showTrackMenu = false; onPlayNext(track); onMessage("Playing next") },
                             )
-                            DropdownMenuItem(
-                                text = { Text("Add to a Playlist…", style = typo.body, color = colors.labelPrimary) },
-                                trailingIcon = { ClassicalMenuIcon(R.drawable.ic_add_playlist) },
-                                onClick = { showTrackMenu = false; onMessage("Added to Classical Favorites") },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Share", style = typo.body, color = colors.labelPrimary) },
-                                trailingIcon = { ClassicalMenuIcon(R.drawable.ic_share) },
-                                onClick = { showTrackMenu = false; onMessage("Shared ${track.title}") },
-                            )
                         }
                     }
                 }
@@ -633,7 +606,6 @@ fun PlaylistDetailScreen(
     currentTrackId: String?,
     isPlaying: Boolean,
     onBack: () -> Unit,
-    onOpenCast: () -> Unit,
     onPlayTracks: (List<MovementTrack>, Int) -> Unit,
     onToggleFavoriteTrack: (String) -> Unit,
     onPlayNext: (MovementTrack) -> Unit,
@@ -779,11 +751,6 @@ fun PlaylistDetailScreen(
                                     trailingIcon = { ClassicalMenuIcon(R.drawable.ic_recordings_small) },
                                     onClick = { showTrackMenu = false; onNavigate(ClassicalRoute.RecordingDetail(track.recordingId)) },
                                 )
-                                DropdownMenuItem(
-                                    text = { Text("Share", style = typo.body, color = colors.labelPrimary) },
-                                    trailingIcon = { ClassicalMenuIcon(R.drawable.ic_share) },
-                                    onClick = { showTrackMenu = false; onMessage("Shared ${track.title}") },
-                                )
                             }
                         }
                     }
@@ -805,22 +772,22 @@ fun PlaylistDetailScreen(
                 Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back", tint = Color.White)
             }
             Spacer(Modifier.weight(1f))
-            ClassicalPressIconButton(onClick = onOpenCast, modifier = Modifier.size(48.dp)) {
-                Icon(painterResource(R.drawable.ic_cast), contentDescription = "Cast", tint = Color.White, modifier = Modifier.size(22.dp))
-            }
-            Box {
-                ClassicalPressIconButton(onClick = { showTopMore = true }, modifier = Modifier.size(48.dp)) {
-                    Icon(painterResource(R.drawable.ic_more), contentDescription = "More options", tint = Color.White)
-                }
-                DropdownMenu(
-                    expanded = showTopMore,
-                    onDismissRequest = { showTopMore = false },
-                    containerColor = colors.surfaceElevated,
-                ) {
-                    DropdownMenuItem(text = { Text("Add", style = typo.body, color = colors.labelPrimary) }, trailingIcon = { ClassicalMenuIcon(R.drawable.ic_add) }, onClick = { showTopMore = false; onMessage("Playlist added to Library") })
-                    DropdownMenuItem(text = { Text("Favorite", style = typo.body, color = colors.labelPrimary) }, trailingIcon = { ClassicalMenuIcon(R.drawable.ic_favorite_empty) }, onClick = { showTopMore = false; onMessage("Playlist favorited") })
-                    DropdownMenuItem(text = { Text("Share", style = typo.body, color = colors.labelPrimary) }, trailingIcon = { ClassicalMenuIcon(R.drawable.ic_share) }, onClick = { showTopMore = false; onMessage("Shared ${playlist.title}") })
-                    DropdownMenuItem(text = { Text("Play Next", style = typo.body, color = colors.labelPrimary) }, trailingIcon = { ClassicalMenuIcon(R.drawable.ic_play_next) }, onClick = { showTopMore = false; tracks.firstOrNull()?.let(onPlayNext); onMessage("Queued next") })
+            if (tracks.isNotEmpty()) {
+                Box {
+                    ClassicalPressIconButton(onClick = { showTopMore = true }, modifier = Modifier.size(48.dp)) {
+                        Icon(painterResource(R.drawable.ic_more), contentDescription = "More options", tint = Color.White)
+                    }
+                    DropdownMenu(
+                        expanded = showTopMore,
+                        onDismissRequest = { showTopMore = false },
+                        containerColor = colors.surfaceElevated,
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Play Next", style = typo.body, color = colors.labelPrimary) },
+                            trailingIcon = { ClassicalMenuIcon(R.drawable.ic_play_next) },
+                            onClick = { showTopMore = false; tracks.firstOrNull()?.let(onPlayNext); onMessage("Queued next") },
+                        )
+                    }
                 }
             }
         }

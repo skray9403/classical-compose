@@ -80,7 +80,6 @@ fun SearchScreen(
     onSetActive: (Boolean) -> Unit,
     onNavigate: (ClassicalRoute) -> Unit,
     onPlayTrack: (MovementTrack) -> Unit,
-    onOpenCast: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalClassicalColors.current
@@ -116,7 +115,6 @@ fun SearchScreen(
                 ClassicalCollapsingTopBar(
                     title = "Search",
                     collapseFraction = collapseFraction,
-                    onOpenCast = onOpenCast,
                     onOpenSettings = { onNavigate(ClassicalRoute.Settings) },
                 )
                 Text(

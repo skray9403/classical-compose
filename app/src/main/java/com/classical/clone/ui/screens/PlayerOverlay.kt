@@ -229,6 +229,7 @@ fun ExpandedNowPlayingOverlay(
     playback: PlaybackUiState,
     tabMode: PlayerTabMode,
     isFavorite: Boolean,
+    canOpenAlbum: Boolean = false,
     animatedArtEnabled: Boolean = true,
     expandFractionProvider: () -> Float = { 1f },
     onCollapse: () -> Unit,
@@ -244,10 +245,7 @@ fun ExpandedNowPlayingOverlay(
     onCycleRepeat: () -> Unit,
     onPlayQueueIndex: (Int) -> Unit,
     onMoveQueueItem: (Int, Int) -> Unit,
-    onOpenCast: () -> Unit,
-    onOpenBooklet: (AlbumBooklet) -> Unit,
     onNavigateFromPlayer: (ClassicalRoute) -> Unit,
-    onMessage: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val track = playback.currentTrack ?: return
@@ -384,7 +382,7 @@ fun ExpandedNowPlayingOverlay(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .graphicsLayer { alpha = 0.14f + 0.10f * compactProgressState.value }
+                .graphicsLayer { alpha = 0.18f + 0.34f * compactProgressState.value }
                 .background(Color.Black),
         )
         // Smooth ambient-to-MiniPlayer (#1C1C1E) surface color morph over final 30% of collapse (1000150064 -> 1000150065)
@@ -532,12 +530,11 @@ fun ExpandedNowPlayingOverlay(
                         PlayerOverflowMenu(
                             expanded = showMoreMenu && tabMode != PlayerTabMode.ARTWORK,
                             isFavorite = isFavorite,
+                            canOpenAlbum = canOpenAlbum,
                             track = track,
                             onDismiss = { showMoreMenu = false },
                             onToggleFavorite = onToggleFavorite,
-                            onOpenBooklet = onOpenBooklet,
                             onNavigateFromPlayer = onNavigateFromPlayer,
-                            onMessage = onMessage,
                         )
                     }
                 }
@@ -621,12 +618,11 @@ fun ExpandedNowPlayingOverlay(
                                     PlayerOverflowMenu(
                                         expanded = showMoreMenu && tabMode == PlayerTabMode.ARTWORK,
                                         isFavorite = isFavorite,
+                                        canOpenAlbum = canOpenAlbum,
                                         track = track,
                                         onDismiss = { showMoreMenu = false },
                                         onToggleFavorite = onToggleFavorite,
-                                        onOpenBooklet = onOpenBooklet,
                                         onNavigateFromPlayer = onNavigateFromPlayer,
-                                        onMessage = onMessage,
                                     )
                                 }
                             }
@@ -953,14 +949,15 @@ fun ExpandedNowPlayingOverlay(
                         }
                     }
 
-                    // Bottom action bar: pixel-matched to 1000150445.png (Lyrics quote bubble left, Cast center, Queue right)
+                    // Bottom action bar: evenly balanced backend-connected controls (Lyrics & Queue)
                     Spacer(Modifier.height(34.dp))
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .graphicsLayer { alpha = controlsAlphaProvider() }
-                            .padding(start = 64.dp, end = 64.dp, bottom = 26.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                            .padding(horizontal = 48.dp)
+                            .padding(bottom = 26.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         PlayerBottomToggleIcon(
@@ -969,22 +966,14 @@ fun ExpandedNowPlayingOverlay(
                             selected = tabMode == PlayerTabMode.INFO,
                             onClick = { onToggleMode(PlayerTabMode.INFO) },
                         )
-                if (track.listeningGuide.isNotEmpty()) {
-                    PlayerBottomToggleIcon(
-                        iconRes = if (tabMode == PlayerTabMode.LISTENING_GUIDE) R.drawable.ic_player_listening_guide_selected else R.drawable.ic_player_listening_guide,
-                        contentDescription = "Listening Guide",
-                        selected = tabMode == PlayerTabMode.LISTENING_GUIDE,
-                        onClick = { onToggleMode(PlayerTabMode.LISTENING_GUIDE) },
-                    )
-                }
-                ClassicalPressIconButton(onClick = onOpenCast, modifier = Modifier.size(48.dp)) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_cast),
-                        contentDescription = "Cast",
-                        tint = Color.White.copy(alpha = 0.82f),
-                        modifier = Modifier.size(23.dp),
-                    )
-                }
+                        if (track.listeningGuide.isNotEmpty()) {
+                            PlayerBottomToggleIcon(
+                                iconRes = if (tabMode == PlayerTabMode.LISTENING_GUIDE) R.drawable.ic_player_listening_guide_selected else R.drawable.ic_player_listening_guide,
+                                contentDescription = "Listening Guide",
+                                selected = tabMode == PlayerTabMode.LISTENING_GUIDE,
+                                onClick = { onToggleMode(PlayerTabMode.LISTENING_GUIDE) },
+                            )
+                        }
                         PlayerBottomToggleIcon(
                             iconRes = if (tabMode == PlayerTabMode.QUEUE) R.drawable.ic_player_queue_selected else R.drawable.ic_player_queue,
                             contentDescription = "Queue",
@@ -1302,12 +1291,11 @@ private fun PlayerBottomToggleIcon(
 private fun PlayerOverflowMenu(
     expanded: Boolean,
     isFavorite: Boolean,
+    canOpenAlbum: Boolean,
     track: MovementTrack,
     onDismiss: () -> Unit,
     onToggleFavorite: () -> Unit,
-    onOpenBooklet: (AlbumBooklet) -> Unit,
     onNavigateFromPlayer: (ClassicalRoute) -> Unit,
-    onMessage: (String) -> Unit,
 ) {
     val colors = LocalClassicalColors.current
     val typo = LocalClassicalTypography.current
@@ -1318,11 +1306,6 @@ private fun PlayerOverflowMenu(
         shape = RoundedCornerShape(14.dp),
         modifier = Modifier.widthIn(min = 230.dp),
     ) {
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.action_add), style = typo.body, color = Color.White) },
-            trailingIcon = { Icon(painterResource(R.drawable.ic_menu_add), contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp)) },
-            onClick = { onDismiss(); onMessage("Added to Library") },
-        )
         DropdownMenuItem(
             text = { Text(stringResource(if (isFavorite) R.string.action_undo_favorite else R.string.action_favorite), style = typo.body, color = Color.White) },
             trailingIcon = {
@@ -1335,26 +1318,17 @@ private fun PlayerOverflowMenu(
             },
             onClick = { onDismiss(); onToggleFavorite() },
         )
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.action_share), style = typo.body, color = Color.White) },
-            trailingIcon = { Icon(painterResource(R.drawable.ic_share), contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp)) },
-            onClick = { onDismiss(); onMessage("Shared ${track.title}") },
-        )
         HorizontalDivider(color = colors.darkMenuDivider, thickness = 1.dp)
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.action_add_to_playlist), style = typo.body, color = Color.White) },
-            trailingIcon = { Icon(painterResource(R.drawable.ic_menu_playlist), contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp)) },
-            onClick = { onDismiss(); onMessage("Added to Favorites") },
-        )
-        HorizontalDivider(color = colors.darkMenuDivider, thickness = 1.dp)
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.action_go_to_album), style = typo.body, color = Color.White) },
-            trailingIcon = { Icon(painterResource(R.drawable.ic_albums_small), contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp)) },
-            onClick = { onDismiss(); onNavigateFromPlayer(ClassicalRoute.RecordingDetail(track.recordingId)) },
-        )
+        if (canOpenAlbum) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.action_go_to_album), style = typo.body, color = Color.White) },
+                trailingIcon = { Icon(painterResource(R.drawable.ic_albums_small), contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp)) },
+                onClick = { onDismiss(); onNavigateFromPlayer(ClassicalRoute.RecordingDetail(track.recordingId)) },
+            )
+        }
         DropdownMenuItem(
             text = { Text("Search Artist", style = typo.body, color = Color.White) },
-            trailingIcon = { Icon(painterResource(R.drawable.ic_share), contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp)) },
+            trailingIcon = { Icon(painterResource(R.drawable.ic_artists_small), contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp)) },
             onClick = { onDismiss(); onNavigateFromPlayer(ClassicalRoute.BrowseCategoryList("artist", track.artists.ifBlank { track.title })) },
         )
     }

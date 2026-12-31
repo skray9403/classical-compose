@@ -55,7 +55,6 @@ import com.classical.clone.ui.theme.LocalClassicalTypography
 fun HomeScreen(
     uiState: AppUiState,
     onNavigate: (ClassicalRoute) -> Unit,
-    onOpenCast: () -> Unit,
     onPlayTracks: (List<MovementTrack>, Int) -> Unit = { _, _ -> },
     onRefreshHome: () -> Unit = {},
     onOpenSearch: () -> Unit = {},
@@ -89,7 +88,6 @@ fun HomeScreen(
         ClassicalCollapsingTopBar(
             title = "Home",
             collapseFraction = collapseFraction,
-            onOpenCast = onOpenCast,
             onOpenSettings = { onNavigate(ClassicalRoute.Settings) },
         )
 
