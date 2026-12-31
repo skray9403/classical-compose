@@ -238,8 +238,7 @@ fun ExpandedNowPlayingOverlay(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFF101014))
-            .then(if (tabMode == PlayerTabMode.ARTWORK) dragGestureModifier else Modifier),
+            .background(Color(0xFF101014)),
     ) {
         // Continuous animated ambient blurred artwork backdrop (Lki0;->a)
         val infiniteTransition = rememberInfiniteTransition(label = "ambientBackdrop")

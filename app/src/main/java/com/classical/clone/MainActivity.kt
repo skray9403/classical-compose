@@ -14,6 +14,9 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -404,6 +407,45 @@ private fun ClassicalCloneRoot(
                         .background(Color.Black.copy(alpha = 0.45f * expandFraction)),
                 )
                 val curId = playback.currentTrack?.id
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(uiState.playerTabMode, screenHeightPx) {
+                            if (uiState.playerTabMode != PlayerTabMode.ARTWORK) return@pointerInput
+                            val tracker = VelocityTracker()
+                            detectVerticalDragGestures(
+                                onDragStart = { tracker.resetTracking() },
+                                onVerticalDrag = { change, dragAmount ->
+                                    change.consume()
+                                    tracker.addPosition(change.uptimeMillis, change.position)
+                                    scope.launch {
+                                        val next = (sheetOffsetY.value + dragAmount).coerceIn(0f, screenHeightPx)
+                                        sheetOffsetY.snapTo(next)
+                                    }
+                                },
+                                onDragEnd = {
+                                    val velY = tracker.calculateVelocity().y
+                                    val shouldDismiss = velY > flingThresholdPx ||
+                                        sheetOffsetY.value > screenHeightPx * ClassicalMotion.SheetPositionalThreshold
+                                    if (shouldDismiss) {
+                                        vm.closePlayer()
+                                        scope.launch {
+                                            sheetOffsetY.animateTo(screenHeightPx, animationSpec = ClassicalMotion.sheetSpring())
+                                        }
+                                    } else {
+                                        scope.launch {
+                                            sheetOffsetY.animateTo(0f, animationSpec = ClassicalMotion.sheetSpring())
+                                        }
+                                    }
+                                },
+                                onDragCancel = {
+                                    scope.launch {
+                                        sheetOffsetY.animateTo(0f, animationSpec = ClassicalMotion.sheetSpring())
+                                    }
+                                },
+                            )
+                        },
+                ) {
                 ExpandedNowPlayingOverlay(
                     playback = playback,
                     tabMode = uiState.playerTabMode,
@@ -415,31 +457,9 @@ private fun ClassicalCloneRoot(
                             sheetOffsetY.animateTo(screenHeightPx, animationSpec = ClassicalMotion.sheetSpring())
                         }
                     },
-                    onSheetDragDelta = { delta ->
-                        scope.launch {
-                            val next = (sheetOffsetY.value + delta).coerceIn(0f, screenHeightPx)
-                            sheetOffsetY.snapTo(next)
-                        }
-                    },
-                    onSheetDragEnd = { velY ->
-                        val shouldDismiss = velY > flingThresholdPx ||
-                            sheetOffsetY.value > screenHeightPx * ClassicalMotion.SheetPositionalThreshold
-                        if (shouldDismiss) {
-                            vm.closePlayer()
-                            scope.launch {
-                                sheetOffsetY.animateTo(screenHeightPx, animationSpec = ClassicalMotion.sheetSpring())
-                            }
-                        } else {
-                            scope.launch {
-                                sheetOffsetY.animateTo(0f, animationSpec = ClassicalMotion.sheetSpring())
-                            }
-                        }
-                    },
-                    onSheetDragCancel = {
-                        scope.launch {
-                            sheetOffsetY.animateTo(0f, animationSpec = ClassicalMotion.sheetSpring())
-                        }
-                    },
+                    onSheetDragDelta = {},
+                    onSheetDragEnd = {},
+                    onSheetDragCancel = {},
                     onToggleMode = vm::togglePlayerMode,
                     onTogglePlay = vm.playbackController::togglePlayPause,
                     onPrev = vm.playbackController::skipPrevious,
@@ -460,6 +480,7 @@ private fun ClassicalCloneRoot(
                         translationY = sheetOffsetY.value
                     },
                 )
+                }
             }
 
             SnackbarHost(
