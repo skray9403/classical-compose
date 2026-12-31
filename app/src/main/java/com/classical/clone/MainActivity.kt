@@ -38,7 +38,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -149,14 +151,16 @@ private fun ClassicalCloneRoot(
             val screenHeightPx = constraints.maxHeight.toFloat().coerceAtLeast(1f)
             val flingThresholdPx = with(density) { ClassicalMotion.SheetFlingVelocityThreshold.toPx() }
             val sheetOffsetY = remember { Animatable(screenHeightPx) }
+            var isDraggingSheet by remember { mutableStateOf(false) }
 
             LaunchedEffect(uiState.isPlayerExpanded, screenHeightPx) {
                 val target = if (uiState.isPlayerExpanded) 0f else screenHeightPx
-                if (sheetOffsetY.value != target) {
+                if (!isDraggingSheet && sheetOffsetY.value != target) {
                     sheetOffsetY.animateTo(
                         targetValue = target,
                         animationSpec = ClassicalMotion.sheetSpring(),
                     )
+                    if (!uiState.isPlayerExpanded) sheetOffsetY.snapTo(screenHeightPx)
                 }
             }
 
@@ -309,14 +313,16 @@ private fun ClassicalCloneRoot(
                 }
             }
 
-            // Docked 64dp Mini-Player + 80dp 3-Tab Bottom Navigation Bar (System Blue active, zero Material ripple)
+            val expandFraction = (1f - (sheetOffsetY.value / screenHeightPx)).coerceIn(0f, 1f)
+
+            // Docked 64dp Mini-Player sitting directly above the Bottom Navigation Bar
             if (!hideChrome) {
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .background(colors.navBarBackground)
-                        .navigationBarsPadding(),
+                        .navigationBarsPadding()
+                        .padding(bottom = ClassicalDimens.BottomBarHeight),
                 ) {
                     ClassicalMiniPlayer(
                         playback = playback,
@@ -324,12 +330,14 @@ private fun ClassicalCloneRoot(
                         onTogglePlay = vm.playbackController::togglePlayPause,
                         onNext = vm.playbackController::skipNext,
                         onDragUpDelta = { delta ->
+                            isDraggingSheet = true
                             scope.launch {
                                 val next = (sheetOffsetY.value + delta).coerceIn(0f, screenHeightPx)
                                 sheetOffsetY.snapTo(next)
                             }
                         },
                         onDragUpEnd = { velY ->
+                            isDraggingSheet = false
                             val shouldOpen = velY < -flingThresholdPx || sheetOffsetY.value < screenHeightPx * 0.85f
                             if (shouldOpen) {
                                 vm.openPlayer()
@@ -339,18 +347,127 @@ private fun ClassicalCloneRoot(
                             } else {
                                 scope.launch {
                                     sheetOffsetY.animateTo(screenHeightPx, animationSpec = ClassicalMotion.sheetSpring())
+                                    sheetOffsetY.snapTo(screenHeightPx)
                                 }
                             }
                         },
                         onDragUpCancel = {
+                            isDraggingSheet = false
                             scope.launch {
-                                sheetOffsetY.animateTo(
-                                    if (uiState.isPlayerExpanded) 0f else screenHeightPx,
-                                    animationSpec = ClassicalMotion.sheetSpring(),
-                                )
+                                val target = if (uiState.isPlayerExpanded) 0f else screenHeightPx
+                                sheetOffsetY.animateTo(target, animationSpec = ClassicalMotion.sheetSpring())
+                                if (!uiState.isPlayerExpanded) sheetOffsetY.snapTo(screenHeightPx)
                             }
                         },
                     )
+                }
+            }
+
+            // 1:1 Finger-Tracked Full-Screen Now Playing Sheet Overlay (clipped + shared-element morph)
+            val sheetVisible = uiState.isPlayerExpanded || isDraggingSheet || sheetOffsetY.value < screenHeightPx - 2f
+            if (sheetVisible) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.45f * expandFraction)),
+                )
+                val curId = playback.currentTrack?.id
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(uiState.playerTabMode, screenHeightPx) {
+                            if (uiState.playerTabMode != PlayerTabMode.ARTWORK) return@pointerInput
+                            val tracker = VelocityTracker()
+                            detectVerticalDragGestures(
+                                onDragStart = {
+                                    isDraggingSheet = true
+                                    tracker.resetTracking()
+                                },
+                                onVerticalDrag = { change, dragAmount ->
+                                    change.consume()
+                                    tracker.addPosition(change.uptimeMillis, change.position)
+                                    scope.launch {
+                                        val next = (sheetOffsetY.value + dragAmount).coerceIn(0f, screenHeightPx)
+                                        sheetOffsetY.snapTo(next)
+                                    }
+                                },
+                                onDragEnd = {
+                                    isDraggingSheet = false
+                                    val velY = tracker.calculateVelocity().y
+                                    val shouldDismiss = velY > flingThresholdPx ||
+                                        sheetOffsetY.value > screenHeightPx * ClassicalMotion.SheetPositionalThreshold
+                                    if (shouldDismiss) {
+                                        vm.closePlayer()
+                                        scope.launch {
+                                            sheetOffsetY.animateTo(screenHeightPx, animationSpec = ClassicalMotion.sheetSpring())
+                                            sheetOffsetY.snapTo(screenHeightPx)
+                                        }
+                                    } else {
+                                        scope.launch {
+                                            sheetOffsetY.animateTo(0f, animationSpec = ClassicalMotion.sheetSpring())
+                                        }
+                                    }
+                                },
+                                onDragCancel = {
+                                    isDraggingSheet = false
+                                    scope.launch {
+                                        sheetOffsetY.animateTo(0f, animationSpec = ClassicalMotion.sheetSpring())
+                                    }
+                                },
+                            )
+                        },
+                ) {
+                ExpandedNowPlayingOverlay(
+                    playback = playback,
+                    tabMode = uiState.playerTabMode,
+                    isFavorite = curId != null && uiState.favoriteTrackIds.contains(curId),
+                    animatedArtEnabled = uiState.animatedArtEnabled,
+                    expandFraction = expandFraction,
+                    onCollapse = {
+                        vm.closePlayer()
+                        scope.launch {
+                            sheetOffsetY.animateTo(screenHeightPx, animationSpec = ClassicalMotion.sheetSpring())
+                            sheetOffsetY.snapTo(screenHeightPx)
+                        }
+                    },
+                    onSheetDragDelta = {},
+                    onSheetDragEnd = {},
+                    onSheetDragCancel = {},
+                    onToggleMode = vm::togglePlayerMode,
+                    onTogglePlay = vm.playbackController::togglePlayPause,
+                    onPrev = vm.playbackController::skipPrevious,
+                    onNext = vm.playbackController::skipNext,
+                    onSeek = vm.playbackController::seekTo,
+                    onToggleFavorite = { curId?.let(vm::toggleFavoriteTrack) },
+                    onCycleRepeat = vm.playbackController::cycleRepeatMode,
+                    onPlayQueueIndex = { idx -> vm.playTracks(playback.queue, idx) },
+                    onMoveQueueItem = vm.playbackController::moveQueueItem,
+                    onOpenCast = { vm.setShowCastDialog(true) },
+                    onOpenBooklet = vm::openBooklet,
+                    onNavigateFromPlayer = { dest ->
+                        vm.closePlayer()
+                        vm.navigate(dest)
+                    },
+                    onMessage = vm::showMessage,
+                    modifier = Modifier.graphicsLayer {
+                        translationY = sheetOffsetY.value
+                    },
+                )
+                }
+            }
+
+            if (!hideChrome) {
+                val navBarSlidePx = with(density) { 120.dp.toPx() }
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .graphicsLayer {
+                            translationY = expandFraction * navBarSlidePx
+                        }
+                        .background(colors.navBarBackground)
+                        .navigationBarsPadding(),
+                ) {
                     ClassicalDivider(startIndent = 0.dp)
                     Row(
                         modifier = Modifier
@@ -395,92 +512,6 @@ private fun ClassicalCloneRoot(
                             }
                         }
                     }
-                }
-            }
-
-            // 1:1 Finger-Tracked Full-Screen Now Playing Sheet Overlay (exact 125.dp/s fling & 50% detent thresholds)
-            val sheetVisible = uiState.isPlayerExpanded || sheetOffsetY.value < screenHeightPx - 1f
-            if (sheetVisible) {
-                val expandFraction = (1f - (sheetOffsetY.value / screenHeightPx)).coerceIn(0f, 1f)
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.45f * expandFraction)),
-                )
-                val curId = playback.currentTrack?.id
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .pointerInput(uiState.playerTabMode, screenHeightPx) {
-                            if (uiState.playerTabMode != PlayerTabMode.ARTWORK) return@pointerInput
-                            val tracker = VelocityTracker()
-                            detectVerticalDragGestures(
-                                onDragStart = { tracker.resetTracking() },
-                                onVerticalDrag = { change, dragAmount ->
-                                    change.consume()
-                                    tracker.addPosition(change.uptimeMillis, change.position)
-                                    scope.launch {
-                                        val next = (sheetOffsetY.value + dragAmount).coerceIn(0f, screenHeightPx)
-                                        sheetOffsetY.snapTo(next)
-                                    }
-                                },
-                                onDragEnd = {
-                                    val velY = tracker.calculateVelocity().y
-                                    val shouldDismiss = velY > flingThresholdPx ||
-                                        sheetOffsetY.value > screenHeightPx * ClassicalMotion.SheetPositionalThreshold
-                                    if (shouldDismiss) {
-                                        vm.closePlayer()
-                                        scope.launch {
-                                            sheetOffsetY.animateTo(screenHeightPx, animationSpec = ClassicalMotion.sheetSpring())
-                                        }
-                                    } else {
-                                        scope.launch {
-                                            sheetOffsetY.animateTo(0f, animationSpec = ClassicalMotion.sheetSpring())
-                                        }
-                                    }
-                                },
-                                onDragCancel = {
-                                    scope.launch {
-                                        sheetOffsetY.animateTo(0f, animationSpec = ClassicalMotion.sheetSpring())
-                                    }
-                                },
-                            )
-                        },
-                ) {
-                ExpandedNowPlayingOverlay(
-                    playback = playback,
-                    tabMode = uiState.playerTabMode,
-                    isFavorite = curId != null && uiState.favoriteTrackIds.contains(curId),
-                    animatedArtEnabled = uiState.animatedArtEnabled,
-                    onCollapse = {
-                        vm.closePlayer()
-                        scope.launch {
-                            sheetOffsetY.animateTo(screenHeightPx, animationSpec = ClassicalMotion.sheetSpring())
-                        }
-                    },
-                    onSheetDragDelta = {},
-                    onSheetDragEnd = {},
-                    onSheetDragCancel = {},
-                    onToggleMode = vm::togglePlayerMode,
-                    onTogglePlay = vm.playbackController::togglePlayPause,
-                    onPrev = vm.playbackController::skipPrevious,
-                    onNext = vm.playbackController::skipNext,
-                    onSeek = vm.playbackController::seekTo,
-                    onToggleFavorite = { curId?.let(vm::toggleFavoriteTrack) },
-                    onCycleRepeat = vm.playbackController::cycleRepeatMode,
-                    onPlayQueueIndex = { idx -> vm.playTracks(playback.queue, idx) },
-                    onMoveQueueItem = vm.playbackController::moveQueueItem,
-                    onOpenCast = { vm.setShowCastDialog(true) },
-                    onOpenBooklet = vm::openBooklet,
-                    onNavigateFromPlayer = { dest ->
-                        vm.closePlayer()
-                        vm.navigate(dest)
-                    },
-                    onMessage = vm::showMessage,
-                    modifier = Modifier.graphicsLayer {
-                        translationY = sheetOffsetY.value
-                    },
-                )
                 }
             }
 

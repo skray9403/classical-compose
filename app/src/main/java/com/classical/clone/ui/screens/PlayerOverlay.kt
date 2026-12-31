@@ -60,6 +60,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
@@ -73,7 +74,9 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.classical.clone.ClassicalRoute
 import com.classical.clone.R
@@ -190,6 +193,7 @@ fun ExpandedNowPlayingOverlay(
     tabMode: PlayerTabMode,
     isFavorite: Boolean,
     animatedArtEnabled: Boolean = true,
+    expandFraction: Float = 1f,
     onCollapse: () -> Unit,
     onSheetDragDelta: (Float) -> Unit,
     onSheetDragEnd: (Float) -> Unit,
@@ -237,9 +241,13 @@ fun ExpandedNowPlayingOverlay(
         )
     }
 
+    val collapseProgress = (1f - expandFraction).coerceIn(0f, 1f)
+    val controlsAlpha = ((expandFraction - 0.45f) / 0.55f).coerceIn(0f, 1f)
+
     Box(
         modifier = modifier
             .fillMaxSize()
+            .clipToBounds()
             .background(Color(0xFF101014)),
     ) {
         // Continuous animated ambient blurred artwork backdrop (Lki0;->a)
@@ -271,12 +279,13 @@ fun ExpandedNowPlayingOverlay(
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .clipToBounds()
                 .background(
                     Brush.radialGradient(
                         colors = listOf(
                             track.artwork.secondary,
                             track.artwork.primary,
-                            Color(0xFF14110E),
+                            track.artwork.primary.copy(alpha = 0.85f),
                         ),
                     ),
                 ),
@@ -294,7 +303,7 @@ fun ExpandedNowPlayingOverlay(
                             scaleY = s
                             rotationZ = if (animatedArtEnabled) bgRotation * 0.35f else 0f
                             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                renderEffect = BlurEffect(dynamicBlurRadius, dynamicBlurRadius, TileMode.Decal)
+                                renderEffect = BlurEffect(dynamicBlurRadius, dynamicBlurRadius, TileMode.Clamp)
                             }
                             alpha = 0.90f
                         },
@@ -311,7 +320,7 @@ fun ExpandedNowPlayingOverlay(
                                 scaleY = 1.75f
                                 rotationZ = -bgRotation * 0.5f
                                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                    renderEffect = BlurEffect(160f, 160f, TileMode.Decal)
+                                    renderEffect = BlurEffect(160f, 160f, TileMode.Clamp)
                                 }
                                 alpha = 0.42f
                             },
@@ -322,7 +331,7 @@ fun ExpandedNowPlayingOverlay(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.24f)),
+                .background(Color.Black.copy(alpha = 0.14f)),
         )
 
         Column(
@@ -440,18 +449,22 @@ fun ExpandedNowPlayingOverlay(
                                         .fillMaxWidth()
                                         .aspectRatio(1f)
                                         .graphicsLayer {
-                                            scaleX = artworkScale
-                                            scaleY = artworkScale
+                                            val morphScale = artworkScale + (0.34f - artworkScale) * collapseProgress
+                                            scaleX = morphScale
+                                            scaleY = morphScale
+                                            translationX = -collapseProgress * (size.width * 0.34f)
+                                            translationY = -collapseProgress * (size.height * 0.26f)
                                         }
-                                        .shadow(24.dp, RoundedCornerShape(12.dp)),
-                                    shape = RoundedCornerShape(12.dp),
+                                        .shadow(ClassicalDimens.SquareHeaderArtworkElevation, RoundedCornerShape(8.dp)),
+                                    shape = RoundedCornerShape(8.dp),
                                     monogramSizeSp = 72,
                                 )
                             }
-                            // Metadata block at exact 32dp side margins (New York Serif Bold title + translucent pill buttons)
+                            // Metadata block at exact 32dp side margins (New York Serif Semibold title + translucent pill buttons)
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .graphicsLayer { alpha = controlsAlpha }
                                     .padding(horizontal = ClassicalDimens.PlayerMetaSideMargin),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
@@ -464,7 +477,11 @@ fun ExpandedNowPlayingOverlay(
                                     Spacer(Modifier.height(2.dp))
                                     Text(
                                         text = "${track.workTitle}: ${track.title}",
-                                        style = typo.headlineBoldSerif,
+                                        style = typo.headlineBoldSerif.copy(
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 19.sp,
+                                            lineHeight = 24.sp,
+                                        ),
                                         color = Color.White,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
@@ -849,6 +866,7 @@ fun ExpandedNowPlayingOverlay(
                     onValueChange = { frac -> onSeek((frac * dur).toLong()) },
                     modifier = Modifier
                         .fillMaxWidth()
+                        .graphicsLayer { alpha = controlsAlpha }
                         .padding(horizontal = ClassicalDimens.PlayerSideMargin),
                 )
             }
@@ -857,7 +875,8 @@ fun ExpandedNowPlayingOverlay(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 12.dp, bottom = 14.dp),
+                    .graphicsLayer { alpha = controlsAlpha }
+                    .padding(top = 18.dp, bottom = 20.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -869,7 +888,7 @@ fun ExpandedNowPlayingOverlay(
                         painter = painterResource(if (playback.isPlaying) R.drawable.ic_pause else R.drawable.ic_play),
                         contentDescription = if (playback.isPlaying) "Pause" else "Play",
                         tint = Color.White,
-                        modifier = Modifier.size(46.dp),
+                        modifier = Modifier.size(50.dp),
                     )
                 }
                 ClassicalPressIconButton(onClick = onNext, modifier = Modifier.size(64.dp), targetScale = 0.90f) {
@@ -881,7 +900,8 @@ fun ExpandedNowPlayingOverlay(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 10.dp),
+                    .graphicsLayer { alpha = controlsAlpha }
+                    .padding(horizontal = 24.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -930,7 +950,7 @@ private fun TranslucentCircleAction(
             modifier = Modifier
                 .size(32.dp)
                 .clip(CircleShape)
-                .background(colors.whiteOverlay22),
+                .background(colors.whiteOverlay10),
             contentAlignment = Alignment.Center,
         ) {
             content()
@@ -972,7 +992,7 @@ private fun ExpandedPlayerScrubber(
     val displayValue = if (isDragging) dragValue else value.coerceIn(0f, 1f)
 
     // Exact pz1 springs: bouncy (0.63246f, 288f) on expand, crisp (0.78076f, 500f) on release
-    val idleHeight = 3.5.dp
+    val idleHeight = 5.dp
     val dragHeight = idleHeight * ClassicalMotion.ScrubberHeightRatio // 3.5 * 16/7 = 8.0.dp
     val trackHeight by animateDpAsState(
         targetValue = if (isDragging) dragHeight else idleHeight,
@@ -1044,12 +1064,12 @@ private fun ExpandedPlayerScrubber(
             Text(
                 text = formatTimecode(activePos),
                 style = typo.timecode,
-                color = Color.White.copy(alpha = if (isDragging) 0.96f else 0.72f),
+                color = Color.White.copy(alpha = if (isDragging) 0.96f else 0.48f),
             )
             Text(
                 text = "-${formatTimecode((durationMs - activePos).coerceAtLeast(0L))}",
                 style = typo.timecode,
-                color = Color.White.copy(alpha = if (isDragging) 0.96f else 0.72f),
+                color = Color.White.copy(alpha = if (isDragging) 0.96f else 0.48f),
             )
         }
     }

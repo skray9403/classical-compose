@@ -116,7 +116,7 @@ fun HomeScreen(
                 Spacer(Modifier.height(18.dp))
                 ClassicalSectionHeading(
                     title = "Recently Played",
-                    onClick = { onNavigate(ClassicalRoute.SeeAllRecordings("Recently Played")) },
+                    onClick = null,
                 )
                 RecordingSquareShelf(
                     recordings = uiState.allRecordings.take(6),
