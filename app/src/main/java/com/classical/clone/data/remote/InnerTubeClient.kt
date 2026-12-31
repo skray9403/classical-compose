@@ -419,30 +419,47 @@ object InnerTubeClient {
             val streamingData = root.optJSONObject("streamingData") ?: return@use null
             val adaptive = streamingData.optJSONArray("adaptiveFormats") ?: JSONArray()
 
-            var best: JSONObject? = null
-            var bestScore = -1
+            // Collect all audio formats ranked by reliability & quality:
+            // Probe each with a bounded Range: bytes=0-1023 request (Laya StreamResolver.probe)
+            // so a 403 itag (e.g. Opus 251 on iOS) automatically falls through to a verified 206 itag (e.g. AAC 140).
+            val candidates = mutableListOf<Pair<Int, JSONObject>>()
             for (i in 0 until adaptive.length()) {
                 val fmt = adaptive.optJSONObject(i) ?: continue
                 val mime = fmt.optString("mimeType", "")
                 val url = fmt.optString("url", "")
                 if (!mime.startsWith("audio/") || url.isBlank()) continue
+                val itag = fmt.optInt("itag", 0)
                 val bitrate = fmt.optInt("bitrate", 0)
-                val bonus = when {
-                    mime.contains("opus", ignoreCase = true) -> 40_000
-                    mime.contains("mp4a", ignoreCase = true) -> 25_000
-                    else -> 0
+                val bonus = when (itag) {
+                    140 -> 90_000 // AAC 44.1kHz MP4 — highest 206 reliability on IOS client
+                    251 -> 80_000 // Opus 48kHz WebM
+                    141 -> 95_000 // AAC 256kbps
+                    else -> when {
+                        mime.contains("mp4a", ignoreCase = true) -> 30_000
+                        mime.contains("opus", ignoreCase = true) -> 20_000
+                        else -> 0
+                    }
                 }
-                val score = bitrate + bonus
-                if (score > bestScore) {
-                    bestScore = score
-                    best = fmt
+                candidates.add((bitrate + bonus) to fmt)
+            }
+            candidates.sortByDescending { it.first }
+
+            var chosen: JSONObject? = null
+            for ((_, fmt) in candidates) {
+                val candUrl = fmt.optString("url", "")
+                if (candUrl.isBlank()) continue
+                if (probeStreamUrl(candUrl)) {
+                    chosen = fmt
+                    break
+                } else {
+                    Log.d(TAG, "Probe rejected itag=${fmt.optInt("itag")} for $videoId ($clientName)")
                 }
             }
-            val chosen = best ?: return@use null
-            val url = chosen.optString("url", "").takeIf { it.isNotBlank() } ?: return@use null
-            val mime = chosen.optString("mimeType", "audio/mp4")
-            val bitrateKbps = (chosen.optInt("bitrate", 128_000) / 1000).coerceAtLeast(64)
-            val sampleRate = chosen.optString("audioSampleRate", "48000").toIntOrNull() ?: 48_000
+            val verified = chosen ?: return@use null
+            val url = verified.optString("url", "").takeIf { it.isNotBlank() } ?: return@use null
+            val mime = verified.optString("mimeType", "audio/mp4")
+            val bitrateKbps = (verified.optInt("bitrate", 128_000) / 1000).coerceAtLeast(64)
+            val sampleRate = verified.optString("audioSampleRate", "44100").toIntOrNull() ?: 44_100
             val codec = when {
                 mime.contains("opus", ignoreCase = true) -> "Opus"
                 mime.contains("mp4a", ignoreCase = true) -> "AAC"
@@ -461,6 +478,19 @@ object InnerTubeClient {
             )
         }
     }
+
+    private fun probeStreamUrl(url: String): Boolean = runCatching {
+        val headers = headersForStreamUrl(url)
+        val reqBuilder = Request.Builder()
+            .url(url)
+            .header("Range", "bytes=0-1023")
+        for ((k, v) in headers) {
+            reqBuilder.header(k, v)
+        }
+        client.newCall(reqBuilder.build()).execute().use { resp ->
+            resp.code == 206 || resp.code == 200
+        }
+    }.getOrDefault(false)
 
     private fun parseSearchResults(root: JSONObject, limit: Int): List<InnerTubeTrack> {
         val out = mutableListOf<InnerTubeTrack>()
