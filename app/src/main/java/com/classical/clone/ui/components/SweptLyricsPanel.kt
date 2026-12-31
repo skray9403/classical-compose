@@ -3,12 +3,11 @@ package com.classical.clone.ui.components
 import android.os.Build
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -241,20 +240,14 @@ fun SweptLyricsPanel(
         if (visibleItem != null && !isLargeJump) {
             val deltaScrollPx = (visibleItem.offset - targetAnchorPx).toFloat()
             if (abs(deltaScrollPx) > 1.5f) {
-                var consumed = 0f
                 runCatching {
-                    animate(
-                        initialValue = 0f,
-                        targetValue = deltaScrollPx,
+                    listState.animateScrollBy(
+                        value = deltaScrollPx,
                         animationSpec = spring(
                             dampingRatio = 0.85f,
                             stiffness = 200f,
                         ),
-                    ) { value, _ ->
-                        val step = value - consumed
-                        consumed = value
-                        listState.scrollBy(step)
-                    }
+                    )
                 }
             }
         } else {
