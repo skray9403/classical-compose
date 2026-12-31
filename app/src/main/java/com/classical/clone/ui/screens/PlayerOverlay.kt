@@ -117,6 +117,7 @@ import com.classical.clone.ui.components.classicalPressScale
 import com.classical.clone.ui.components.classicalRowPress
 import androidx.compose.runtime.LaunchedEffect
 import kotlin.math.pow
+import androidx.compose.runtime.derivedStateOf
 
 // Exact 64.0dp Mini-Player docked directly above the 80dp bottom nav bar, with 1:1 drag-up gesture
 @Composable
@@ -252,8 +253,8 @@ fun ExpandedNowPlayingOverlay(
     val typo = LocalClassicalTypography.current
     var showMoreMenu by remember { mutableStateOf(false) }
 
-    // Exact DEX artwork_scale_animation (Lsu2;->b): 0.73f paused <-> 1.0f playing via GPU graphicsLayer
-    val artworkScale by animateFloatAsState(
+    // Exact DEX artwork_scale_animation (Lsu2;->b): State<Float> read ONLY in GPU graphicsLayer (0 recompositions)
+    val artworkScaleState = animateFloatAsState(
         targetValue = if (playback.isPlaying) 1.0f else ClassicalMotion.ArtworkPausedScale,
         animationSpec = ClassicalMotion.bouncySpring(),
         label = "artwork_scale_animation",
@@ -293,12 +294,22 @@ fun ExpandedNowPlayingOverlay(
         val statusBarTopDp = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         val context = LocalContext.current
 
-        // Single synchronized progress clock (0f = ARTWORK, 1f = INFO/LISTENING_GUIDE/QUEUE)
-        val compactProgress by animateFloatAsState(
+        // Single synchronized GPU progress clock (State<Float> read ONLY inside graphicsLayer -> 0 recompositions/frame!)
+        val compactProgressState = animateFloatAsState(
             targetValue = if (tabMode == PlayerTabMode.ARTWORK) 0f else 1f,
             animationSpec = ClassicalMotion.spatialDefault(),
             label = "sharedArtCompactProgress",
         )
+        val showOverlayPanel by remember { derivedStateOf { compactProgressState.value > 0.01f } }
+        val showExpandedMeta by remember { derivedStateOf { compactProgressState.value < 0.99f } }
+        val cachedBackdropBlur = remember {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                BlurEffect(165f, 165f, TileMode.Clamp)
+            } else {
+                null
+            }
+        }
+        val artworkCornerShape = remember { RoundedCornerShape(8.dp) }
         var lastOverlayMode by remember { mutableStateOf(PlayerTabMode.INFO) }
         LaunchedEffect(tabMode) {
             if (tabMode != PlayerTabMode.ARTWORK) {
@@ -324,11 +335,7 @@ fun ExpandedNowPlayingOverlay(
             ),
             label = "bgPulse",
         )
-        val dynamicBlurRadius by animateFloatAsState(
-            targetValue = if (tabMode == PlayerTabMode.ARTWORK) ClassicalMotion.BackdropBlurArtwork else ClassicalMotion.BackdropBlurOverlay,
-            animationSpec = ClassicalMotion.effectsSlow(),
-            label = "of1DynamicBlur",
-        )
+        // Static cached BlurEffect (never re-allocated during Artwork <-> Info/Queue transitions!)
 
         Box(
             modifier = Modifier
@@ -355,8 +362,8 @@ fun ExpandedNowPlayingOverlay(
                         .graphicsLayer {
                             scaleX = 2.75f
                             scaleY = 2.75f
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                renderEffect = BlurEffect(dynamicBlurRadius, dynamicBlurRadius, TileMode.Clamp)
+                            if (cachedBackdropBlur != null) {
+                                renderEffect = cachedBackdropBlur
                             }
                             alpha = 0.92f
                         },
@@ -382,7 +389,8 @@ fun ExpandedNowPlayingOverlay(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.14f)),
+                .graphicsLayer { alpha = 0.14f + 0.10f * compactProgressState.value }
+                .background(Color.Black),
         )
         // Smooth ambient-to-MiniPlayer (#1C1C1E) surface color morph over final 30% of collapse (1000150064 -> 1000150065)
         Box(
@@ -456,22 +464,25 @@ fun ExpandedNowPlayingOverlay(
                     .then(dragGestureModifier),
             )
 
-            // Compact 56dp header driven by the exact same compactProgress clock (zero early vanish)
-            val compactHeaderHeight = (68.dp * compactProgress)
-            if (compactProgress > 0.01f) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(compactHeaderHeight)
-                        .graphicsLayer {
-                            val hdrAlpha = ((compactProgress - 0.35f) / 0.65f).coerceIn(0f, 1f)
-                            alpha = hdrAlpha * metaAlphaProvider()
-                            translationY = (1f - compactProgress) * 44.dp.toPx()
-                        }
-                        .then(dragGestureModifier)
-                        .padding(horizontal = 24.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+            // Synchronized Center Area: Compact Header (fixed 68dp overlay), Expanded Metadata & Info/Queue
+            // ALL driven purely in GPU graphicsLayer via compactProgressState.value -> ZERO layout passes per frame!
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                if (showOverlayPanel) {
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.TopStart)
+                            .fillMaxWidth()
+                            .height(68.dp)
+                            .graphicsLayer {
+                                val cpVal = compactProgressState.value
+                                val hdrAlpha = ((cpVal - 0.35f) / 0.65f).coerceIn(0f, 1f)
+                                alpha = hdrAlpha * metaAlphaProvider()
+                                translationY = (1f - cpVal) * 44.dp.toPx()
+                            }
+                            .then(dragGestureModifier)
+                            .padding(horizontal = 24.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                     // Transparent 56dp hit target where the single persistent ClassicalArtwork glides & docks
                     Box(
                         modifier = Modifier
@@ -536,18 +547,16 @@ fun ExpandedNowPlayingOverlay(
                 }
             }
 
-            // Synchronized Center Area: Expanded Metadata & Info/Queue driven by one compactProgress clock
-            // Zero artwork/card overlap, zero 1-line flicker, zero empty-screen gap!
-            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                // Expanded Metadata block (glides smoothly up and fades into compact header as compactProgress -> 1)
-                if (compactProgress < 0.99f) {
+                // Expanded Metadata block (glides smoothly up & fades into compact header, 0 recompositions/frame)
+                if (showExpandedMeta) {
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer {
-                                val expMetaAlpha = ((0.62f - compactProgress) / 0.62f).coerceIn(0f, 1f)
+                                val cpVal = compactProgressState.value
+                                val expMetaAlpha = ((0.62f - cpVal) / 0.62f).coerceIn(0f, 1f)
                                 alpha = expMetaAlpha * metaAlphaProvider()
-                                translationY = -compactProgress * 120.dp.toPx()
+                                translationY = -cpVal * 120.dp.toPx()
                             },
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Bottom,
@@ -637,8 +646,8 @@ fun ExpandedNowPlayingOverlay(
                     }
                 }
 
-                // Info / Listening Guide / Queue panel: stays invisible & pushed down until artwork clears (compactProgress > 0.35)
-                if (compactProgress > 0.01f) {
+                // Info / Listening Guide / Queue panel: fixed top=68dp slot, GPU-only slide/fade (0 layout passes!)
+                if (showOverlayPanel) {
                     AnimatedContent(
                         targetState = lastOverlayMode,
                         transitionSpec = {
@@ -646,10 +655,12 @@ fun ExpandedNowPlayingOverlay(
                         },
                         modifier = Modifier
                             .fillMaxSize()
+                            .padding(top = 68.dp)
                             .graphicsLayer {
-                                val panelAlpha = ((compactProgress - 0.35f) / 0.65f).coerceIn(0f, 1f)
+                                val cpVal = compactProgressState.value
+                                val panelAlpha = ((cpVal - 0.35f) / 0.65f).coerceIn(0f, 1f)
                                 alpha = panelAlpha * metaAlphaProvider()
-                                translationY = (1f - compactProgress) * 140.dp.toPx()
+                                translationY = (1f - cpVal) * 140.dp.toPx()
                             },
                         label = "playerOverlayPanel",
                     ) { mode ->
@@ -1149,12 +1160,6 @@ fun ExpandedNowPlayingOverlay(
         val artExpandedX = (overlayMaxWidth - artExpandedSize) / 2f
         val artExpandedY = statusBarTopDp + 66.dp + ((overlayMaxHeight * 0.44f - artExpandedSize) / 2f).coerceAtLeast(0.dp)
 
-        val artElevation by animateDpAsState(
-            targetValue = if (tabMode == PlayerTabMode.ARTWORK) ClassicalDimens.SquareHeaderArtworkElevation else 4.dp,
-            animationSpec = ClassicalMotion.effectsDefault(),
-            label = "sharedArtElevation",
-        )
-
         ClassicalArtwork(
             palette = track.artwork,
             modifier = Modifier
@@ -1162,11 +1167,12 @@ fun ExpandedNowPlayingOverlay(
                 .graphicsLayer {
                     val baseSizePx = artExpandedSize.toPx().coerceAtLeast(1f)
                     val halfBase = baseSizePx / 2f
+                    val cpCompact = compactProgressState.value
 
                     // State A: Expanded ARTWORK center + scale
                     val expCx = artExpandedX.toPx() + halfBase
                     val expCy = artExpandedY.toPx() + halfBase
-                    val expScale = artworkScale
+                    val expScale = artworkScaleState.value
 
                     // State B: Compact 56dp INFO/QUEUE header center + scale
                     val hdrSizePx = 56.dp.toPx()
@@ -1174,10 +1180,10 @@ fun ExpandedNowPlayingOverlay(
                     val hdrCy = (statusBarTopDp + 20.dp).toPx() + hdrSizePx / 2f
                     val hdrScale = (hdrSizePx / baseSizePx).coerceIn(0.12f, 1f)
 
-                    // Interpolate A -> B via compactProgress
-                    val activeCx = expCx + (hdrCx - expCx) * compactProgress
-                    val activeCy = expCy + (hdrCy - expCy) * compactProgress
-                    val activeScale = expScale + (hdrScale - expScale) * compactProgress
+                    // Interpolate A -> B via compactProgressState (draw-phase ONLY!)
+                    val activeCx = expCx + (hdrCx - expCx) * cpCompact
+                    val activeCy = expCy + (hdrCy - expCy) * cpCompact
+                    val activeScale = expScale + (hdrScale - expScale) * cpCompact
 
                     // State C: Collapsed 48dp Mini-Player top-left slot (eased-out diagonal flight matching 1000150148.mp4)
                     val cpRaw = (1f - expandFractionProvider()).coerceIn(0f, 1f)
@@ -1191,13 +1197,17 @@ fun ExpandedNowPlayingOverlay(
                     val finalCy = activeCy + (miniCy - activeCy) * cp
                     val finalScale = activeScale + (miniScale - activeScale) * cp
 
-                    // Since layout top-left is (0, 0) and TransformOrigin is Center (halfBase, halfBase):
+                    // GPU-only transform + GPU-only elevation (0 recompositions, 0 layout passes, 0 shape allocs!)
                     translationX = finalCx - halfBase
                     translationY = finalCy - halfBase
                     scaleX = finalScale
                     scaleY = finalScale
+                    val expElevPx = ClassicalDimens.SquareHeaderArtworkElevation.toPx()
+                    val hdrElevPx = 4.dp.toPx()
+                    shadowElevation = (expElevPx + (hdrElevPx - expElevPx) * cpCompact) * (1f - cp)
+                    shape = artworkCornerShape
+                    clip = true
                 }
-                .shadow(artElevation, RoundedCornerShape(8.dp))
                 .then(
                     if (tabMode != PlayerTabMode.ARTWORK) {
                         Modifier.classicalPressScale(
@@ -1209,8 +1219,8 @@ fun ExpandedNowPlayingOverlay(
                         Modifier
                     },
                 ),
-            shape = RoundedCornerShape(8.dp),
-            monogramSizeSp = if (tabMode == PlayerTabMode.ARTWORK) 72 else 18,
+            shape = artworkCornerShape,
+            monogramSizeSp = 72,
         )
     }
 }

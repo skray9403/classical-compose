@@ -97,6 +97,8 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.RectangleShape
 
+private val SheetDragRoundedShape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -504,8 +506,9 @@ private fun ClassicalCloneRoot(
                     modifier = Modifier.graphicsLayer {
                         translationY = sheetOffsetY.value
                         val ef = expandFractionProvider()
-                        shape = if (ef < 0.985f) RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp) else RectangleShape
-                        clip = true
+                        val draggingShape = ef < 0.985f
+                        shape = if (draggingShape) SheetDragRoundedShape else RectangleShape
+                        clip = draggingShape
                     },
                 )
                 }
