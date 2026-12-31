@@ -30,3 +30,4 @@
 -dontwarn javax.script.**
 -dontwarn jdk.dynalink.**
 -dontwarn org.ietf.jgss.**
+-dontwarn org.jspecify.annotations.**
