@@ -117,6 +117,9 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.classical.clone.ClassicalRoute
 import com.classical.clone.R
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.ui.semantics.stateDescription
+import com.classical.clone.RadioUiState
 import com.classical.clone.data.AlbumBooklet
 import com.classical.clone.data.MovementTrack
 import com.classical.clone.data.PlayerArtworkStyle
@@ -292,6 +295,11 @@ fun ExpandedNowPlayingOverlay(
     onClearUpcomingQueue: () -> Unit = {},
     onAddToPlaylist: (MovementTrack) -> Unit = {},
     onSaveQueueAsPlaylist: (String, List<MovementTrack>) -> Unit = { _, _ -> },
+    radioState: RadioUiState = RadioUiState(),
+    onStartTrackRadio: (MovementTrack) -> Unit = {},
+    onToggleRadioInfinity: () -> Unit = {},
+    onRetryRadioRefill: () -> Unit = {},
+    onStopRadio: () -> Unit = {},
     isTrackDownloaded: Boolean = false,
     isTrackDownloading: Boolean = false,
     offlineLyricsResolver: (String) -> com.classical.clone.data.lyrics.LyricsFetchResult? = { null },
@@ -803,10 +811,13 @@ fun ExpandedNowPlayingOverlay(
                             isTrackDownloaded = isTrackDownloaded,
                             isTrackDownloading = isTrackDownloading,
                             canSaveQueue = playback.queue.isNotEmpty(),
+                            isRadioActive = radioState.active,
                             onDismiss = { showMoreMenu = false },
                             onToggleFavorite = onToggleFavorite,
                             onAddToPlaylist = onAddToPlaylist,
                             onRequestSaveQueue = { showSaveQueueDialog = true },
+                            onStartRadio = onStartTrackRadio,
+                            onStopRadio = onStopRadio,
                             onOpenArtist = onOpenArtist,
                             onOpenAlbum = onOpenAlbum,
                             onToggleDownload = onToggleDownload,
@@ -901,8 +912,11 @@ fun ExpandedNowPlayingOverlay(
                                         isTrackDownloaded = isTrackDownloaded,
                                         isTrackDownloading = isTrackDownloading,
                                         canSaveQueue = playback.queue.isNotEmpty(),
+                                        isRadioActive = radioState.active,
                                         onAddToPlaylist = onAddToPlaylist,
                                         onRequestSaveQueue = { showSaveQueueDialog = true },
+                                        onStartRadio = onStartTrackRadio,
+                                        onStopRadio = onStopRadio,
                                         onOpenArtist = onOpenArtist,
                                         onOpenAlbum = onOpenAlbum,
                                         onToggleDownload = onToggleDownload,
@@ -1125,6 +1139,101 @@ fun ExpandedNowPlayingOverlay(
                                             tint = tint,
                                             modifier = Modifier.size(22.dp),
                                         )
+                                    }
+                                }
+                            }
+                            item(key = "q_radio_banner") {
+                                AnimatedVisibility(
+                                    visible = radioState.active,
+                                    enter = fadeIn() + expandVertically(
+                                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                                    ),
+                                    exit = fadeOut() + shrinkVertically(),
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(bottom = 12.dp)
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(Color.White.copy(alpha = 0.11f))
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Column(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .semantics(mergeDescendants = true) {
+                                                        contentDescription = "Radio Station, based on ${radioState.seedLabel}"
+                                                    },
+                                            ) {
+                                                Text(
+                                                    text = if (radioState.isRefilling) "RADIO STATION · LOADING MORE…" else "RADIO STATION",
+                                                    style = typo.caption2.copy(fontWeight = FontWeight.Bold),
+                                                    color = colors.accentPink,
+                                                    maxLines = 1,
+                                                )
+                                                Spacer(Modifier.height(2.dp))
+                                                Text(
+                                                    text = "Based on ${radioState.seedLabel}",
+                                                    style = typo.subhead.copy(fontWeight = FontWeight.SemiBold),
+                                                    color = Color.White,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                            Spacer(Modifier.width(8.dp))
+                                            val autoOn = radioState.autoPlayInfinity
+                                            Box(
+                                                modifier = Modifier
+                                                    .minimumInteractiveComponentSize()
+                                                    .clip(RoundedCornerShape(16.dp))
+                                                    .background(
+                                                        if (autoOn) colors.accentPink else Color.White.copy(alpha = 0.16f),
+                                                    )
+                                                    .clickable(role = Role.Switch) { onToggleRadioInfinity() }
+                                                    .semantics {
+                                                        stateDescription = if (autoOn) "Autoplay on" else "Autoplay off"
+                                                    }
+                                                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Text(
+                                                    text = if (autoOn) "∞ Auto" else "∞ Off",
+                                                    style = typo.caption1.copy(fontWeight = FontWeight.Bold),
+                                                    color = Color.White,
+                                                )
+                                            }
+                                        }
+                                        val err = radioState.refillError
+                                        if (!err.isNullOrBlank()) {
+                                            Spacer(Modifier.height(8.dp))
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Text(
+                                                    text = err,
+                                                    style = typo.caption1,
+                                                    color = Color.White.copy(alpha = 0.78f),
+                                                    modifier = Modifier.weight(1f),
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                                Spacer(Modifier.width(8.dp))
+                                                Text(
+                                                    text = "Retry",
+                                                    style = typo.caption1.copy(fontWeight = FontWeight.Bold),
+                                                    color = colors.accentPink,
+                                                    modifier = Modifier
+                                                        .minimumInteractiveComponentSize()
+                                                        .clickable(role = Role.Button) { onRetryRadioRefill() }
+                                                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -1861,10 +1970,13 @@ private fun PlayerOverflowMenu(
     isTrackDownloaded: Boolean = false,
     isTrackDownloading: Boolean = false,
     canSaveQueue: Boolean = false,
+    isRadioActive: Boolean = false,
     onDismiss: () -> Unit,
     onToggleFavorite: () -> Unit,
     onAddToPlaylist: (MovementTrack) -> Unit = {},
     onRequestSaveQueue: () -> Unit = {},
+    onStartRadio: (MovementTrack) -> Unit = {},
+    onStopRadio: () -> Unit = {},
     onOpenArtist: (MovementTrack) -> Unit = {},
     onOpenAlbum: (MovementTrack) -> Unit = {},
     onToggleDownload: (MovementTrack) -> Unit = {},
@@ -1893,6 +2005,27 @@ private fun PlayerOverflowMenu(
         )
         HorizontalDivider(color = colors.darkMenuDivider, thickness = 1.dp)
         val snapshot = track
+        DropdownMenuItem(
+            text = {
+                Text(
+                    if (isRadioActive) "Stop Radio" else "Start Radio",
+                    style = typo.body,
+                    color = if (isRadioActive) colors.accentPink else Color.White,
+                )
+            },
+            trailingIcon = {
+                Icon(
+                    painter = painterResource(R.drawable.ic_tab_search),
+                    contentDescription = null,
+                    tint = if (isRadioActive) colors.accentPink else Color.White,
+                    modifier = Modifier.size(20.dp),
+                )
+            },
+            onClick = {
+                onDismiss()
+                if (isRadioActive) onStopRadio() else onStartRadio(snapshot)
+            },
+        )
         DropdownMenuItem(
             text = { Text("Add to playlist", style = typo.body, color = Color.White) },
             trailingIcon = {

@@ -702,7 +702,7 @@ class ClassicalPlaybackController(
         }
     }
 
-    fun playQueue(tracks: List<MovementTrack>, startIndex: Int = 0) {
+    fun playQueue(tracks: List<MovementTrack>, startIndex: Int = 0, suppressAutoUpNext: Boolean = false) {
         if (tracks.isEmpty()) return
         val idx = startIndex.coerceIn(0, tracks.lastIndex)
         val track = tracks[idx]
@@ -736,9 +736,20 @@ class ClassicalPlaybackController(
         }
         persistQueueSnapshot(force = true)
         loadAndPlay(track)
-        if (!track.youtubeVideoId.isNullOrBlank() && tracks.size <= 1) {
+        if (!suppressAutoUpNext && !track.youtubeVideoId.isNullOrBlank() && tracks.size <= 1) {
             fetchYouTubeUpNext(track)
         }
+    }
+
+    fun appendToQueue(tracks: List<MovementTrack>) {
+        if (tracks.isEmpty()) return
+        _state.update { cur ->
+            val updated = cur.queue + tracks
+            cur.copy(queue = updated)
+        }
+        preBufferedNextTrackId = null
+        persistQueueSnapshot(force = true)
+        preResolveNext()
     }
 
     fun playNextInQueue(track: MovementTrack) {

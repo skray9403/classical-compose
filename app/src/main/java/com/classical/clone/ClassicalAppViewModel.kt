@@ -62,6 +62,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.launch
 
 enum class RootTab(val label: String) {
@@ -74,6 +81,24 @@ enum class SearchScope(val label: String) {
     APPLE_MUSIC("Apple Music"),
     YOUR_LIBRARY("Your Library"),
 }
+
+enum class SearchResultFilter(val label: String) {
+    TOP("Top Results"),
+    SONGS("Songs"),
+    ALBUMS("Albums"),
+    ARTISTS("Artists"),
+}
+
+data class RadioUiState(
+    val active: Boolean = false,
+    val sessionId: Long = 0L,
+    val seedLabel: String = "",
+    val seedQuery: String = "",
+    val seedVideoId: String? = null,
+    val autoPlayInfinity: Boolean = true,
+    val isRefilling: Boolean = false,
+    val refillError: String? = null,
+)
 
 sealed interface ClassicalRoute {
     data object Root : ClassicalRoute
@@ -127,6 +152,9 @@ data class AppUiState(
     val isScanningLocal: Boolean = false,
     val searchQuery: String = "",
     val searchScope: SearchScope = SearchScope.APPLE_MUSIC,
+    val searchResultFilter: SearchResultFilter = SearchResultFilter.TOP,
+    val searchError: String? = null,
+    val radioState: RadioUiState = RadioUiState(),
     val isSearchActive: Boolean = false,
     val isSearchingOnline: Boolean = false,
     val searchSuggestions: List<String> = emptyList(),
@@ -248,6 +276,12 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
     val uiState: StateFlow<AppUiState> = _uiState.asStateFlow()
 
     private var onlineSearchJob: Job? = null
+    private val radioSessionCounter = AtomicLong(0L)
+    private var radioJob: Job? = null
+    private val radioRefillMutex = Mutex()
+    private val radioSeenIds = LinkedHashSet<String>()
+    private var radioZeroYieldCount = 0
+    private var radioFallbackUsed = false
     private var homeLoadJob: Job? = null
     private var restoredInitialPlayer = false
 
@@ -671,6 +705,23 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
                 _uiState.update { it.copy(searchHistory = history) }
             }
         }
+        viewModelScope.launch {
+            playbackController.state
+                .map { Triple(it.currentIndex, it.queue.size, it.currentTrack?.id) }
+                .distinctUntilChanged()
+                .collect { (curIdx, qSize, _) ->
+                    val radio = _uiState.value.radioState
+                    if (radio.active &&
+                        radio.autoPlayInfinity &&
+                        !radio.isRefilling &&
+                        qSize > 0 &&
+                        curIdx in 0 until qSize &&
+                        (qSize - 1 - curIdx) <= 2
+                    ) {
+                        refillRadioIfNeeded(radio.sessionId)
+                    }
+                }
+        }
     }
 
     fun onPermissionResult(granted: Boolean) {
@@ -804,11 +855,20 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
     }
 
     fun playTracks(tracks: List<MovementTrack>, startIndex: Int = 0) {
+        stopRadioInternal()
         playbackController.playQueue(tracks, startIndex)
         prefetchMotionPosters(tracks, startIndex)
     }
 
+    fun playFromCurrentQueue(index: Int) {
+        val q = playbackController.state.value.queue
+        if (index !in q.indices) return
+        playbackController.playQueue(q, index, suppressAutoUpNext = _uiState.value.radioState.active)
+        prefetchMotionPosters(q, index)
+    }
+
     fun playRecording(recording: Recording, startIndex: Int = 0) {
+        stopRadioInternal()
         val loaded = _uiState.value.loadedAlbumTracks[recording.id]
         val tracks = if (recording.tracks.isNotEmpty()) recording.tracks else loaded.orEmpty()
         if (tracks.isNotEmpty()) {
@@ -826,6 +886,7 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
     }
 
     fun playPlaylist(playlist: ClassicalPlaylist) {
+        stopRadioInternal()
         val tracks = playlist.trackIds.mapNotNull { id -> _uiState.value.allTracks.find { it.id == id } }
         if (tracks.isNotEmpty()) {
             playbackController.playQueue(tracks, 0)
@@ -883,14 +944,40 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
         _uiState.update { it.copy(searchScope = scope) }
     }
 
+    fun setSearchResultFilter(filter: SearchResultFilter) {
+        _uiState.update { it.copy(searchResultFilter = filter) }
+    }
+
+    fun commitSearchQuery(q: String) {
+        val trimmed = q.trim().take(120)
+        if (trimmed.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.upsertSearchQuery(SearchHistoryEntity(query = trimmed))
+        }
+        if (trimmed != _uiState.value.searchQuery.trim() ||
+            (_uiState.value.onlineSearchResults.isEmpty() && !_uiState.value.isSearchingOnline)
+        ) {
+            setSearchQuery(trimmed)
+        }
+    }
+
+    fun retrySearch() {
+        val current = _uiState.value.searchQuery.trim()
+        if (current.length >= 2) {
+            setSearchQuery(current)
+        }
+    }
+
     fun setSearchQuery(q: String) {
-        _uiState.update { it.copy(searchQuery = q, isSearchActive = true) }
+        val sanitized = q.take(120)
+        _uiState.update { it.copy(searchQuery = sanitized, isSearchActive = true, searchError = null) }
         onlineSearchJob?.cancel()
-        val trimmed = q.trim()
+        val trimmed = sanitized.trim()
         if (trimmed.length < 2) {
             _uiState.update {
                 it.copy(
                     isSearchingOnline = false,
+                    searchError = null,
                     searchSuggestions = emptyList(),
                     onlineSearchArtists = emptyList(),
                     onlineSearchAlbums = emptyList(),
@@ -900,13 +987,24 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
             return
         }
         onlineSearchJob = viewModelScope.launch(Dispatchers.IO) {
-            delay(280L)
-            _uiState.update { it.copy(isSearchingOnline = true) }
-            val catalogDeferred = async { runCatching { appleClient.searchCatalog(trimmed) }.getOrNull() }
-            val ytDeferred = async { runCatching { InnerTubeClient.searchSongs(trimmed, limit = 16) }.getOrElse { emptyList() } }
+            delay(250L)
+            _uiState.update { it.copy(isSearchingOnline = true, searchError = null) }
+            val catalogRes = async { runCatching { appleClient.searchCatalog(trimmed) } }
+            val ytRes = async { runCatching { InnerTubeClient.searchSongs(trimmed, limit = 16) } }
 
-            val catalog = catalogDeferred.await()
-            val ytResults = ytDeferred.await()
+            val catalogOutcome = catalogRes.await()
+            val ytOutcome = ytRes.await()
+            if (catalogOutcome.isFailure && ytOutcome.isFailure) {
+                _uiState.update {
+                    it.copy(
+                        isSearchingOnline = false,
+                        searchError = "Couldn't reach search servers. Check your connection and try again.",
+                    )
+                }
+                return@launch
+            }
+            val catalog = catalogOutcome.getOrNull()
+            val ytResults = ytOutcome.getOrElse { emptyList() }
             if (ytResults.isNotEmpty() || (catalog != null && (catalog.artists.isNotEmpty() || catalog.albums.isNotEmpty()))) {
                 dao.upsertSearchQuery(SearchHistoryEntity(query = trimmed))
             }
@@ -1004,8 +1102,289 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
         }
     }
 
+    fun removeSearchHistoryItem(query: String) {
+        viewModelScope.launch(Dispatchers.IO) { dao.deleteSearchQuery(query) }
+    }
+
+    fun clearSearchHistoryWithUndo(): List<String> {
+        val snapshot = _uiState.value.searchHistory.toList()
+        viewModelScope.launch(Dispatchers.IO) { dao.clearSearchHistory() }
+        return snapshot
+    }
+
+    fun restoreSearchHistory(items: List<String>) {
+        if (items.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val base = System.currentTimeMillis()
+            val entities = items.mapIndexed { idx, q ->
+                SearchHistoryEntity(query = q, timestampMs = base - idx * 1000L)
+            }
+            dao.insertSearchQueries(entities)
+        }
+    }
+
     fun clearSearchHistory() {
         viewModelScope.launch(Dispatchers.IO) { dao.clearSearchHistory() }
+    }
+
+    // ── Wave 8: Artist & Track Radio Infinite Queue Engine ──
+
+    private fun stopRadioInternal() {
+        radioSessionCounter.incrementAndGet()
+        radioJob?.cancel()
+        radioJob = null
+        radioZeroYieldCount = 0
+        radioFallbackUsed = false
+        _uiState.update { cur ->
+            if (cur.radioState.active) cur.copy(radioState = RadioUiState()) else cur
+        }
+    }
+
+    fun stopRadio() {
+        stopRadioInternal()
+        showMessage("Stopped Radio station")
+    }
+
+    fun toggleRadioInfinity() {
+        val updated = _uiState.value.radioState.let {
+            it.copy(autoPlayInfinity = !it.autoPlayInfinity, refillError = null)
+        }
+        _uiState.update { it.copy(radioState = updated) }
+        if (updated.active && updated.autoPlayInfinity) {
+            val p = playbackController.state.value
+            if (p.queue.isNotEmpty() && p.currentIndex in p.queue.indices && (p.queue.size - 1 - p.currentIndex) <= 2) {
+                refillRadioIfNeeded(updated.sessionId)
+            }
+        }
+    }
+
+    fun retryRadioRefill() {
+        val cur = _uiState.value.radioState
+        if (!cur.active) return
+        radioZeroYieldCount = 0
+        _uiState.update { it.copy(radioState = cur.copy(refillError = null, autoPlayInfinity = true)) }
+        refillRadioIfNeeded(cur.sessionId)
+    }
+
+    fun startRadioFromTrack(track: MovementTrack) {
+        val sid = radioSessionCounter.incrementAndGet()
+        radioJob?.cancel()
+        radioZeroYieldCount = 0
+        radioFallbackUsed = false
+        radioSeenIds.clear()
+        radioSeenIds.add(track.id)
+        _uiState.value.recentTracks.take(30).forEach { radioSeenIds.add(it.id) }
+
+        val seedLabel = track.title.ifBlank { track.artists }
+        val seedQuery = listOf(track.artists, track.title).filter { it.isNotBlank() }.joinToString(" ")
+        _uiState.update {
+            it.copy(
+                radioState = RadioUiState(
+                    active = true,
+                    sessionId = sid,
+                    seedLabel = seedLabel,
+                    seedQuery = seedQuery,
+                    seedVideoId = track.youtubeVideoId,
+                    autoPlayInfinity = true,
+                    isRefilling = true,
+                    refillError = null,
+                ),
+                snackbarMessage = "Started Radio · Based on $seedLabel",
+            )
+        }
+        playbackController.playQueue(listOf(track), 0, suppressAutoUpNext = true)
+        prefetchMotionPosters(listOf(track), 0)
+        refillRadioIfNeeded(sid)
+    }
+
+    fun startRadioFromArtist(artistName: String) {
+        val clean = artistName.trim()
+        if (clean.isBlank()) return
+        val sid = radioSessionCounter.incrementAndGet()
+        radioJob?.cancel()
+        radioZeroYieldCount = 0
+        radioFallbackUsed = false
+        radioSeenIds.clear()
+        _uiState.value.recentTracks.take(30).forEach { radioSeenIds.add(it.id) }
+
+        _uiState.update {
+            it.copy(
+                radioState = RadioUiState(
+                    active = true,
+                    sessionId = sid,
+                    seedLabel = clean,
+                    seedQuery = clean,
+                    seedVideoId = null,
+                    autoPlayInfinity = true,
+                    isRefilling = true,
+                    refillError = null,
+                ),
+                snackbarMessage = "Starting $clean Radio…",
+            )
+        }
+
+        radioJob = viewModelScope.launch(Dispatchers.IO) {
+            val batch = runCatching { fetchRadioCandidates(seedVideoId = null, seedQuery = "$clean top songs", artistFallback = clean) }
+                .getOrNull()
+            if (radioSessionCounter.get() != sid) return@launch
+            if (batch.isNullOrEmpty()) {
+                _uiState.update { cur ->
+                    if (cur.radioState.sessionId != sid) cur
+                    else cur.copy(
+                        radioState = cur.radioState.copy(
+                            isRefilling = false,
+                            refillError = "Couldn't load tracks for $clean Radio.",
+                        ),
+                    )
+                }
+                return@launch
+            }
+            batch.forEach { radioSeenIds.add(it.id) }
+            val leadVideo = batch.firstOrNull()?.youtubeVideoId
+            withContext(Dispatchers.Main.immediate) {
+                if (radioSessionCounter.get() != sid) return@withContext
+                playbackController.playQueue(batch, 0, suppressAutoUpNext = true)
+                _uiState.update { cur ->
+                    if (cur.radioState.sessionId != sid) cur
+                    else cur.copy(
+                        radioState = cur.radioState.copy(
+                            seedVideoId = leadVideo ?: cur.radioState.seedVideoId,
+                            isRefilling = false,
+                            refillError = null,
+                        ),
+                    )
+                }
+            }
+            prefetchMotionPosters(batch, 0)
+        }
+    }
+
+    private fun refillRadioIfNeeded(expectedSessionId: Long) {
+        radioJob?.cancel()
+        radioJob = viewModelScope.launch(Dispatchers.IO) {
+            radioRefillMutex.withLock {
+                if (radioSessionCounter.get() != expectedSessionId) return@withLock
+                val radio = _uiState.value.radioState
+                if (!radio.active || radio.sessionId != expectedSessionId || !radio.autoPlayInfinity) return@withLock
+
+                _uiState.update { cur ->
+                    if (cur.radioState.sessionId != expectedSessionId) cur
+                    else cur.copy(radioState = cur.radioState.copy(isRefilling = true, refillError = null))
+                }
+
+                val pState = playbackController.state.value
+                val anchorVid = pState.queue.lastOrNull()?.youtubeVideoId
+                    ?: pState.currentTrack?.youtubeVideoId
+                    ?: radio.seedVideoId
+                val queuedIds = pState.queue.mapTo(HashSet()) { it.id }
+
+                val result = runCatching {
+                    val primary = fetchRadioCandidates(
+                        seedVideoId = anchorVid,
+                        seedQuery = radio.seedQuery,
+                        artistFallback = radio.seedLabel,
+                    )
+                    var novel = primary.filter { it.id !in queuedIds && it.id !in radioSeenIds }
+                    if (novel.isEmpty() && !radioFallbackUsed) {
+                        radioFallbackUsed = true
+                        val broader = fetchRadioCandidates(
+                            seedVideoId = null,
+                            seedQuery = "${radio.seedLabel} mix",
+                            artistFallback = radio.seedLabel,
+                        )
+                        novel = broader.filter { it.id !in queuedIds && it.id !in radioSeenIds }
+                    }
+                    novel.take(8)
+                }
+
+                if (radioSessionCounter.get() != expectedSessionId) return@withLock
+
+                result.onFailure {
+                    _uiState.update { cur ->
+                        if (cur.radioState.sessionId != expectedSessionId) cur
+                        else cur.copy(
+                            radioState = cur.radioState.copy(
+                                isRefilling = false,
+                                refillError = "Radio refill paused — tap Retry when back online.",
+                            ),
+                        )
+                    }
+                }.onSuccess { novel ->
+                    if (novel.isEmpty()) {
+                        radioZeroYieldCount += 1
+                        val pauseAuto = radioZeroYieldCount >= 2
+                        _uiState.update { cur ->
+                            if (cur.radioState.sessionId != expectedSessionId) cur
+                            else cur.copy(
+                                radioState = cur.radioState.copy(
+                                    isRefilling = false,
+                                    autoPlayInfinity = if (pauseAuto) false else cur.radioState.autoPlayInfinity,
+                                    refillError = if (pauseAuto) "No more unique tracks found for this station." else null,
+                                ),
+                            )
+                        }
+                        return@withLock
+                    }
+                    radioZeroYieldCount = 0
+                    novel.forEach { radioSeenIds.add(it.id) }
+                    withContext(Dispatchers.Main.immediate) {
+                        if (radioSessionCounter.get() != expectedSessionId) return@withContext
+                        playbackController.appendToQueue(novel)
+                        _uiState.update { cur ->
+                            if (cur.radioState.sessionId != expectedSessionId) cur
+                            else cur.copy(
+                                radioState = cur.radioState.copy(
+                                    isRefilling = false,
+                                    refillError = null,
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun fetchRadioCandidates(
+        seedVideoId: String?,
+        seedQuery: String,
+        artistFallback: String,
+    ): List<MovementTrack> = coroutineScope {
+        val raw = if (!seedVideoId.isNullOrBlank()) {
+            val upNext = runCatching { InnerTubeClient.getUpNextRecommendations(seedVideoId, limit = 12) }
+                .getOrElse { emptyList() }
+            if (upNext.isNotEmpty()) upNext
+            else InnerTubeClient.searchSongs(seedQuery.ifBlank { artistFallback }, limit = 14)
+        } else {
+            InnerTubeClient.searchSongs(seedQuery.ifBlank { artistFallback }, limit = 14)
+        }
+        raw.distinctBy { it.videoId }.take(10).mapIndexed { idx, rec ->
+            async {
+                val apple = if (idx < 6) runCatching { appleClient.enrich(rec.title, rec.artist) }.getOrNull() else null
+                val artUrl = apple?.artworkUrl ?: rec.youtubeThumbnailUrl
+                MovementTrack(
+                    id = "yt_${rec.videoId}",
+                    recordingId = "yt_rec_${rec.videoId}",
+                    workId = "yt_work_${rec.videoId}",
+                    workTitle = apple?.albumName ?: rec.album,
+                    composerName = apple?.canonicalArtist ?: rec.artist,
+                    composerShort = (apple?.canonicalArtist ?: rec.artist).uppercase().take(18),
+                    catalogNumber = "",
+                    title = apple?.canonicalTitle ?: rec.title,
+                    artists = apple?.canonicalArtist ?: rec.artist,
+                    durationMs = rec.durationMs,
+                    artwork = ArtworkPalette(
+                        primary = Color(0xFF282830),
+                        secondary = Color(0xFF42424E),
+                        accent = Color(0xFFFA2D48),
+                        monogram = rec.title.take(2).uppercase(),
+                        uri = artUrl,
+                    ),
+                    youtubeVideoId = rec.videoId,
+                    recordLabel = if (apple != null) "Apple Music · Radio" else "YouTube Music · Radio",
+                )
+            }
+        }.awaitAll()
     }
 
     fun setSearchActive(active: Boolean) {

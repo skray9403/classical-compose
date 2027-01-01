@@ -250,8 +250,14 @@ private fun ClassicalCloneRoot(
                         RootTab.SEARCH -> SearchScreen(
                             uiState = uiState,
                             onQueryChange = vm::setSearchQuery,
+                            onCommitSearch = vm::commitSearchQuery,
                             onScopeChange = vm::setSearchScope,
+                            onFilterChange = vm::setSearchResultFilter,
                             onSetActive = vm::setSearchActive,
+                            onRemoveHistoryItem = vm::removeSearchHistoryItem,
+                            onClearHistoryWithUndo = vm::clearSearchHistoryWithUndo,
+                            onRestoreHistory = vm::restoreSearchHistory,
+                            onRetrySearch = vm::retrySearch,
                             onNavigate = vm::navigate,
                             onOpenArtistByName = { name, art -> vm.openArtistByName(name, art) },
                             onPlayTrack = { trk -> vm.playTracks(listOf(trk), 0) },
@@ -259,6 +265,9 @@ private fun ClassicalCloneRoot(
                                 vm.playbackController.playNextInQueue(trk)
                                 vm.showMessage("Playing next")
                             },
+                            onAddToPlaylist = vm::openAddToPlaylist,
+                            onStartTrackRadio = vm::startRadioFromTrack,
+                            onStartArtistRadio = vm::startRadioFromArtist,
                             onToggleFavoriteTrack = vm::toggleFavoriteTrack,
                         )
                     }
@@ -618,12 +627,17 @@ private fun ClassicalCloneRoot(
                     onSeek = vm.playbackController::seekTo,
                     onToggleFavorite = { curId?.let(vm::toggleFavoriteTrack) },
                     onCycleRepeat = vm.playbackController::cycleRepeatMode,
-                    onPlayQueueIndex = { idx -> vm.playTracks(playback.queue, idx) },
+                    onPlayQueueIndex = vm::playFromCurrentQueue,
                     onMoveQueueItem = vm.playbackController::moveQueueItem,
                     onRemoveQueueItem = vm.playbackController::removeFromQueue,
                     onClearUpcomingQueue = vm.playbackController::clearUpcomingQueue,
                     onAddToPlaylist = vm::openAddToPlaylist,
                     onSaveQueueAsPlaylist = vm::createUserPlaylistWithTracks,
+                    radioState = uiState.radioState,
+                    onStartTrackRadio = vm::startRadioFromTrack,
+                    onToggleRadioInfinity = vm::toggleRadioInfinity,
+                    onRetryRadioRefill = vm::retryRadioRefill,
+                    onStopRadio = vm::stopRadio,
                     isTrackDownloaded = curId != null && uiState.downloadedTracks.any { it.id == curId },
                     isTrackDownloading = curId != null && uiState.downloadingTrackIds.contains(curId),
                     offlineLyricsResolver = vm::loadOfflineLyrics,

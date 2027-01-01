@@ -138,6 +138,12 @@ interface ClassicalDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertSearchQuery(entity: SearchHistoryEntity)
 
+    @Query("DELETE FROM search_history WHERE `query` = :query")
+    suspend fun deleteSearchQuery(query: String)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSearchQueries(entities: List<SearchHistoryEntity>)
+
     @Query("DELETE FROM search_history")
     suspend fun clearSearchHistory()
 
