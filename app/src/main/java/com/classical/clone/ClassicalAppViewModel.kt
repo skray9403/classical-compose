@@ -22,6 +22,7 @@ import com.classical.clone.data.PlayerTabMode
 import com.classical.clone.data.Recording
 import com.classical.clone.data.AppFontStyle
 import com.classical.clone.data.AlbumPageStyle
+import com.classical.clone.data.PlayerArtworkStyle
 import com.classical.clone.data.ScrollTopBarMode
 import com.classical.clone.data.ArtistPageStyle
 import com.classical.clone.data.ThemeMode
@@ -149,6 +150,7 @@ data class AppUiState(
     val fontStyle: AppFontStyle = AppFontStyle.CLASSICAL_SERIF,
     val artistPageStyle: ArtistPageStyle = ArtistPageStyle.APPLE_MUSIC,
     val albumPageStyle: AlbumPageStyle = AlbumPageStyle.APPLE_MUSIC,
+    val playerArtworkStyle: PlayerArtworkStyle = PlayerArtworkStyle.FULL_BLEED,
     val scrollTopBarMode: ScrollTopBarMode = ScrollTopBarMode.PINNED_CONTROLS,
     val downloadedTracks: List<MovementTrack> = emptyList(),
     val downloadingTrackIds: Set<String> = emptySet(),
@@ -421,6 +423,7 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
                         fontStyle = snap.fontStyle,
                         artistPageStyle = snap.artistPageStyle,
                         albumPageStyle = snap.albumPageStyle,
+                        playerArtworkStyle = snap.playerArtworkStyle,
                         scrollTopBarMode = snap.scrollTopBarMode,
                         crossfadeSeconds = snap.crossfadeSeconds,
                         mediaCacheCapMb = snap.mediaCacheCapMb,
@@ -1034,6 +1037,11 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
     fun setAlbumPageStyle(style: AlbumPageStyle) {
         _uiState.update { it.copy(albumPageStyle = style) }
         viewModelScope.launch { prefs.setAlbumPageStyle(style) }
+    }
+
+    fun setPlayerArtworkStyle(style: PlayerArtworkStyle) {
+        _uiState.update { it.copy(playerArtworkStyle = style) }
+        viewModelScope.launch { prefs.setPlayerArtworkStyle(style) }
     }
 
     fun setScrollTopBarMode(mode: ScrollTopBarMode) {

@@ -57,6 +57,7 @@ import com.classical.clone.R
 import com.classical.clone.data.AlbumBooklet
 import com.classical.clone.data.AppFontStyle
 import com.classical.clone.data.AlbumPageStyle
+import com.classical.clone.data.PlayerArtworkStyle
 import com.classical.clone.data.ScrollTopBarMode
 import com.classical.clone.data.ArtistPageStyle
 import com.classical.clone.data.ThemeMode
@@ -82,6 +83,7 @@ fun SettingsScreen(
     onSetFontStyle: (AppFontStyle) -> Unit = {},
     onSetArtistPageStyle: (ArtistPageStyle) -> Unit = {},
     onSetAlbumPageStyle: (AlbumPageStyle) -> Unit = {},
+    onSetPlayerArtworkStyle: (PlayerArtworkStyle) -> Unit = {},
     onSetScrollTopBarMode: (ScrollTopBarMode) -> Unit = {},
     onSetCrossfadeSeconds: (Int) -> Unit = {},
     onSetMediaCacheCapMb: (Int) -> Unit = {},
@@ -103,6 +105,7 @@ fun SettingsScreen(
     val colors = LocalClassicalColors.current
     val typo = LocalClassicalTypography.current
     var showThemeDialog by remember { mutableStateOf(false) }
+    var showPlayerArtStyleDialog by remember { mutableStateOf(false) }
     var showListenBrainzDialog by remember { mutableStateOf(false) }
     var tokenDraft by remember(uiState.listenBrainzToken) { mutableStateOf(uiState.listenBrainzToken) }
     var showFontDialog by remember { mutableStateOf(false) }
@@ -247,6 +250,20 @@ fun SettingsScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Album Page Layout", style = typo.body, color = colors.labelPrimary)
                         Text(uiState.albumPageStyle.label, style = typo.footnote, color = colors.labelSecondary)
+                    }
+                }
+                ClassicalDivider(startIndent = ClassicalDimens.ScreenSideMargin)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(64.dp)
+                        .classicalRowPress { showPlayerArtStyleDialog = true }
+                        .padding(horizontal = ClassicalDimens.ScreenSideMargin),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Player Artwork Style", style = typo.body, color = colors.labelPrimary)
+                        Text(uiState.playerArtworkStyle.label, style = typo.footnote, color = colors.labelSecondary)
                     }
                 }
                 ClassicalDivider(startIndent = ClassicalDimens.ScreenSideMargin)
@@ -598,6 +615,43 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+
+    if (showPlayerArtStyleDialog) {
+        AlertDialog(
+            onDismissRequest = { showPlayerArtStyleDialog = false },
+            containerColor = colors.surfaceElevated,
+            title = { Text("Player Artwork Style", style = typo.headlineBold, color = colors.labelPrimary) },
+            text = {
+                Column {
+                    PlayerArtworkStyle.entries.forEach { style ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .classicalRowPress {
+                                    onSetPlayerArtworkStyle(style)
+                                    showPlayerArtStyleDialog = false
+                                }
+                                .padding(vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(style.label, style = typo.body, color = colors.labelPrimary)
+                                Text(style.subtitle, style = typo.footnote, color = colors.labelSecondary)
+                            }
+                            if (uiState.playerArtworkStyle == style) {
+                                Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.systemBlue)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showPlayerArtStyleDialog = false }) {
+                    Text("Close", color = colors.systemBlue)
+                }
+            },
+        )
     }
 
     if (showListenBrainzDialog) {

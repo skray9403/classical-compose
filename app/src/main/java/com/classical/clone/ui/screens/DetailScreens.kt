@@ -1516,7 +1516,7 @@ private fun AppleMusicAlbumDetailScreen(
     }
     val albumMotionUrl = albumMotionPoster?.tallMp4Url ?: albumMotionPoster?.squareMp4Url
     val useFullBleedAlbumMotion = uiState.animatedArtEnabled && !albumMotionUrl.isNullOrBlank()
-    val albumMotionHeroHeightDp = (config.screenWidthDp * 1.32f).dp.coerceIn(480.dp, 580.dp)
+    val albumMotionHeroHeightDp = (config.screenWidthDp * 1.44f).dp.coerceIn(520.dp, 620.dp)
     val effectiveAlbumArt = remember(recording.artwork, albumMotionPoster?.canonicalArtworkUrl) {
         val canonical = albumMotionPoster?.canonicalArtworkUrl
         if (!canonical.isNullOrBlank()) recording.artwork.copy(uri = canonical) else recording.artwork
@@ -1564,12 +1564,21 @@ private fun AppleMusicAlbumDetailScreen(
         modifier = modifier
             .fillMaxSize()
             .background(
-                Brush.verticalGradient(
-                    0.00f to extracted.dominantDeep,
-                    0.46f to extracted.scrimBottom,
-                    0.78f to Color(0xFF0A0A0C),
-                    1.00f to Color.Black,
-                ),
+                if (useFullBleedAlbumMotion) {
+                    // 1:1 Apple Music tinted deep album canvas below motion hero (zero horizontal cutoff seam)
+                    Brush.verticalGradient(
+                        0.00f to extracted.scrimBottom,
+                        0.68f to extracted.scrimBottom,
+                        1.00f to lerp(extracted.scrimBottom, Color.Black, 0.32f),
+                    )
+                } else {
+                    Brush.verticalGradient(
+                        0.00f to extracted.dominantDeep,
+                        0.46f to extracted.scrimBottom,
+                        0.78f to Color(0xFF0A0A0C),
+                        1.00f to Color.Black,
+                    )
+                },
             ),
     ) {
         // 1:1 Apple Music full-bleed motion hero for albums with editorialVideo (e.g. folklore)
@@ -1614,9 +1623,9 @@ private fun AppleMusicAlbumDetailScreen(
                         .background(
                             Brush.verticalGradient(
                                 0.00f to Color.Black.copy(alpha = 0.22f),
-                                0.42f to Color.Transparent,
-                                0.68f to extracted.scrimBottom.copy(alpha = 0.72f),
-                                0.88f to extracted.scrimBottom.copy(alpha = 0.96f),
+                                0.48f to Color.Transparent,
+                                0.74f to extracted.scrimBottom.copy(alpha = 0.78f),
+                                0.90f to extracted.scrimBottom.copy(alpha = 0.98f),
                                 1.00f to extracted.scrimBottom,
                             ),
                         ),
@@ -1635,7 +1644,7 @@ private fun AppleMusicAlbumDetailScreen(
                         .fillMaxWidth()
                         .statusBarsPadding()
                         .padding(
-                            top = if (useFullBleedAlbumMotion) (albumMotionHeroHeightDp * 0.56f) else AppleMusicTokens.AlbumHeaderTopPadding,
+                            top = if (useFullBleedAlbumMotion) (albumMotionHeroHeightDp * 0.64f) else AppleMusicTokens.AlbumHeaderTopPadding,
                             start = 20.dp,
                             end = 20.dp,
                             bottom = 14.dp,

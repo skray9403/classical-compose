@@ -99,6 +99,7 @@ import com.classical.clone.ClassicalRoute
 import com.classical.clone.R
 import com.classical.clone.data.AlbumBooklet
 import com.classical.clone.data.MovementTrack
+import com.classical.clone.data.PlayerArtworkStyle
 import com.classical.clone.data.PlayerTabMode
 import com.classical.clone.data.RepeatMode
 import com.classical.clone.playback.PlaybackUiState
@@ -251,6 +252,7 @@ fun ExpandedNowPlayingOverlay(
     isFavorite: Boolean,
     canOpenAlbum: Boolean = false,
     animatedArtEnabled: Boolean = true,
+    playerArtworkStyle: PlayerArtworkStyle = PlayerArtworkStyle.FULL_BLEED,
     expandFractionProvider: () -> Float = { 1f },
     onCollapse: () -> Unit,
     onSheetDragDelta: (Float) -> Unit,
@@ -422,7 +424,8 @@ fun ExpandedNowPlayingOverlay(
         var motionVideoReady by remember(activeHeroVideoUrl) { mutableStateOf(false) }
         // Single-thumbnail invariant: streamed tracks with Animated Art ON stay in the single full-bleed
         // hero from Frame 0 (NEVER mounting the square card first and swapping mid-view!).
-        val useFullBleedArt = animatedArtEnabled &&
+        val useFullBleedArt = playerArtworkStyle == PlayerArtworkStyle.FULL_BLEED &&
+            animatedArtEnabled &&
             !track.isLocal &&
             (!track.artwork.uri.isNullOrBlank() || activeHeroVideoUrl != null)
         val fullBleedAlphaState = animateFloatAsState(
