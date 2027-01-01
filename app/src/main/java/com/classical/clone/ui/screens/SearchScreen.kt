@@ -358,7 +358,7 @@ fun SearchScreen(
                                 )
                                 .border(
                                     width = 1.dp,
-                                    color = if (selected) colors.labelPrimary else colors.separator,
+                                    color = if (selected) colors.labelPrimary else colors.labelTertiary.copy(alpha = 0.28f),
                                     shape = RoundedCornerShape(18.dp),
                                 )
                                 .selectable(

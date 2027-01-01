@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.zIndex
 import kotlin.math.abs
@@ -1143,7 +1144,7 @@ fun ExpandedNowPlayingOverlay(
                                 }
                             }
                             item(key = "q_radio_banner") {
-                                AnimatedVisibility(
+                                androidx.compose.animation.AnimatedVisibility(
                                     visible = radioState.active,
                                     enter = fadeIn() + expandVertically(
                                         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
