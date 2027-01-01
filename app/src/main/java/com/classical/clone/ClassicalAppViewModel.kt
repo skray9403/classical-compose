@@ -1454,14 +1454,14 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
             prefs.setListenBrainzToken(clean)
             _uiState.update { it.copy(listenBrainzToken = clean) }
             if (clean.isBlank()) {
-                showSnackbar("ListenBrainz token cleared")
+                _uiState.update { it.copy(snackbarMessage = "ListenBrainz token cleared") }
                 return@launch
             }
             val user = ListenBrainzClient.validateToken(clean)
             if (user != null) {
-                showSnackbar("ListenBrainz connected ($user)")
+                _uiState.update { it.copy(snackbarMessage = "ListenBrainz connected ($user) }")
             } else {
-                showSnackbar("Token saved, but ListenBrainz validation failed")
+                _uiState.update { it.copy(snackbarMessage = "Token saved, but ListenBrainz validation failed") }
             }
         }
     }
@@ -1477,9 +1477,9 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
             }
             val preview = res.getOrNull()
             if (preview != null) {
-                showSnackbar("Exported ${preview.favoritesCount} favorites, ${preview.playlistsCount} playlists")
+                _uiState.update { it.copy(snackbarMessage = "Exported ${preview.favoritesCount} favorites, ${preview.playlistsCount} playlists") }
             } else {
-                showSnackbar("Backup export failed")
+                _uiState.update { it.copy(snackbarMessage = "Backup export failed") }
             }
         }
     }
@@ -1495,7 +1495,7 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
             if (preview != null) {
                 _uiState.update { it.copy(pendingBackupPreview = preview) }
             } else {
-                showSnackbar("Invalid Classical backup JSON file")
+                _uiState.update { it.copy(snackbarMessage = "Invalid Classical backup JSON file") }
             }
         }
     }
@@ -1513,9 +1513,9 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
             }
             if (res.isSuccess) {
                 val modeLabel = if (mode == RestoreMode.REPLACE) "Replaced" else "Merged"
-                showSnackbar("$modeLabel library (${preview.favoritesCount} favorites, ${preview.playlistsCount} playlists)")
+                _uiState.update { it.copy(snackbarMessage = "$modeLabel library (${preview.favoritesCount} favorites, ${preview.playlistsCount} playlists) }")
             } else {
-                showSnackbar("Library restore failed")
+                _uiState.update { it.copy(snackbarMessage = "Library restore failed") }
             }
         }
     }

@@ -164,7 +164,8 @@ object LibraryBackupManager {
         root.optJSONArray("favorites")?.let { arr ->
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
-                val id = o.optString("trackId").ifBlank { continue }
+                val id = o.optString("trackId")
+                if (id.isBlank()) continue
                 dao.upsertFavorite(
                     FavoriteTrackEntity(
                         trackId = id,
@@ -180,7 +181,8 @@ object LibraryBackupManager {
         root.optJSONArray("userPlaylists")?.let { arr ->
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
-                val id = o.optString("playlistId").ifBlank { continue }
+                val id = o.optString("playlistId")
+                if (id.isBlank()) continue
                 dao.upsertUserPlaylist(
                     UserPlaylistEntity(
                         playlistId = id,
@@ -197,8 +199,10 @@ object LibraryBackupManager {
         root.optJSONArray("playlistTracks")?.let { arr ->
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
-                val pid = o.optString("playlistId").ifBlank { continue }
-                val tid = o.optString("trackId").ifBlank { continue }
+                val pid = o.optString("playlistId")
+                if (pid.isBlank()) continue
+                val tid = o.optString("trackId")
+                if (tid.isBlank()) continue
                 dao.upsertPlaylistTrack(
                     PlaylistTrackEntity(
                         playlistId = pid,
@@ -220,7 +224,8 @@ object LibraryBackupManager {
         root.optJSONArray("followedArtists")?.let { arr ->
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
-                val id = o.optString("artistId").ifBlank { continue }
+                val id = o.optString("artistId")
+                if (id.isBlank()) continue
                 dao.upsertFollowedArtist(
                     FollowedArtistEntity(
                         artistId = id,
@@ -236,7 +241,8 @@ object LibraryBackupManager {
         root.optJSONArray("savedAlbums")?.let { arr ->
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
-                val id = o.optString("albumId").ifBlank { continue }
+                val id = o.optString("albumId")
+                if (id.isBlank()) continue
                 dao.upsertSavedAlbum(
                     SavedAlbumEntity(
                         albumId = id,
@@ -254,7 +260,8 @@ object LibraryBackupManager {
         root.optJSONArray("recentTracks")?.let { arr ->
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
-                val id = o.optString("trackId").ifBlank { continue }
+                val id = o.optString("trackId")
+                if (id.isBlank()) continue
                 dao.upsertRecentTrack(
                     RecentTrackEntity(
                         trackId = id,

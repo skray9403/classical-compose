@@ -750,7 +750,7 @@ private fun ClassicalCloneRoot(
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
                             "Found ${preview.favoritesCount} favorites, ${preview.playlistsCount} playlists (${preview.playlistTracksCount} tracks), ${preview.artistsCount} artists, ${preview.albumsCount} albums, and ${preview.recentsCount} recent tracks.",
-                            style = typo.subheadline,
+                            style = typo.body,
                             color = colors.labelPrimary,
                         )
                         Text(
