@@ -138,7 +138,7 @@ class OfflineDownloadManager(
                         .firstOrNull()?.videoId
                 }.getOrNull()
                 if (!vid.isNullOrBlank()) {
-                    val resolved = runCatching { InnerTubeClient.resolveAudioStream(vid) }.getOrNull()
+                    val resolved = runCatching { InnerTubeClient.resolveStream(vid) }.getOrNull()
                     if (resolved != null && !resolved.url.contains(".m3u8") && !resolved.url.contains(".mpd")) {
                         streamUrl = resolved.url
                         ext = if (resolved.codecLabel.contains("Opus", ignoreCase = true)) "webm" else "m4a"

@@ -143,6 +143,7 @@ fun SweptLyricsPanel(
     onHideControls: () -> Unit = {},
     onToggleControls: () -> Unit,
     onSeek: (Long) -> Unit,
+    offlineLyricsResolver: (String) -> LyricsFetchResult? = { null },
     modifier: Modifier = Modifier,
 ) {
     val haptic = LocalHapticFeedback.current
