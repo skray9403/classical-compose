@@ -190,6 +190,8 @@ class HomeFeedRepository(
         val genre: String? = null,
         val releaseDateLabel: String? = null,
         val copyright: String? = null,
+        val editorialNotes: String? = null,
+        val isExplicit: Boolean = false,
     )
 
     suspend fun loadAlbumBundle(album: Recording): LoadedAlbumBundle = withContext(Dispatchers.IO) {
@@ -220,6 +222,8 @@ class HomeFeedRepository(
                 youtubeVideoId = null,
                 traits = listOf(AudioTrait.LOSSLESS),
                 recordLabel = ampBundle?.copyright ?: album.recordLabel,
+                isExplicit = t.isExplicit,
+                discNumber = t.discNumber,
             )
         }
         LoadedAlbumBundle(
@@ -228,6 +232,8 @@ class HomeFeedRepository(
             genre = ampBundle?.genre,
             releaseDateLabel = ampBundle?.releaseDateLabel,
             copyright = ampBundle?.copyright,
+            editorialNotes = ampBundle?.editorialNotes,
+            isExplicit = ampBundle?.isExplicit ?: false,
         )
     }
 

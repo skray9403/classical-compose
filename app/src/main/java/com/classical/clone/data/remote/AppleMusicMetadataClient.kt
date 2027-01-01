@@ -44,6 +44,8 @@ data class AppleAlbumTrack(
     val album: String,
     val durationMs: Long,
     val artworkUrl: String?,
+    val isExplicit: Boolean = false,
+    val discNumber: Int = 1,
 )
 
 /**
@@ -199,6 +201,8 @@ class AppleMusicMetadataClient(private val dao: ClassicalDao) {
                         album = album,
                         durationMs = dur,
                         artworkUrl = upgradeArtwork(obj.optString("artworkUrl100", "")),
+                        isExplicit = obj.optString("trackExplicitness", "").equals("explicit", ignoreCase = true),
+                        discNumber = obj.optInt("discNumber", 1).coerceAtLeast(1),
                     )
                 }
             }

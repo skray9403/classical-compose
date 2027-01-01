@@ -18,6 +18,8 @@ data class AppleAlbumBundle(
     val genre: String? = null,
     val releaseDateLabel: String? = null,
     val copyright: String? = null,
+    val editorialNotes: String? = null,
+    val isExplicit: Boolean = false,
 )
 
 data class MotionPosterResult(
@@ -397,6 +399,32 @@ object AppleMotionPosterClient {
                 val relDateFormatted = relDateRaw.takeIf { it.isNotBlank() }?.let(::formatIsoReleaseDate)
                 val copyright = attrs?.optString("copyright", "")?.takeIf { it.isNotBlank() }
                     ?: attrs?.optString("recordLabel", "")?.takeIf { it.isNotBlank() }
+                val albumExplicit = attrs?.optString("contentRating", "").equals("explicit", ignoreCase = true)
+                val editorialRaw = attrs?.optJSONObject("editorialNotes")?.let { en ->
+                    en.optString("standard", "").ifBlank { en.optString("short", "") }
+                }.orEmpty()
+                val editorialClean = if (editorialRaw.isBlank()) null else {
+                    editorialRaw
+                        .replace(Regex("(?i)<br\\s*/?>"), "\n")
+                        .replace(Regex("(?i)</p>"), "\n\n")
+                        .replace(Regex("<[^>]+>"), "")
+                        .replace("&amp;", "&")
+                        .replace("&quot;", "\"")
+                        .replace("&#39;", "'")
+                        .replace("&apos;", "'")
+                        .replace("&nbsp;", " ")
+                        .replace("&lt;", "<")
+                        .replace("&gt;", ">")
+                        .replace("&mdash;", "—")
+                        .replace("&ndash;", "–")
+                        .replace("&rsquo;", "’")
+                        .replace("&lsquo;", "‘")
+                        .replace("&rdquo;", "”")
+                        .replace("&ldquo;", "“")
+                        .replace(Regex("\\n{3,}"), "\n\n")
+                        .trim()
+                        .takeIf { it.isNotBlank() }
+                }
 
                 val tracksArr = albumObj.optJSONObject("relationships")
                     ?.optJSONObject("tracks")
@@ -413,6 +441,8 @@ object AppleMotionPosterClient {
                         ?.takeIf { it.isNotBlank() }
                         ?.replace("{w}", "1000")?.replace("{h}", "1000")?.replace("{f}", "jpg")
                         ?: canonicalArt.orEmpty()
+                    val isExp = ta.optString("contentRating", "").equals("explicit", ignoreCase = true)
+                    val discNum = ta.optInt("discNumber", 1).coerceAtLeast(1)
                     AppleAlbumTrack(
                         id = tid,
                         title = name,
@@ -420,6 +450,8 @@ object AppleMotionPosterClient {
                         album = alb,
                         durationMs = dur,
                         artworkUrl = art,
+                        isExplicit = isExp,
+                        discNumber = discNum,
                     )
                 }
                 return AppleAlbumBundle(
@@ -428,6 +460,8 @@ object AppleMotionPosterClient {
                     genre = genre,
                     releaseDateLabel = relDateFormatted,
                     copyright = copyright,
+                    editorialNotes = editorialClean,
+                    isExplicit = albumExplicit,
                 )
             }
 

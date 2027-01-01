@@ -129,6 +129,8 @@ data class MovementTrack(
     val recordLabel: String = "Deutsche Grammophon",
     val isLocal: Boolean = false,
     val releaseDateLabel: String = "",
+    val isExplicit: Boolean = false,
+    val discNumber: Int = 1,
 )
 
 @Immutable
@@ -149,6 +151,8 @@ data class Recording(
     val booklet: AlbumBooklet? = null,
     val isLocal: Boolean = false,
     val releaseDateLabel: String = "",
+    val isExplicit: Boolean = false,
+    val editorialNotes: String = "",
 )
 
 @Immutable

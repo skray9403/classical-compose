@@ -202,6 +202,8 @@ data class AppUiState(
                         catalogNumber = meta?.genre?.takeIf { it.isNotBlank() } ?: rec.catalogNumber,
                         recordLabel = meta?.copyright?.takeIf { it.isNotBlank() } ?: rec.recordLabel,
                         releaseDateLabel = meta?.releaseDateLabel?.takeIf { it.isNotBlank() } ?: rec.releaseDateLabel,
+                        isExplicit = meta?.isExplicit == true || rec.isExplicit,
+                        editorialNotes = meta?.editorialNotes?.takeIf { it.isNotBlank() } ?: rec.editorialNotes,
                     )
                 } else rec
             }
@@ -297,7 +299,7 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
                 cur.copy(
                     loadingRecordingIds = cur.loadingRecordingIds - recording.id,
                     loadedAlbumTracks = if (tracks.isNotEmpty()) cur.loadedAlbumTracks + (recording.id to tracks) else cur.loadedAlbumTracks,
-                    loadedAlbumMeta = if (tracks.isNotEmpty() || !bundle.canonicalArtworkUrl.isNullOrBlank()) cur.loadedAlbumMeta + (recording.id to bundle) else cur.loadedAlbumMeta,
+                    loadedAlbumMeta = if (tracks.isNotEmpty() || !bundle.canonicalArtworkUrl.isNullOrBlank() || !bundle.editorialNotes.isNullOrBlank() || bundle.isExplicit) cur.loadedAlbumMeta + (recording.id to bundle) else cur.loadedAlbumMeta,
                 )
             }
         }

@@ -40,6 +40,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.unit.Dp
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -1378,6 +1384,7 @@ fun RecordingDetailScreen(
     onPlayNext: (MovementTrack) -> Unit,
     onTraitClick: (AudioTrait) -> Unit,
     onOpenBooklet: () -> Unit,
+    onShowEditorial: (String, String) -> Unit = { _, _ -> },
     onNavigate: (ClassicalRoute) -> Unit,
     onSetAlbumPageStyle: (AlbumPageStyle) -> Unit = {},
     onSetScrollTopBarMode: (ScrollTopBarMode) -> Unit = {},
@@ -1398,6 +1405,7 @@ fun RecordingDetailScreen(
             onPlayNext = onPlayNext,
             onTraitClick = onTraitClick,
             onOpenBooklet = onOpenBooklet,
+            onShowEditorial = onShowEditorial,
             onNavigate = onNavigate,
             onSetAlbumPageStyle = onSetAlbumPageStyle,
             onSetScrollTopBarMode = onSetScrollTopBarMode,
@@ -1478,6 +1486,7 @@ private fun AppleMusicAlbumDetailScreen(
     onTraitClick: (AudioTrait) -> Unit,
     onOpenBooklet: () -> Unit,
     onNavigate: (ClassicalRoute) -> Unit,
+    onShowEditorial: (String, String) -> Unit,
     onSetAlbumPageStyle: (AlbumPageStyle) -> Unit,
     onSetScrollTopBarMode: (ScrollTopBarMode) -> Unit,
     onMessage: (String) -> Unit,
@@ -1662,8 +1671,31 @@ private fun AppleMusicAlbumDetailScreen(
                         )
                         Spacer(Modifier.height(16.dp))
                     }
+                    val albumTitleAnnotated = remember(recording.title, recording.isExplicit) {
+                        buildAnnotatedString {
+                            append(recording.title)
+                            if (recording.isExplicit) {
+                                append(" ")
+                                appendInlineContent("explicit", "[E]")
+                            }
+                        }
+                    }
+                    val albumExplicitInline = remember {
+                        mapOf(
+                            "explicit" to InlineTextContent(
+                                Placeholder(
+                                    width = 17.sp,
+                                    height = 17.sp,
+                                    placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter,
+                                )
+                            ) {
+                                ExplicitBadge(sizeDp = 16.dp, fontSizeSp = 10f)
+                            }
+                        )
+                    }
                     Text(
-                        text = recording.title,
+                        text = albumTitleAnnotated,
+                        inlineContent = if (recording.isExplicit) albumExplicitInline else emptyMap(),
                         style = typo.title2BoldSerif.copy(
                             fontFamily = typo.title2.fontFamily,
                             fontWeight = FontWeight.Bold,
@@ -1775,6 +1807,48 @@ private fun AppleMusicAlbumDetailScreen(
                             )
                         }
                     }
+                    if (recording.editorialNotes.isNotBlank()) {
+                        Spacer(Modifier.height(18.dp))
+                        val blurbFadeBg = if (useFullBleedAlbumMotion) extracted.scrimBottom else lerp(extracted.scrimBottom, Color(0xFF0A0A0C), 0.38f)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .classicalRowPress { onShowEditorial(recording.title, recording.editorialNotes) },
+                        ) {
+                            Text(
+                                text = recording.editorialNotes,
+                                style = typo.subhead.copy(fontSize = 14.sp, lineHeight = 19.sp),
+                                color = Color.White.copy(alpha = 0.72f),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            colorStops = arrayOf(
+                                                0.0f to Color.Transparent,
+                                                0.32f to blurbFadeBg.copy(alpha = 0.94f),
+                                                1.0f to blurbFadeBg,
+                                            )
+                                        )
+                                    )
+                                    .padding(start = 26.dp),
+                            ) {
+                                Text(
+                                    text = "MORE",
+                                    style = typo.footnote.copy(
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 0.4.sp,
+                                    ),
+                                    color = Color.White,
+                                )
+                            }
+                        }
+                    }
                 }
                 HorizontalDivider(
                     modifier = Modifier.padding(horizontal = 20.dp),
@@ -1803,11 +1877,64 @@ private fun AppleMusicAlbumDetailScreen(
                 }
             }
 
+            val hasMultipleDiscs = recording.tracks.map { it.discNumber }.distinct().size > 1
+            val perDiscTrackNumbers = buildList {
+                var currentDisc = -1
+                var count = 0
+                for (t in recording.tracks) {
+                    if (t.discNumber != currentDisc) {
+                        currentDisc = t.discNumber
+                        count = 1
+                    } else {
+                        count++
+                    }
+                    add(count)
+                }
+            }
             itemsIndexed(recording.tracks, key = { _, t -> "am_${t.id}" }) { idx, track ->
                 val isActive = track.id == currentTrackId
                 var showTrackMenu by remember { mutableStateOf(false) }
                 val showArtistSubtitle = track.artists.isNotBlank() &&
                     !track.artists.equals(recording.artists, ignoreCase = true)
+                val showDiscHeader = hasMultipleDiscs && (idx == 0 || recording.tracks[idx - 1].discNumber != track.discNumber)
+                if (showDiscHeader) {
+                    Text(
+                        text = "Disc ${track.discNumber}",
+                        style = typo.headlineBold.copy(fontSize = 17.sp, fontWeight = FontWeight.Bold),
+                        color = Color.White,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                start = 20.dp,
+                                end = 20.dp,
+                                top = if (idx == 0) 14.dp else 22.dp,
+                                bottom = 6.dp,
+                            ),
+                    )
+                }
+                val displayNumber = if (hasMultipleDiscs) perDiscTrackNumbers.getOrElse(idx) { idx + 1 } else idx + 1
+                val trackTitleAnnotated = remember(track.title, track.isExplicit) {
+                    buildAnnotatedString {
+                        append(track.title)
+                        if (track.isExplicit) {
+                            append(" ")
+                            appendInlineContent("explicit", "[E]")
+                        }
+                    }
+                }
+                val trackExplicitInline = remember {
+                    mapOf(
+                        "explicit" to InlineTextContent(
+                            Placeholder(
+                                width = 15.sp,
+                                height = 15.sp,
+                                placeholderVerticalAlign = PlaceholderVerticalAlign.TextCenter,
+                            )
+                        ) {
+                            ExplicitBadge(sizeDp = 14.dp, fontSizeSp = 9f)
+                        }
+                    )
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1826,7 +1953,7 @@ private fun AppleMusicAlbumDetailScreen(
                             DancingEqualizerBars(isPlaying = isPlaying, tint = colors.accentPink)
                         } else {
                             Text(
-                                text = "${idx + 1}",
+                                text = "$displayNumber",
                                 style = typo.subhead.copy(fontSize = 15.sp),
                                 color = Color.White.copy(alpha = 0.50f),
                             )
@@ -1834,7 +1961,8 @@ private fun AppleMusicAlbumDetailScreen(
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = track.title,
+                            text = trackTitleAnnotated,
+                            inlineContent = if (track.isExplicit) trackExplicitInline else emptyMap(),
                             style = typo.callout.copy(fontSize = 16.sp, fontWeight = FontWeight.Normal),
                             color = if (isActive) colors.accentPink else Color.White,
                             maxLines = 2,
@@ -2668,5 +2796,30 @@ fun SeeAllRecordingsScreen(
                 }
             }
         }
+    }
+}
+
+
+@Composable
+private fun ExplicitBadge(
+    sizeDp: Dp = 15.dp,
+    fontSizeSp: Float = 9.5f,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .size(sizeDp)
+            .clip(RoundedCornerShape(3.dp))
+            .background(Color.White.copy(alpha = 0.56f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = "E",
+            color = Color(0xFF141016),
+            fontSize = fontSizeSp.sp,
+            fontWeight = FontWeight.ExtraBold,
+            lineHeight = fontSizeSp.sp,
+            maxLines = 1,
+        )
     }
 }

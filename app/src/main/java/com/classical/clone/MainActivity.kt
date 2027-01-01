@@ -316,6 +316,7 @@ private fun ClassicalCloneRoot(
                             onPlayNext = vm.playbackController::playNextInQueue,
                             onTraitClick = vm::showAudioTraitSheet,
                             onOpenBooklet = { rec.booklet?.let(vm::openBooklet) },
+                            onShowEditorial = vm::showEditorialSheet,
                             onNavigate = vm::navigate,
                             onMessage = vm::showMessage,
                         )
