@@ -1,7 +1,6 @@
 package com.classical.clone.ui.components
 
 import android.graphics.Matrix
-import android.graphics.SurfaceTexture
 import android.util.Log
 import android.view.TextureView
 import android.view.ViewGroup
@@ -26,10 +25,10 @@ import androidx.media3.exoplayer.ExoPlayer
 
 /**
  * Lightweight, muted, seamlessly looping Apple Music motion poster video surface.
- * Uses TextureView (so Compose clipping, alpha masking, and graphicsLayer transforms work cleanly
- * without SurfaceView punch-through artifacts), applies center-crop BEFORE first-frame reveal so
- * there is zero aspect-ratio jump, and notifies callers when the first hardware frame is live so
- * the static cover underneath can crossfade out smoothly.
+ * Uses TextureView (so Compose clipping, alpha masking, and BlendMode.DstIn feathering work
+ * without SurfaceView punch-through). Lets ExoPlayer own TextureView.surfaceTextureListener
+ * exclusively (never overwriting it!), applies center-crop before reveal, and notifies callers
+ * once the first hardware frame is live so static cover art crossfades out smoothly.
  */
 @Composable
 fun MotionPosterVideo(
@@ -93,6 +92,7 @@ fun MotionPosterVideo(
                         applyCenterCrop(tv, videoWidth, videoHeight)
                     }
                 }
+                Log.d("MotionPosterVideo", "First frame rendered (${videoWidth}x${videoHeight}) active=$isActive")
                 firstFrameRendered = true
             }
 
@@ -128,27 +128,6 @@ fun MotionPosterVideo(
                 isOpaque = false
                 textureViewRef = this
                 player.setVideoTextureView(this)
-                surfaceTextureListener = object : TextureView.SurfaceTextureListener {
-                    override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
-                        if (videoWidth > 0 && videoHeight > 0) {
-                            applyCenterCrop(this@apply, videoWidth, videoHeight)
-                        }
-                        if (isActive) {
-                            player.playWhenReady = true
-                            player.play()
-                        }
-                    }
-
-                    override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) {
-                        if (videoWidth > 0 && videoHeight > 0) {
-                            applyCenterCrop(this@apply, videoWidth, videoHeight)
-                        }
-                    }
-
-                    override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean = true
-
-                    override fun onSurfaceTextureUpdated(surface: SurfaceTexture) = Unit
-                }
                 addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
                     if (videoWidth > 0 && videoHeight > 0) {
                         applyCenterCrop(this, videoWidth, videoHeight)
