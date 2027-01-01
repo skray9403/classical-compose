@@ -129,6 +129,31 @@ class ClassicalPlaybackController(
             mc?.let { runCatching { it.volume = 1.0f } }
         }
     }
+    fun updateTrackArtwork(trackId: String, canonicalArtworkUrl: String) {
+        if (canonicalArtworkUrl.isBlank()) return
+        var changed = false
+        _state.update { cur ->
+            val updatedCurrent = if (cur.currentTrack?.id == trackId && cur.currentTrack.artwork.uri != canonicalArtworkUrl) {
+                changed = true
+                cur.currentTrack.copy(artwork = cur.currentTrack.artwork.copy(uri = canonicalArtworkUrl))
+            } else cur.currentTrack
+            val updatedQueue = cur.queue.map { t ->
+                if (t.id == trackId && t.artwork.uri != canonicalArtworkUrl) {
+                    changed = true
+                    t.copy(artwork = t.artwork.copy(uri = canonicalArtworkUrl))
+                } else t
+            }
+            if (changed) cur.copy(currentTrack = updatedCurrent, queue = updatedQueue) else cur
+        }
+        if (changed) {
+            persistQueueSnapshot(force = true)
+            scope.launch(Dispatchers.IO) {
+                runCatching { dao.updateRecentTrackArtwork(trackId, canonicalArtworkUrl) }
+                runCatching { dao.updateFavoriteTrackArtwork(trackId, canonicalArtworkUrl) }
+            }
+        }
+    }
+
     fun setPlaybackSpeed(speed: Float) {
         val clamped = speed.coerceIn(0.5f, 2.0f)
         _state.update { it.copy(playbackSpeed = clamped) }

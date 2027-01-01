@@ -781,13 +781,17 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
         if (targets.isEmpty()) return
         viewModelScope.launch(Dispatchers.IO) {
             targets.forEach { t ->
-                runCatching {
+                val poster = runCatching {
                     AppleMotionPosterClient.resolve(
                         title = t.title,
                         artist = t.artists.ifBlank { t.composerName },
                         album = t.workTitle,
                         albumId = t.recordingId,
                     )
+                }.getOrNull()
+                val canonicalArt = poster?.canonicalArtworkUrl
+                if (!canonicalArt.isNullOrBlank()) {
+                    playbackController.updateTrackArtwork(t.id, canonicalArt)
                 }
             }
         }

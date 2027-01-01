@@ -24,6 +24,7 @@ data class MotionPosterResult(
     val tallMp4Url: String? = null,
     val squareMp4Url: String? = null,
     val previewFrameUrl: String? = null,
+    val canonicalArtworkUrl: String? = null,
 ) {
     val hasAny: Boolean get() = !tallMp4Url.isNullOrBlank() || !squareMp4Url.isNullOrBlank()
 }
@@ -151,8 +152,9 @@ object AppleMotionPosterClient {
         val attrs = albumObj.optJSONObject("attributes") ?: return false to null
         val albumName = attrs.optString("name", "")
         if (isCompilation(albumName)) return true to null
+        val canonicalArt = formatArtworkUrl(attrs.optJSONObject("artwork")?.optString("url", ""))
         val video = attrs.optJSONObject("editorialVideo") ?: return true to null
-        return true to extractMotionResult(video)
+        return true to extractMotionResult(video, canonicalArt)
     }
 
     /**
@@ -546,9 +548,10 @@ object AppleMotionPosterClient {
 
         for ((_, song) in ranked) {
             val attrs = song.optJSONObject("attributes") ?: continue
+            val inlineArt = formatArtworkUrl(attrs.optJSONObject("artwork")?.optString("url", ""))
             val inlineVideo = attrs.optJSONObject("editorialVideo")
             if (inlineVideo != null) {
-                extractMotionResult(inlineVideo)?.let { return it }
+                extractMotionResult(inlineVideo, inlineArt)?.let { return it }
             }
 
             val albumId = extractAlbumId(song) ?: continue
@@ -563,8 +566,9 @@ object AppleMotionPosterClient {
             val albumAttrs = albumObj.optJSONObject("attributes") ?: continue
             val albumName = albumAttrs.optString("name", "")
             if (isCompilation(albumName)) continue
+            val albumArt = formatArtworkUrl(albumAttrs.optJSONObject("artwork")?.optString("url", ""))
             val albumVideo = albumAttrs.optJSONObject("editorialVideo") ?: continue
-            extractMotionResult(albumVideo)?.let {
+            extractMotionResult(albumVideo, albumArt)?.let {
                 Log.d(TAG, "Resolved Apple Music motion poster for '$title' (album=$albumName)")
                 return it
             }
@@ -572,7 +576,12 @@ object AppleMotionPosterClient {
         return null
     }
 
-    private fun extractMotionResult(video: JSONObject): MotionPosterResult? {
+    private fun formatArtworkUrl(raw: String?): String? {
+        if (raw.isNullOrBlank()) return null
+        return raw.replace("{w}", "1000").replace("{h}", "1000").replace("{f}", "jpg")
+    }
+
+    private fun extractMotionResult(video: JSONObject, canonicalArtworkUrl: String? = null): MotionPosterResult? {
         fun link(key: String): String? {
             val asset = video.optJSONObject(key) ?: return null
             return listOf("video", "videoUrl", "hlsUrl", "url")
@@ -594,7 +603,7 @@ object AppleMotionPosterClient {
             ?: previewUrl("motionTallVideo3x4")
             ?: previewUrl("motionDetailSquare")
             ?: previewUrl("motionSquareVideo1x1")
-        return MotionPosterResult(tallMp4Url = tallMp4, squareMp4Url = squareMp4, previewFrameUrl = preview)
+        return MotionPosterResult(tallMp4Url = tallMp4, squareMp4Url = squareMp4, previewFrameUrl = preview, canonicalArtworkUrl = canonicalArtworkUrl ?: preview)
     }
 
     private fun flattenHlsToMp4(url: String): String? {

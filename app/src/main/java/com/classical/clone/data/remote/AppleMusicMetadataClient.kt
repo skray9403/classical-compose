@@ -239,13 +239,20 @@ class AppleMusicMetadataClient(private val dao: ClassicalDao) {
                 if (!resp.isSuccessful) return@use null
                 val results = JSONObject(resp.body?.string().orEmpty()).optJSONArray("results") ?: return@use null
                 var hit: JSONObject? = null
+                var bestScore = Int.MIN_VALUE
+                val variantMarkers = listOf("encore", "deluxe", "commentary", "karaoke", "tribute", "remix", "acoustic", "live", "single", "sped up", "slowed")
                 for (i in 0 until results.length()) {
                     val item = results.optJSONObject(i) ?: continue
                     val tName = item.optString("trackName", "")
                     val aName = item.optString("artistName", "")
-                    if (isReasonableMatch(cleanTitle, cleanArtist, tName, aName)) {
+                    if (!isReasonableMatch(cleanTitle, cleanArtist, tName, aName)) continue
+                    val cName = item.optString("collectionName", "").lowercase(Locale.ROOT)
+                    var score = 100 - i
+                    if (variantMarkers.any { cName.contains(it) }) score -= 35
+                    if (item.optInt("trackCount", 0) >= 6) score += 15
+                    if (score > bestScore) {
+                        bestScore = score
                         hit = item
-                        break
                     }
                 }
                 // Strict: never fall back to an unrelated results[0] hit!

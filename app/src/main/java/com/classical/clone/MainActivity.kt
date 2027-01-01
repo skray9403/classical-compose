@@ -632,6 +632,7 @@ private fun ClassicalCloneRoot(
                         collapsePlayerOverlay()
                         vm.navigate(dest)
                     },
+                    onCanonicalArtworkResolved = vm.playbackController::updateTrackArtwork,
                     modifier = Modifier.graphicsLayer {
                         translationY = sheetOffsetY.value
                         val ef = expandFractionProvider()

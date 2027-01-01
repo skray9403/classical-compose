@@ -262,6 +262,12 @@ interface ClassicalDao {
 
     @Query("DELETE FROM playlist_tracks")
     suspend fun clearAllPlaylistTracks()
+
+    @Query("UPDATE recent_tracks SET artworkUri = :artworkUri WHERE trackId = :trackId")
+    suspend fun updateRecentTrackArtwork(trackId: String, artworkUri: String)
+
+    @Query("UPDATE favorite_tracks SET artworkUri = :artworkUri WHERE trackId = :trackId")
+    suspend fun updateFavoriteTrackArtwork(trackId: String, artworkUri: String)
 }
 
 @Database(

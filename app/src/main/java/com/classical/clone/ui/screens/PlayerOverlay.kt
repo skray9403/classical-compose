@@ -178,8 +178,21 @@ fun ClassicalMiniPlayer(
                 .padding(start = 16.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            val miniCanonicalArt = remember(track.id, track.artwork) {
+                val cached = AppleMotionPosterClient.peekCached(
+                    title = track.title,
+                    artist = track.artists.ifBlank { track.composerName },
+                    album = track.workTitle,
+                    albumId = track.recordingId,
+                )?.canonicalArtworkUrl
+                if (!cached.isNullOrBlank() && cached != track.artwork.uri) {
+                    track.artwork.copy(uri = cached)
+                } else {
+                    track.artwork
+                }
+            }
             ClassicalArtwork(
-                palette = track.artwork,
+                palette = miniCanonicalArt,
                 modifier = Modifier.size(48.dp),
                 shape = RoundedCornerShape(6.dp),
                 monogramSizeSp = 15,
@@ -353,7 +366,7 @@ fun ExpandedNowPlayingOverlay(
             )
         }
         LaunchedEffect(track.id, animatedArtEnabled) {
-            motionPoster = if (animatedArtEnabled && !track.isLocal) {
+            val resolved = if (animatedArtEnabled && !track.isLocal) {
                 AppleMotionPosterClient.resolve(
                     title = track.title,
                     artist = track.artists.ifBlank { track.composerName },
@@ -362,6 +375,11 @@ fun ExpandedNowPlayingOverlay(
                 )
             } else {
                 null
+            }
+            motionPoster = resolved
+            val canonicalArt = resolved?.canonicalArtworkUrl
+            if (!canonicalArt.isNullOrBlank() && canonicalArt != track.artwork.uri) {
+                onCanonicalArtworkResolved(track.id, canonicalArt)
             }
         }
         val activeHeroVideoUrl = motionPoster?.tallMp4Url ?: motionPoster?.squareMp4Url
