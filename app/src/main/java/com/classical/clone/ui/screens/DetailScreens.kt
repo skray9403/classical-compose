@@ -340,18 +340,29 @@ private fun AppleMusicArtistDetailScreen(
                     alpha = (1f - collapseProgress * 0.92f).coerceIn(0.08f, 1f)
                 },
         ) {
-            // Permanent alpha=1f static portrait base: NEVER fades out, so scrolling up/down NEVER flashes black!
-            ClassicalArtwork(
-                palette = composer.artwork,
-                modifier = Modifier.fillMaxSize(),
-                shape = RoundedCornerShape(0.dp),
-                monogramSizeSp = 84,
+            var artistVideoReady by remember(artistMotionUrl) { mutableStateOf(false) }
+            val artistVeilAlpha by animateFloatAsState(
+                targetValue = if (artistMotionUrl != null && artistVideoReady) 0f else 1f,
+                animationSpec = tween(durationMillis = AppleMusicTokens.MotionVideoFadeInMs),
+                label = "artistHeroVeilAlpha",
             )
+            // MotionPosterVideo at alpha=1f underneath (zero HWUI deadlock); static portrait veil on top fades cleanly once frame 1 is live
             if (artistMotionUrl != null) {
                 MotionPosterVideo(
                     videoUrl = artistMotionUrl!!,
                     isActive = collapseProgress < 0.85f,
+                    onFirstFrameRendered = { artistVideoReady = it },
                     modifier = Modifier.fillMaxSize(),
+                )
+            }
+            if (artistVeilAlpha > 0.005f) {
+                ClassicalArtwork(
+                    palette = composer.artwork,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { alpha = artistVeilAlpha },
+                    shape = RoundedCornerShape(0.dp),
+                    monogramSizeSp = 84,
                 )
             }
             val blendedCanvasTint = lerp(artistWarmTint, AppleMusicTokens.PageCanvasDark, 0.55f)

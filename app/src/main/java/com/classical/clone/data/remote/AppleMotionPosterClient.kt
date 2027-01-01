@@ -601,11 +601,11 @@ object AppleMotionPosterClient {
         val clean = url.substringBefore('?').substringBefore('#').lowercase(Locale.ROOT)
         if (!clean.endsWith(".m3u8")) return url
         return runCatching {
-            val master = plainGet(url) ?: return null
-            val variantUrl = pickH264Variant(master, url) ?: return null
-            val media = plainGet(variantUrl) ?: return null
-            extractSingleMp4(media, variantUrl)
-        }.getOrNull()
+            val master = plainGet(url) ?: return url
+            val variantUrl = pickH264Variant(master, url) ?: return url
+            val media = plainGet(variantUrl) ?: return variantUrl
+            extractSingleMp4(media, variantUrl) ?: variantUrl
+        }.getOrElse { url }
     }
 
     private fun pickH264Variant(master: String, masterUrl: String): String? {

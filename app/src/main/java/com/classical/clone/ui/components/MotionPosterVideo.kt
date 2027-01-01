@@ -12,6 +12,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -48,11 +49,7 @@ fun MotionPosterVideo(
         onFirstFrameRendered(firstFrameRendered)
     }
 
-    val videoAlpha by animateFloatAsState(
-        targetValue = if (firstFrameRendered) 1f else 0f,
-        animationSpec = tween(durationMillis = AppleMusicTokens.MotionVideoFadeInMs),
-        label = "motionPosterAlpha",
-    )
+    val currentIsActive by rememberUpdatedState(isActive)
 
     val player = remember(context) {
         ExoPlayer.Builder(context).build().apply {
@@ -95,7 +92,7 @@ fun MotionPosterVideo(
                         applyCenterCrop(tv, videoWidth, videoHeight)
                     }
                 }
-                Log.d("MotionPosterVideo", "First frame rendered (${videoWidth}x${videoHeight}) active=$isActive")
+                Log.d("MotionPosterVideo", "First frame rendered (${videoWidth}x${videoHeight}) active=$currentIsActive")
                 firstFrameRendered = true
             }
 
@@ -144,7 +141,7 @@ fun MotionPosterVideo(
                 applyCenterCrop(tv, videoWidth, videoHeight)
             }
         },
-        modifier = modifier.graphicsLayer { alpha = videoAlpha },
+        modifier = modifier,
     )
 }
 

@@ -266,8 +266,11 @@ fun ExpandedNowPlayingOverlay(
 
     // Exact DEX artwork_scale_animation (Lsu2;->b): State<Float> read ONLY in GPU graphicsLayer (0 recompositions)
     val artworkScaleState = animateFloatAsState(
-        targetValue = if (playback.isPlaying) 1.0f else ClassicalMotion.ArtworkPausedScale,
-        animationSpec = ClassicalMotion.bouncySpring(),
+        targetValue = if (playback.isPlaying) 1.0f else 0.94f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMediumLow,
+        ),
         label = "artwork_scale_animation",
     )
 
@@ -396,13 +399,20 @@ fun ExpandedNowPlayingOverlay(
             derivedStateOf { expandFractionProvider() > 0.05f }
         }
         var motionVideoReady by remember(activeHeroVideoUrl) { mutableStateOf(false) }
+        // Single-thumbnail invariant: streamed tracks with Animated Art ON stay in the single full-bleed
+        // hero from Frame 0 (NEVER mounting the square card first and swapping mid-view!).
         val useFullBleedArt = animatedArtEnabled &&
             !track.isLocal &&
-            activeHeroVideoUrl != null
+            (!track.artwork.uri.isNullOrBlank() || activeHeroVideoUrl != null)
         val fullBleedAlphaState = animateFloatAsState(
             targetValue = if (useFullBleedArt) 1f else 0f,
             animationSpec = tween(durationMillis = AppleMusicTokens.HeroCrossfadeMs),
             label = "fullBleedHeroAlpha",
+        )
+        val heroPosterVeilAlpha by animateFloatAsState(
+            targetValue = if (activeHeroVideoUrl != null && motionVideoReady) 0f else 1f,
+            animationSpec = tween(durationMillis = AppleMusicTokens.MotionVideoFadeInMs),
+            label = "heroPosterVeilAlpha",
         )
 
         val infiniteTransition = rememberInfiniteTransition(label = "ambientBackdrop")
@@ -447,7 +457,7 @@ fun ExpandedNowPlayingOverlay(
 
             // Full-bleed edge-to-edge top hero (Apple Music Motion Poster + static fallback)
             // Uses BlendMode.DstIn alpha feathering so the bottom dissolves to 0% alpha with ZERO seam!
-            if (activeHeroVideoUrl != null) {
+            if (useFullBleedArt) {
                 val heroHeight = overlayMaxHeight * AppleMusicTokens.PlayerFullBleedHeightFraction
                 val heroStaticUrl = motionPoster?.previewFrameUrl ?: track.artwork.uri
                 val fullBleedRequest = remember(heroStaticUrl) {
@@ -462,42 +472,47 @@ fun ExpandedNowPlayingOverlay(
                         .fillMaxWidth()
                         .height(heroHeight)
                         .graphicsLayer {
-                            compositingStrategy = CompositingStrategy.Offscreen
                             val cpVal = compactProgressState.value
                             val cpRaw = (1f - expandFractionProvider()).coerceIn(0f, 1f)
                             val tabFade = ((0.35f - cpVal) / 0.35f).coerceIn(0f, 1f)
                             val dragFade = ((0.28f - cpRaw) / 0.28f).coerceIn(0f, 1f)
                             alpha = tabFade * dragFade * fullBleedAlphaState.value
-                        }
-                        .drawWithContent {
-                            drawContent()
-                            drawRect(
-                                brush = Brush.verticalGradient(
-                                    0.00f to Color.Black,
-                                    0.50f to Color.Black,
-                                    0.68f to Color.Black.copy(alpha = 0.72f),
-                                    0.83f to Color.Black.copy(alpha = 0.28f),
-                                    0.94f to Color.Black.copy(alpha = 0.05f),
-                                    1.00f to Color.Transparent,
-                                ),
-                                blendMode = BlendMode.DstIn,
-                            )
                         },
                 ) {
-                    // Permanent 1:1-framed preview base underneath the looping video: NEVER disappears or flashes!
-                    if (!heroStaticUrl.isNullOrBlank()) {
+                    // MotionPosterVideo renders at alpha=1f underneath (zero HWUI TextureView deadlock, zero FBO!)
+                    if (activeHeroVideoUrl != null) {
+                        MotionPosterVideo(
+                            videoUrl = activeHeroVideoUrl,
+                            isActive = tabMode == PlayerTabMode.ARTWORK && isSheetExpanded,
+                            onFirstFrameRendered = { motionVideoReady = it },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
+                    // Static poster veil sits ON TOP and fades out smoothly only after frame 1 is live
+                    if (!heroStaticUrl.isNullOrBlank() && heroPosterVeilAlpha > 0.005f) {
                         AsyncImage(
                             model = fullBleedRequest,
                             contentDescription = track.title,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer { alpha = heroPosterVeilAlpha },
                         )
                     }
-                    MotionPosterVideo(
-                        videoUrl = activeHeroVideoUrl,
-                        isActive = tabMode == PlayerTabMode.ARTWORK && isSheetExpanded,
-                        onFirstFrameRendered = { motionVideoReady = it },
-                        modifier = Modifier.fillMaxSize(),
+                    // Hardware-native bottom gradient scrim dissolving cleanly into extracted backdrop
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .fillMaxHeight(0.52f)
+                            .background(
+                                Brush.verticalGradient(
+                                    0.00f to Color.Transparent,
+                                    0.42f to dominantBgColor.copy(alpha = 0.52f),
+                                    0.78f to dominantBgColor.copy(alpha = 0.92f),
+                                    1.00f to dominantBgColor,
+                                ),
+                            ),
                     )
                     // Subtle top status-bar legibility veil
                     Box(
