@@ -1,6 +1,8 @@
 package com.classical.clone.data.offline
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.util.Log
 import com.classical.clone.data.MovementTrack
 import com.classical.clone.data.db.ClassicalDao
@@ -18,7 +20,15 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import okhttp3.Call
 import okhttp3.OkHttpClient
+import java.util.concurrent.ConcurrentHashMap
 import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
@@ -48,6 +58,80 @@ class OfflineDownloadManager(
 
     private val _downloadingIds = MutableStateFlow<Set<String>>(emptySet())
     val downloadingIds: StateFlow<Set<String>> = _downloadingIds.asStateFlow()
+
+    /** Per-track progress: -1f = resolving stream, 0f..1f = downloading bytes. */
+    private val _downloadProgress = MutableStateFlow<Map<String, Float>>(emptyMap())
+    val downloadProgress: StateFlow<Map<String, Float>> = _downloadProgress.asStateFlow()
+
+    private val _activeTrackTitles = MutableStateFlow<Map<String, String>>(emptyMap())
+    val activeTrackTitles: StateFlow<Map<String, String>> = _activeTrackTitles.asStateFlow()
+
+    private val activeCalls = ConcurrentHashMap<String, Call>()
+    private val activeJobs = ConcurrentHashMap<String, Job>()
+    private val cancelledIds = ConcurrentHashMap.newKeySet<String>()
+    private val batchSemaphore = Semaphore(2)
+
+    fun isWifiConnected(): Boolean {
+        val cm = context.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            ?: return true
+        val net = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(net) ?: return false
+        return caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+    }
+
+    fun cancelDownload(trackId: String) {
+        cancelledIds.add(trackId)
+        activeCalls.remove(trackId)?.cancel()
+        activeJobs.remove(trackId)?.cancel()
+        _downloadingIds.update { it - trackId }
+        _downloadProgress.update { it - trackId }
+        _activeTrackTitles.update { it - trackId }
+    }
+
+    fun cancelAllDownloads() {
+        val ids = (_downloadingIds.value + activeCalls.keys + activeJobs.keys).toSet()
+        for (id in ids) cancelDownload(id)
+    }
+
+    fun getTotalOfflineBytes(): Long {
+        val audioBytes = tracksDir.listFiles()?.filter { it.isFile }?.sumOf { it.length() } ?: 0L
+        val lyricsBytes = lyricsDir.listFiles()?.filter { it.isFile }?.sumOf { it.length() } ?: 0L
+        return audioBytes + lyricsBytes
+    }
+
+    fun enqueueBatchDownload(
+        tracks: List<MovementTrack>,
+        preferLossless: Boolean,
+        wifiOnly: Boolean,
+        scope: CoroutineScope,
+        onComplete: (downloaded: Int, failed: Int, skippedWifi: Boolean) -> Unit = { _, _, _ -> },
+    ) {
+        if (wifiOnly && !isWifiConnected()) {
+            onComplete(0, 0, true)
+            return
+        }
+        val toDownload = tracks.filter { getLocalAudioFile(it.id) == null && !_downloadingIds.value.contains(it.id) }
+        if (toDownload.isEmpty()) {
+            onComplete(0, 0, false)
+            return
+        }
+        scope.launch(Dispatchers.IO) {
+            var ok = 0
+            var fail = 0
+            val jobs = toDownload.map { trk ->
+                launch {
+                    batchSemaphore.withPermit {
+                        if (cancelledIds.contains(trk.id)) return@withPermit
+                        val res = downloadTrack(trk, preferLossless = preferLossless, wifiOnly = wifiOnly)
+                        if (res.isSuccess) ok++ else fail++
+                    }
+                }.also { activeJobs[trk.id] = it }
+            }
+            jobs.forEach { runCatching { it.join() } }
+            onComplete(ok, fail, false)
+        }
+    }
 
     private fun safeFileName(trackId: String): String =
         trackId.replace(Regex("[^a-zA-Z0-9._-]"), "_").take(80)
@@ -105,14 +189,24 @@ class OfflineDownloadManager(
         if (lines.isEmpty()) null else LyricsFetchResult(lines, "$source (Offline)", isWord)
     }.getOrNull()
 
-    suspend fun downloadTrack(track: MovementTrack, preferLossless: Boolean): Result<File> = withContext(Dispatchers.IO) {
+    suspend fun downloadTrack(
+        track: MovementTrack,
+        preferLossless: Boolean,
+        wifiOnly: Boolean = false,
+    ): Result<File> = withContext(Dispatchers.IO) {
         getLocalAudioFile(track.id)?.let { existing ->
             return@withContext Result.success(existing)
+        }
+        if (wifiOnly && !isWifiConnected()) {
+            return@withContext Result.failure(IllegalStateException("Wi-Fi only downloads enabled"))
         }
         if (_downloadingIds.value.contains(track.id)) {
             return@withContext Result.failure(IllegalStateException("Already downloading"))
         }
+        cancelledIds.remove(track.id)
         _downloadingIds.update { it + track.id }
+        _downloadProgress.update { it + (track.id to -1f) }
+        _activeTrackTitles.update { it + (track.id to track.title) }
         try {
             // 1. Resolve audio stream URL (Lossless FLAC first if enabled, else InnerTube progressive)
             var streamUrl: String? = null
@@ -155,23 +249,47 @@ class OfflineDownloadManager(
             val partFile = File(tracksDir, "$safe.$ext.part")
             val destFile = File(tracksDir, "$safe.$ext")
 
-            val req = Request.Builder()
-                .url(finalUrl)
-                .header("User-Agent", "com.google.android.apps.youtube.music/7.16.53 (Linux; U; Android 14) gzip")
-                .build()
+            if (cancelledIds.contains(track.id)) {
+                return@withContext Result.failure(CancellationException("Cancelled"))
+            }
+            val reqBuilder = Request.Builder().url(finalUrl)
+            if (finalUrl.contains("googlevideo.com", ignoreCase = true) || finalUrl.contains("youtube.com", ignoreCase = true)) {
+                for ((k, v) in InnerTubeClient.headersForStreamUrl(finalUrl)) {
+                    reqBuilder.header(k, v)
+                }
+            } else {
+                reqBuilder.header("User-Agent", "com.google.android.apps.youtube.music/7.16.53 (Linux; U; Android 14) gzip")
+            }
+            val call = client.newCall(reqBuilder.build())
+            activeCalls[track.id] = call
 
-            client.newCall(req).execute().use { resp ->
+            call.execute().use { resp ->
                 if (!resp.isSuccessful) {
                     return@withContext Result.failure(IllegalStateException("HTTP ${resp.code}"))
                 }
                 val body = resp.body ?: return@withContext Result.failure(IllegalStateException("Empty body"))
+                val totalBytes = body.contentLength()
+                var downloadedBytes = 0L
+                var lastReportedPct = -1
                 FileOutputStream(partFile).use { out ->
                     body.byteStream().use { input ->
                         val buf = ByteArray(16 * 1024)
                         while (true) {
+                            if (cancelledIds.contains(track.id)) {
+                                throw CancellationException("Download cancelled")
+                            }
                             val read = input.read(buf)
                             if (read <= 0) break
                             out.write(buf, 0, read)
+                            downloadedBytes += read
+                            if (totalBytes > 0L) {
+                                val frac = (downloadedBytes.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
+                                val pct = (frac * 100f).toInt()
+                                if (pct != lastReportedPct) {
+                                    lastReportedPct = pct
+                                    _downloadProgress.update { it + (track.id to frac) }
+                                }
+                            }
                         }
                     }
                 }
@@ -221,14 +339,29 @@ class OfflineDownloadManager(
             Log.w(TAG, "Download failed for '${track.title}': ${t.message}")
             Result.failure(t)
         } finally {
+            activeCalls.remove(track.id)
+            activeJobs.remove(track.id)
+            cancelledIds.remove(track.id)
             _downloadingIds.update { it - track.id }
+            _downloadProgress.update { it - track.id }
+            _activeTrackTitles.update { it - track.id }
         }
     }
 
     suspend fun removeDownload(trackId: String) = withContext(Dispatchers.IO) {
+        cancelDownload(trackId)
         getLocalAudioFile(trackId)?.delete()
         File(lyricsDir, "${safeFileName(trackId)}.json").delete()
         dao.deleteDownloadedTrack(trackId)
+    }
+
+    suspend fun removeAllDownloads(trackIds: List<String>) = withContext(Dispatchers.IO) {
+        cancelAllDownloads()
+        tracksDir.listFiles()?.forEach { runCatching { it.delete() } }
+        lyricsDir.listFiles()?.forEach { runCatching { it.delete() } }
+        for (id in trackIds) {
+            dao.deleteDownloadedTrack(id)
+        }
     }
 
     private fun writeOfflineLyrics(trackId: String, result: LyricsFetchResult) {

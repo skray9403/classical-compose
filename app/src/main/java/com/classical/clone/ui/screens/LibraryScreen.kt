@@ -236,7 +236,7 @@ fun LibraryScreen(
             if (uiState.downloadedTracks.isNotEmpty()) {
                 item(key = "lib_downloads_hdr") {
                     Spacer(Modifier.height(18.dp))
-                    ClassicalSectionHeading(title = "Downloaded (${uiState.downloadedTracks.size})", showChevron = false)
+                    ClassicalSectionHeading(title = "Downloaded (${uiState.downloadedTracks.size})", showChevron = true, onClick = { onNavigate(ClassicalRoute.DownloadsManager) })
                 }
                 items(uiState.downloadedTracks.take(10), key = { "dl_${it.id}" }) { trk ->
                     val idx = uiState.downloadedTracks.indexOfFirst { it.id == trk.id }.coerceAtLeast(0)

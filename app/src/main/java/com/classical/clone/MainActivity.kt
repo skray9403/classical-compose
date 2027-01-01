@@ -64,6 +64,7 @@ import com.classical.clone.ui.components.EditorialNotesModalSheet
 import com.classical.clone.ui.screens.AlbumBookletScreen
 import com.classical.clone.ui.screens.AudioQualitySettingsScreen
 import com.classical.clone.ui.screens.AddToPlaylistDialog
+import com.classical.clone.ui.screens.DownloadsManagerScreen
 import com.classical.clone.ui.screens.EqualizerSettingsScreen
 import com.classical.clone.ui.screens.UserPlaylistDetailScreen
 import com.classical.clone.ui.screens.BrowseCategoryListScreen
@@ -338,6 +339,7 @@ private fun ClassicalCloneRoot(
                             onDelete = { vm.deleteUserPlaylist(upl.id) },
                             onRemoveTrack = { vm.removeTrackFromPlaylist(upl.id, it) },
                             onMoveTrack = { from, to -> vm.moveTrackInPlaylist(upl.id, from, to) },
+                            onDownloadPlaylist = { vm.downloadTrackList(upl.tracks, upl.name) },
                         )
                     }
                 }
@@ -392,6 +394,18 @@ private fun ClassicalCloneRoot(
                         onSetSleepTimerMinutes = vm::setSleepTimerMinutes,
                         onSetSleepTimerEndOfTrack = vm::setSleepTimerEndOfTrack,
                         onCancelSleepTimer = vm::cancelSleepTimer,
+                        onSetDownloadWifiOnly = vm::setDownloadWifiOnly,
+                    )
+                }
+                ClassicalRoute.DownloadsManager -> {
+                    DownloadsManagerScreen(
+                        uiState = uiState,
+                        onBack = { vm.popBack() },
+                        onPlayTracks = vm::playTracks,
+                        onCancelDownload = vm::cancelDownload,
+                        onRemoveDownload = vm::removeDownloadedTrack,
+                        onClearAllDownloads = vm::clearAllDownloads,
+                        onRefreshStorage = vm::refreshOfflineStorageBytes,
                     )
                 }
                 ClassicalRoute.EqualizerSettings -> {

@@ -23,6 +23,7 @@ import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.QueueMusic
@@ -71,6 +72,7 @@ fun UserPlaylistDetailScreen(
     onDelete: () -> Unit,
     onRemoveTrack: (String) -> Unit,
     onMoveTrack: (Int, Int) -> Unit,
+    onDownloadPlaylist: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalClassicalColors.current
@@ -110,6 +112,11 @@ fun UserPlaylistDetailScreen(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
+            if (playlist.tracks.isNotEmpty()) {
+                ClassicalPressIconButton(onClick = onDownloadPlaylist, modifier = Modifier.size(44.dp)) {
+                    Icon(Icons.Rounded.Download, contentDescription = "Download playlist", tint = colors.labelPrimary)
+                }
+            }
             ClassicalPressIconButton(onClick = { showRenameDialog = true }, modifier = Modifier.size(44.dp)) {
                 Icon(Icons.Rounded.Edit, contentDescription = "Rename playlist", tint = colors.labelPrimary)
             }

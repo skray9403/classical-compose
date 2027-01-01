@@ -81,6 +81,7 @@ sealed interface ClassicalRoute {
     data object Settings : ClassicalRoute
     data object AudioQualitySettings : ClassicalRoute
     data object EqualizerSettings : ClassicalRoute
+    data object DownloadsManager : ClassicalRoute
     data class BookletViewer(val booklet: AlbumBooklet) : ClassicalRoute
 }
 
@@ -159,6 +160,10 @@ data class AppUiState(
     val eqBandsDb: List<Float> = List(10) { 0f },
     val soundCheckEnabled: Boolean = false,
     val playbackSpeed: Float = 1.0f,
+    val downloadWifiOnly: Boolean = false,
+    val downloadProgress: Map<String, Float> = emptyMap(),
+    val activeDownloadTitles: Map<String, String> = emptyMap(),
+    val offlineStorageBytes: Long = 0L,
     val editorialSheet: EditorialSheetData? = null,
     val audioTraitSheet: AudioTrait? = null,
     val snackbarMessage: String? = null,
@@ -413,6 +418,7 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
                         eqBandsDb = snap.eqBandsDb,
                         soundCheckEnabled = snap.soundCheckEnabled,
                         playbackSpeed = snap.playbackSpeed,
+                        downloadWifiOnly = snap.downloadWifiOnly,
                     )
                 }
                 playbackController.setPlaybackSpeed(snap.playbackSpeed)
@@ -579,6 +585,16 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
         viewModelScope.launch {
             offlineManager.downloadingIds.collect { ids ->
                 _uiState.update { it.copy(downloadingTrackIds = ids) }
+            }
+        }
+        viewModelScope.launch {
+            offlineManager.downloadProgress.collect { prog ->
+                _uiState.update { it.copy(downloadProgress = prog) }
+            }
+        }
+        viewModelScope.launch {
+            offlineManager.activeTrackTitles.collect { titles ->
+                _uiState.update { it.copy(activeDownloadTitles = titles) }
             }
         }
         viewModelScope.launch {
@@ -1018,7 +1034,7 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
         } else {
             showMessage("Downloading ${track.title}…")
             viewModelScope.launch {
-                val res = offlineManager.downloadTrack(track, _uiState.value.losslessAudioEnabled)
+                val res = offlineManager.downloadTrack(track, _uiState.value.losslessAudioEnabled, wifiOnly = _uiState.value.downloadWifiOnly)
                 if (res.isSuccess) {
                     showMessage("Downloaded ${track.title} for offline playback")
                 } else {
@@ -1297,6 +1313,67 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
         if (tracks.isEmpty()) return
         val list = if (shuffled) tracks.shuffled() else tracks
         playbackController.playQueue(list, 0)
+    }
+
+
+    fun setDownloadWifiOnly(enabled: Boolean) {
+        _uiState.update { it.copy(downloadWifiOnly = enabled) }
+        viewModelScope.launch { prefs.setDownloadWifiOnly(enabled) }
+    }
+
+    fun refreshOfflineStorageBytes() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val bytes = offlineManager.getTotalOfflineBytes()
+            _uiState.update { it.copy(offlineStorageBytes = bytes) }
+        }
+    }
+
+    fun cancelDownload(trackId: String) {
+        offlineManager.cancelDownload(trackId)
+        showMessage("Download cancelled")
+    }
+
+    fun removeDownloadedTrack(trackId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            offlineManager.removeDownload(trackId)
+            val bytes = offlineManager.getTotalOfflineBytes()
+            _uiState.update { it.copy(offlineStorageBytes = bytes) }
+            showMessage("Removed download")
+        }
+    }
+
+    fun clearAllDownloads() {
+        val ids = _uiState.value.downloadedTracks.map { it.id }
+        viewModelScope.launch(Dispatchers.IO) {
+            offlineManager.removeAllDownloads(ids)
+            _uiState.update { it.copy(offlineStorageBytes = 0L) }
+            showMessage("Cleared all downloads")
+        }
+    }
+
+    fun downloadTrackList(tracks: List<MovementTrack>, label: String) {
+        if (tracks.isEmpty()) return
+        val wifiOnly = _uiState.value.downloadWifiOnly
+        if (wifiOnly && !offlineManager.isWifiConnected()) {
+            showMessage("Wi-Fi only downloads enabled")
+            return
+        }
+        showMessage("Downloading $label (${tracks.size} songs)…")
+        offlineManager.enqueueBatchDownload(
+            tracks = tracks,
+            preferLossless = _uiState.value.losslessAudioEnabled,
+            wifiOnly = wifiOnly,
+            scope = viewModelScope,
+        ) { ok, fail, skippedWifi ->
+            refreshOfflineStorageBytes()
+            when {
+                skippedWifi -> showMessage("Wi-Fi only downloads enabled")
+                ok > 0 && fail == 0 -> showMessage("Downloaded $ok songs from $label")
+                ok > 0 -> showMessage("Downloaded $ok songs ($fail failed)")
+                fail > 0 -> showMessage("Download failed for $label")
+                else -> showMessage("All songs already downloaded")
+            }
+        }
     }
 
     fun cancelSleepTimer() {

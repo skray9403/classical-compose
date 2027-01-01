@@ -92,6 +92,7 @@ fun SettingsScreen(
     onSetSleepTimerMinutes: (Int) -> Unit = {},
     onSetSleepTimerEndOfTrack: () -> Unit = {},
     onCancelSleepTimer: () -> Unit = {},
+    onSetDownloadWifiOnly: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalClassicalColors.current
@@ -405,6 +406,55 @@ fun SettingsScreen(
                             color = colors.labelSecondary,
                         )
                     }
+                }
+                ClassicalDivider(startIndent = ClassicalDimens.ScreenSideMargin)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(64.dp)
+                        .classicalRowPress { onNavigate(ClassicalRoute.DownloadsManager) }
+                        .padding(horizontal = ClassicalDimens.ScreenSideMargin),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Downloads Manager", style = typo.body, color = colors.labelPrimary)
+                        val dlCount = uiState.downloadedTracks.size
+                        val activeCnt = uiState.downloadingTrackIds.size
+                        val dlSub = if (activeCnt > 0) "$activeCnt downloading · $dlCount saved offline" else "$dlCount songs saved offline"
+                        Text(dlSub, style = typo.footnote, color = colors.labelSecondary)
+                    }
+                    Icon(
+                        Icons.Rounded.ChevronRight,
+                        contentDescription = null,
+                        tint = colors.labelTertiary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                ClassicalDivider(startIndent = ClassicalDimens.ScreenSideMargin)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(68.dp)
+                        .classicalRowPress { onSetDownloadWifiOnly(!uiState.downloadWifiOnly) }
+                        .padding(horizontal = ClassicalDimens.ScreenSideMargin),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Download over Wi-Fi only", style = typo.body, color = colors.labelPrimary)
+                        Text(
+                            if (uiState.downloadWifiOnly) "Blocks cellular offline downloads" else "Allows Wi-Fi and cellular downloads",
+                            style = typo.footnote,
+                            color = colors.labelSecondary,
+                        )
+                    }
+                    Switch(
+                        checked = uiState.downloadWifiOnly,
+                        onCheckedChange = onSetDownloadWifiOnly,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = colors.systemBlue,
+                        ),
+                    )
                 }
                 ClassicalDivider(startIndent = ClassicalDimens.ScreenSideMargin)
                 Row(

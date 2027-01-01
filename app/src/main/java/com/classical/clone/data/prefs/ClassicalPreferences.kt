@@ -34,6 +34,7 @@ data class ClassicalSettingsSnapshot(
     val eqBandsDb: List<Float> = List(10) { 0f },
     val soundCheckEnabled: Boolean = false,
     val playbackSpeed: Float = 1.0f,
+    val downloadWifiOnly: Boolean = false,
 )
 
 class ClassicalPreferences(private val context: Context) {
@@ -55,6 +56,7 @@ class ClassicalPreferences(private val context: Context) {
         val EQ_BANDS_CSV = stringPreferencesKey("eq_bands_csv")
         val SOUND_CHECK_ENABLED = booleanPreferencesKey("sound_check_enabled")
         val PLAYBACK_SPEED = floatPreferencesKey("playback_speed")
+        val DOWNLOAD_WIFI_ONLY = booleanPreferencesKey("download_wifi_only")
     }
 
     val settingsFlow: Flow<ClassicalSettingsSnapshot> = context.classicalDataStore.data.map { prefs ->
@@ -78,6 +80,7 @@ class ClassicalPreferences(private val context: Context) {
             eqBandsDb = parseEqBands(prefs[Keys.EQ_BANDS_CSV]),
             soundCheckEnabled = prefs[Keys.SOUND_CHECK_ENABLED] ?: false,
             playbackSpeed = (prefs[Keys.PLAYBACK_SPEED] ?: 1.0f).coerceIn(0.5f, 2.0f),
+            downloadWifiOnly = prefs[Keys.DOWNLOAD_WIFI_ONLY] ?: false,
         )
     }
 
@@ -146,6 +149,10 @@ class ClassicalPreferences(private val context: Context) {
 
     suspend fun setPlaybackSpeed(speed: Float) {
         context.classicalDataStore.edit { it[Keys.PLAYBACK_SPEED] = speed.coerceIn(0.5f, 2.0f) }
+    }
+
+    suspend fun setDownloadWifiOnly(enabled: Boolean) {
+        context.classicalDataStore.edit { it[Keys.DOWNLOAD_WIFI_ONLY] = enabled }
     }
 
     private fun parseEqBands(csv: String?): List<Float> {
