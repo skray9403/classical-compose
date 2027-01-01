@@ -44,6 +44,7 @@ object AppleMotionPosterClient {
     private val cache = ConcurrentHashMap<String, MotionPosterResult>()
     private val songIdCache = ConcurrentHashMap<String, String>()
     private val artistPortraitCache = ConcurrentHashMap<String, String>()
+    private val artistMotionVideoCache = ConcurrentHashMap<String, String>()
     private val tokenLock = Any()
     private val rejectedTokens = mutableSetOf<String>()
 
@@ -195,6 +196,92 @@ object AppleMotionPosterClient {
         artistPortraitCache[key] = resolved
         resolved.ifBlank { null }
     }
+
+    /**
+     * Fetches looping Apple Music editorial motion video for an artist page via amp-api
+     * (`artists/{id}?extend=editorialVideo`) and flattens Apple's HLS playlist into a direct H.264 MP4 URL.
+     */
+    suspend fun fetchArtistMotionVideo(
+        artistId: String? = null,
+        artistName: String = "",
+    ): String? = withContext(Dispatchers.IO) {
+        val numericId = artistId?.let { Regex("(\d{5,})$").find(it)?.groupValues?.getOrNull(1) }
+        val key = numericId ?: artistName.trim().lowercase(Locale.ROOT)
+        if (key.isBlank()) return@withContext null
+        artistMotionVideoCache[key]?.let { return@withContext it.ifBlank { null } }
+
+        val resolved = runCatching {
+            val bearer = getWebPlayerToken() ?: return@runCatching null
+            val storefront = Locale.getDefault().country.lowercase(Locale.ROOT)
+                .takeIf { it.length == 2 } ?: "us"
+            val artistObj: JSONObject? = if (numericId != null) {
+                val url = "$AMP_BASE/$storefront/artists/$numericId".toHttpUrl().newBuilder()
+                    .addQueryParameter("extend", "editorialVideo")
+                    .build()
+                    .toString()
+                val body = ampGet(url, bearer) ?: return@runCatching null
+                JSONObject(body).optJSONArray("data")?.optJSONObject(0)
+            } else {
+                val url = "$AMP_BASE/$storefront/search".toHttpUrl().newBuilder()
+                    .addQueryParameter("term", artistName.trim())
+                    .addQueryParameter("types", "artists")
+                    .addQueryParameter("limit", "3")
+                    .addQueryParameter("extend", "editorialVideo")
+                    .build()
+                    .toString()
+                val body = ampGet(url, bearer) ?: return@runCatching null
+                val hit = JSONObject(body)
+                    .optJSONObject("results")
+                    ?.optJSONObject("artists")
+                    ?.optJSONArray("data")
+                    ?.optJSONObject(0)
+                val hitId = hit?.optString("id", "")?.takeIf { it.isNotBlank() && it.all(Char::isDigit) }
+                val inlineVid = hit?.optJSONObject("attributes")?.optJSONObject("editorialVideo")
+                if (inlineVid != null) {
+                    hit
+                } else if (hitId != null) {
+                    val detailUrl = "$AMP_BASE/$storefront/artists/$hitId".toHttpUrl().newBuilder()
+                        .addQueryParameter("extend", "editorialVideo")
+                        .build()
+                        .toString()
+                    val detailBody = ampGet(detailUrl, bearer) ?: return@runCatching null
+                    JSONObject(detailBody).optJSONArray("data")?.optJSONObject(0)
+                } else {
+                    null
+                }
+            }
+            val editorialVideo = artistObj?.optJSONObject("attributes")?.optJSONObject("editorialVideo")
+                ?: return@runCatching null
+
+            fun link(k: String): String? {
+                val asset = editorialVideo.optJSONObject(k) ?: return null
+                return listOf("video", "videoUrl", "hlsUrl", "url")
+                    .firstNotNullOfOrNull { field -> asset.optString(field, "").takeIf { it.isNotBlank() } }
+            }
+
+            val preferredKeys = listOf(
+                "motionArtistFullscreen16x9",
+                "motionArtistWide16x9",
+                "motionArtistSquare1x1",
+                "motionDetailTall",
+                "motionTallVideo3x4",
+                "motionDetailSquare",
+                "motionSquareVideo1x1",
+            )
+            var rawVideoUrl = preferredKeys.firstNotNullOfOrNull { link(it) }
+            if (rawVideoUrl == null) {
+                val itKeys = editorialVideo.keys()
+                while (itKeys.hasNext() && rawVideoUrl == null) {
+                    rawVideoUrl = link(itKeys.next())
+                }
+            }
+            rawVideoUrl?.let { flattenHlsToMp4(it) }
+        }.getOrNull().orEmpty()
+
+        artistMotionVideoCache[key] = resolved
+        resolved.ifBlank { null }
+    }
+
 
     private fun fetchMotionPoster(
         title: String,

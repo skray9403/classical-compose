@@ -73,7 +73,12 @@ import com.classical.clone.data.MovementTrack
 import com.classical.clone.data.Recording
 import com.classical.clone.data.Work
 import com.classical.clone.ui.components.AudioTraitsInlineRow
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.LaunchedEffect
+import com.classical.clone.data.remote.AppleMotionPosterClient
 import com.classical.clone.ui.components.ClassicalArtwork
+import com.classical.clone.ui.components.MotionPosterVideo
 import com.classical.clone.ui.components.ClassicalDivider
 import com.classical.clone.ui.components.ClassicalMenuIcon
 import com.classical.clone.ui.components.ClassicalPlayPill
@@ -182,8 +187,23 @@ private fun AppleMusicArtistDetailScreen(
     val listState = rememberLazyListState()
     val overscrollPx = remember { Animatable(0f) }
     val maxOverscrollPx = with(density) { 170.dp.toPx() }
-    val heroBaseHeightDp = 460.dp
-    val collapseRangePx = with(density) { 320.dp.toPx() }
+    val heroBaseHeightDp = 540.dp
+    val collapseRangePx = with(density) { 390.dp.toPx() }
+
+    var artistMotionUrl by remember(composer.id, composer.name) { mutableStateOf<String?>(null) }
+    var artistMotionReady by remember(artistMotionUrl) { mutableStateOf(false) }
+    LaunchedEffect(composer.id, composer.name, uiState.animatedArtEnabled) {
+        artistMotionUrl = if (uiState.animatedArtEnabled) {
+            AppleMotionPosterClient.fetchArtistMotionVideo(composer.id, composer.name)
+        } else {
+            null
+        }
+    }
+    val staticPortraitAlpha by animateFloatAsState(
+        targetValue = if (artistMotionUrl != null && artistMotionReady) 0f else 1f,
+        animationSpec = tween(durationMillis = 420),
+        label = "artistPortraitCrossfade",
+    )
 
     val overscrollConnection = remember(listState, maxOverscrollPx) {
         object : NestedScrollConnection {
@@ -307,20 +327,30 @@ private fun AppleMusicArtistDetailScreen(
         ) {
             ClassicalArtwork(
                 palette = composer.artwork,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = staticPortraitAlpha },
                 shape = RoundedCornerShape(0.dp),
                 monogramSizeSp = 84,
             )
-            // Bottom editorial fade-to-black scrim
+            if (artistMotionUrl != null) {
+                MotionPosterVideo(
+                    videoUrl = artistMotionUrl!!,
+                    isActive = collapseProgress < 0.85f,
+                    onFirstFrameRendered = { artistMotionReady = it },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            // Rich bottom editorial fade-to-black scrim so wordmark & trio pop cleanly over any portrait
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            0.00f to Color.Black.copy(alpha = 0.24f),
-                            0.42f to Color.Transparent,
-                            0.68f to Color.Black.copy(alpha = 0.58f),
-                            0.88f to Color.Black.copy(alpha = 0.92f),
+                            0.00f to Color.Black.copy(alpha = 0.22f),
+                            0.38f to Color.Transparent,
+                            0.62f to Color.Black.copy(alpha = 0.54f),
+                            0.82f to Color.Black.copy(alpha = 0.90f),
                             1.00f to Color.Black,
                         ),
                     ),
@@ -346,7 +376,7 @@ private fun AppleMusicArtistDetailScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 248.dp + spacerExtraDp, bottom = 18.dp, start = 20.dp, end = 20.dp),
+                        .padding(top = 315.dp + spacerExtraDp, bottom = 18.dp, start = 20.dp, end = 20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
@@ -381,15 +411,15 @@ private fun AppleMusicArtistDetailScreen(
                             )
                         }
                         AppleArtistCircleButton(
-                            size = 64.dp,
-                            containerColor = Color(0xFFB5BAC2),
+                            size = 68.dp,
+                            containerColor = Color(0xFFB8BDC4),
                             onClick = playArtistAction,
                         ) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_play),
                                 contentDescription = "Play Artist",
                                 tint = Color(0xFF0A0A0C),
-                                modifier = Modifier.size(28.dp),
+                                modifier = Modifier.size(31.dp),
                             )
                         }
                         AppleArtistCircleButton(
@@ -512,14 +542,7 @@ private fun AppleMusicArtistDetailScreen(
                             tint = colors.labelSecondary,
                             modifier = Modifier.size(20.dp),
                         )
-                        if (liveTopSongs.size > 5) {
-                            Spacer(Modifier.weight(1f))
-                            Text(
-                                text = if (showAllTopSongs) "Show Less" else "See All (${liveTopSongs.size})",
-                                style = typo.footnote,
-                                color = colors.accentPink,
-                            )
-                        }
+
                     }
                 }
                 val visibleSongs = if (showAllTopSongs) liveTopSongs else liveTopSongs.take(5)
@@ -644,6 +667,7 @@ private fun AppleMusicArtistDetailScreen(
         // Floating / Pinned Apple Music Top Bar:
         // At rest: [ ← ] ... [ Share ] [ ⋮ ]
         // Collapsed: [ ← ]  [ (i) ] [ ▶ ] [ (☆) ]  [ Share ] [ ⋮ ] over solid black fade
+        val shareButtonAlpha = (1f - pinnedControlsAlpha * 1.4f).coerceIn(0f, 1f)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -652,11 +676,8 @@ private fun AppleMusicArtistDetailScreen(
                 .height(60.dp)
                 .padding(horizontal = 12.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxSize(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
+            // Left: Back button
+            Box(modifier = Modifier.align(Alignment.CenterStart)) {
                 AppleArtistCircleButton(
                     size = 40.dp,
                     containerColor = Color(0xFF222226).copy(alpha = 0.78f),
@@ -669,20 +690,24 @@ private fun AppleMusicArtistDetailScreen(
                         modifier = Modifier.size(20.dp),
                     )
                 }
+            }
 
-                // Pinned compact action trio (fades in smoothly when scrolled past hero)
+            // Dead-Center: Pinned compact [ (i) ] [ ▶ ] [ (☆) ] trio when scrolled
+            if (pinnedControlsAlpha > 0.01f) {
                 Row(
-                    modifier = Modifier.graphicsLayer {
-                        alpha = pinnedControlsAlpha
-                        val s = 0.88f + 0.12f * pinnedControlsAlpha
-                        scaleX = s
-                        scaleY = s
-                    },
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .graphicsLayer {
+                            alpha = pinnedControlsAlpha
+                            val s = 0.88f + 0.12f * pinnedControlsAlpha
+                            scaleX = s
+                            scaleY = s
+                        },
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     AppleArtistCircleButton(
-                        size = 36.dp,
+                        size = 38.dp,
                         containerColor = Color(0xFF28282D).copy(alpha = 0.90f),
                         onClick = showArtistBioAction,
                     ) {
@@ -690,23 +715,23 @@ private fun AppleMusicArtistDetailScreen(
                             painter = painterResource(R.drawable.ic_player_info),
                             contentDescription = "Artist Info",
                             tint = Color(0xFFDCE1E7),
-                            modifier = Modifier.size(17.dp),
+                            modifier = Modifier.size(18.dp),
                         )
                     }
                     AppleArtistCircleButton(
-                        size = 46.dp,
-                        containerColor = Color(0xFFB5BAC2),
+                        size = 48.dp,
+                        containerColor = Color(0xFFB8BDC4),
                         onClick = playArtistAction,
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.ic_play),
                             contentDescription = "Play Artist",
                             tint = Color(0xFF0A0A0C),
-                            modifier = Modifier.size(22.dp),
+                            modifier = Modifier.size(23.dp),
                         )
                     }
                     AppleArtistCircleButton(
-                        size = 36.dp,
+                        size = 38.dp,
                         containerColor = Color(0xFF28282D).copy(alpha = 0.90f),
                         onClick = { onToggleFollowArtist(composer) },
                     ) {
@@ -714,29 +739,35 @@ private fun AppleMusicArtistDetailScreen(
                             painter = painterResource(if (isFollowing) R.drawable.ic_favorite_fill else R.drawable.ic_favorite_empty),
                             contentDescription = if (isFollowing) "Unfollow Artist" else "Follow Artist",
                             tint = if (isFollowing) colors.accentPink else Color(0xFFDCE1E7),
-                            modifier = Modifier.size(17.dp),
-                        )
-                    }
-                }
-
-                // Right circular Share + ⋮ buttons (⋮ includes Switch to Classical Style ⇄)
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    AppleArtistCircleButton(
-                        size = 40.dp,
-                        containerColor = Color(0xFF222226).copy(alpha = 0.78f),
-                        onClick = { onMessage("Shared ${composer.name}") },
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_share),
-                            contentDescription = "Share Artist",
-                            tint = Color.White,
                             modifier = Modifier.size(18.dp),
                         )
                     }
-                    Box {
+                }
+            }
+
+            // Right: Share (fades out & removed when scrolled) + ⋮ button
+            Row(
+                modifier = Modifier.align(Alignment.CenterEnd),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (shareButtonAlpha > 0.02f) {
+                    Box(modifier = Modifier.graphicsLayer { alpha = shareButtonAlpha }) {
+                        AppleArtistCircleButton(
+                            size = 40.dp,
+                            containerColor = Color(0xFF222226).copy(alpha = 0.78f),
+                            onClick = { onMessage("Shared ${composer.name}") },
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_share),
+                                contentDescription = "Share Artist",
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                }
+                Box {
                         AppleArtistCircleButton(
                             size = 40.dp,
                             containerColor = Color(0xFF222226).copy(alpha = 0.78f),
@@ -788,7 +819,6 @@ private fun AppleMusicArtistDetailScreen(
             }
         }
     }
-}
 
 @Composable
 private fun AppleArtistCircleButton(

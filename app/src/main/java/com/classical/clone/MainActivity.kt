@@ -512,20 +512,21 @@ private fun ClassicalCloneRoot(
                             )
                         },
                 ) {
+                val collapsePlayerOverlay: () -> Unit = {
+                    vm.closePlayer()
+                    scope.launch {
+                        sheetOffsetY.animateTo(collapsedSheetY, animationSpec = ClassicalMotion.sheetSpring())
+                        sheetOffsetY.snapTo(collapsedSheetY)
+                    }
+                }
                 ExpandedNowPlayingOverlay(
                     playback = playback,
                     tabMode = uiState.playerTabMode,
                     isFavorite = curId != null && uiState.favoriteTrackIds.contains(curId),
-                    canOpenAlbum = playback.currentTrack?.let { vm.findRecording(it.recordingId) != null } == true,
+                    canOpenAlbum = playback.currentTrack != null,
                     animatedArtEnabled = uiState.animatedArtEnabled,
                     expandFractionProvider = expandFractionProvider,
-                    onCollapse = {
-                        vm.closePlayer()
-                        scope.launch {
-                            sheetOffsetY.animateTo(collapsedSheetY, animationSpec = ClassicalMotion.sheetSpring())
-                            sheetOffsetY.snapTo(collapsedSheetY)
-                        }
-                    },
+                    onCollapse = collapsePlayerOverlay,
                     onSheetDragDelta = handleSheetDragDelta,
                     onSheetDragEnd = handleSheetDragEnd,
                     onSheetDragCancel = handleSheetDragCancel,
@@ -538,8 +539,20 @@ private fun ClassicalCloneRoot(
                     onCycleRepeat = vm.playbackController::cycleRepeatMode,
                     onPlayQueueIndex = { idx -> vm.playTracks(playback.queue, idx) },
                     onMoveQueueItem = vm.playbackController::moveQueueItem,
+                    isTrackDownloaded = curId != null && uiState.downloadedTrackIds.contains(curId),
+                    isTrackDownloading = curId != null && uiState.downloadingTrackIds.contains(curId),
+                    offlineLyricsResolver = vm::loadOfflineLyrics,
+                    onOpenArtist = { t ->
+                        collapsePlayerOverlay()
+                        vm.openArtistByName(t.artists.ifBlank { t.composerName }, t.artwork.uri)
+                    },
+                    onOpenAlbum = { t ->
+                        collapsePlayerOverlay()
+                        vm.openAlbumForTrack(t)
+                    },
+                    onToggleDownload = vm::toggleDownloadTrack,
                     onNavigateFromPlayer = { dest ->
-                        vm.closePlayer()
+                        collapsePlayerOverlay()
                         vm.navigate(dest)
                     },
                     modifier = Modifier.graphicsLayer {

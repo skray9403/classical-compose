@@ -185,8 +185,8 @@ class HomeFeedRepository(
     }
 
     suspend fun loadAlbumTracks(album: Recording): List<MovementTrack> = withContext(Dispatchers.IO) {
-        val rawId = album.id.removePrefix("am_alb_")
-        if (rawId == album.id) return@withContext album.tracks
+        val rawId = Regex("(\d{5,})$").find(album.id)?.groupValues?.getOrNull(1)
+            ?: return@withContext album.tracks
         val fetched = appleClient.fetchAlbumTracks(rawId)
         fetched.map { t ->
             MovementTrack(
