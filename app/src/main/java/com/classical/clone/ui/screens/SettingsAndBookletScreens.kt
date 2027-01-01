@@ -32,8 +32,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -1083,7 +1081,7 @@ fun EqualizerSettingsScreen(
                                 .background(if (selected) colors.systemBlue else colors.surfaceElevated)
                                 .border(
                                     width = 1.dp,
-                                    color = if (selected) colors.systemBlue else colors.separator,
+                                    color = if (selected) colors.systemBlue else colors.labelTertiary.copy(alpha = 0.25f),
                                     shape = RoundedCornerShape(18.dp),
                                 )
                                 .clickable {

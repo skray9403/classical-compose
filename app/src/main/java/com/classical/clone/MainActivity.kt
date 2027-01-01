@@ -367,7 +367,7 @@ private fun ClassicalCloneRoot(
                         onSetMediaCacheCapMb = vm::setMediaCacheCapMb,
                         onClearMediaCache = vm::clearMediaCache,
                         onRefreshMediaCacheUsage = vm::refreshMediaCacheUsage,
-                        playbackState = playbackState,
+                        playbackState = playback,
                         onSetSoundCheck = vm::setSoundCheckEnabled,
                         onSetPlaybackSpeed = vm::setPlaybackSpeed,
                         onSetSleepTimerMinutes = vm::setSleepTimerMinutes,
