@@ -205,7 +205,7 @@ object AppleMotionPosterClient {
         artistId: String? = null,
         artistName: String = "",
     ): String? = withContext(Dispatchers.IO) {
-        val numericId = artistId?.let { Regex("(\d{5,})$").find(it)?.groupValues?.getOrNull(1) }
+        val numericId = artistId?.let { Regex("(\\d{5,})$").find(it)?.groupValues?.getOrNull(1) }
         val key = numericId ?: artistName.trim().lowercase(Locale.ROOT)
         if (key.isBlank()) return@withContext null
         artistMotionVideoCache[key]?.let { return@withContext it.ifBlank { null } }

@@ -958,6 +958,8 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
 
     fun findComposer(id: String): Composer? = _uiState.value.allComposers.find { it.id == id }
     fun findWork(id: String): Work? = null
+    fun loadOfflineLyrics(trackId: String): com.classical.clone.data.lyrics.LyricsFetchResult? = offlineManager.readOfflineLyrics(trackId)
+
     fun findRecording(id: String): Recording? = _uiState.value.allRecordings.find { it.id == id }
     fun findPlaylist(id: String): ClassicalPlaylist? = _uiState.value.allPlaylists.find { it.id == id }
 
