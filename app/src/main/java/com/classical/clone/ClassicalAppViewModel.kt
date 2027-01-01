@@ -32,6 +32,7 @@ import com.classical.clone.data.db.ClassicalDatabase
 import com.classical.clone.data.db.FavoriteTrackEntity
 import com.classical.clone.data.db.SearchHistoryEntity
 import com.classical.clone.data.prefs.ClassicalPreferences
+import com.classical.clone.data.prefs.PlaybackQueueStore
 import com.classical.clone.data.remote.AppleMusicMetadataClient
 import com.classical.clone.data.remote.HomeFeedRepository
 import com.classical.clone.data.remote.InnerTubeClient
@@ -40,6 +41,7 @@ import com.classical.clone.playback.ClassicalPlaybackController
 import com.classical.clone.playback.PlaybackUiState
 import com.classical.clone.service.AudioOutputRouteState
 import com.classical.clone.service.LosslessOutputMonitor
+import com.classical.clone.service.MediaCacheProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -126,6 +128,9 @@ data class AppUiState(
     val animatedArtEnabled: Boolean = true,
     val losslessAudioEnabled: Boolean = true,
     val bitPerfectUsbDacEnabled: Boolean = false,
+    val crossfadeSeconds: Int = 0,
+    val mediaCacheCapMb: Int = 2048,
+    val mediaCacheUsageBytes: Long = 0L,
     val editorialSheet: EditorialSheetData? = null,
     val audioTraitSheet: AudioTrait? = null,
     val snackbarMessage: String? = null,
@@ -172,6 +177,7 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
     private val db = ClassicalDatabase.getInstance(application.applicationContext)
     private val dao = db.dao()
     private val prefs = ClassicalPreferences(application.applicationContext)
+    private val queueStore = PlaybackQueueStore(application.applicationContext)
     private val appleClient = AppleMusicMetadataClient(dao)
     private val homeRepo = HomeFeedRepository(appleClient)
     private val localRepo = LocalAudioRepository(application.applicationContext)
@@ -183,6 +189,8 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
         appleClient,
         isLosslessEnabled = { _uiState.value.losslessAudioEnabled },
         offlineFileResolver = offlineManager::getLocalAudioFile,
+        crossfadeSecondsProvider = { _uiState.value.crossfadeSeconds },
+        queueStore = queueStore,
     )
 
     val outputRoute: StateFlow<AudioOutputRouteState> = LosslessOutputMonitor.state
@@ -198,6 +206,12 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
 
     init {
         LosslessOutputMonitor.init(application.applicationContext)
+        viewModelScope.launch {
+            if (playbackController.restorePersistedQueue()) {
+                restoredInitialPlayer = true
+            }
+        }
+        refreshMediaCacheUsage()
         observePersistence()
         refreshHomeFeed()
     }
@@ -364,6 +378,8 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
                         artistPageStyle = snap.artistPageStyle,
                         albumPageStyle = snap.albumPageStyle,
                         scrollTopBarMode = snap.scrollTopBarMode,
+                        crossfadeSeconds = snap.crossfadeSeconds,
+                        mediaCacheCapMb = snap.mediaCacheCapMb,
                     )
                 }
             }
@@ -987,6 +1003,34 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
     fun setBitPerfectUsbDac(enabled: Boolean) {
         _uiState.update { it.copy(bitPerfectUsbDacEnabled = enabled) }
         viewModelScope.launch { prefs.setBitPerfectUsbDac(enabled) }
+    }
+
+    fun setCrossfadeSeconds(seconds: Int) {
+        val clamped = seconds.coerceIn(0, 12)
+        _uiState.update { it.copy(crossfadeSeconds = clamped) }
+        viewModelScope.launch { prefs.setCrossfadeSeconds(clamped) }
+    }
+
+    fun setMediaCacheCapMb(capMb: Int) {
+        val clamped = capMb.coerceIn(256, 4096)
+        _uiState.update { it.copy(mediaCacheCapMb = clamped) }
+        MediaCacheProvider.saveCapMbForNextLaunch(getApplication(), clamped)
+        viewModelScope.launch { prefs.setMediaCacheCapMb(clamped) }
+    }
+
+    fun refreshMediaCacheUsage() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val bytes = MediaCacheProvider.getUsageBytes(getApplication())
+            _uiState.update { it.copy(mediaCacheUsageBytes = bytes) }
+        }
+    }
+
+    fun clearMediaCache() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val remaining = MediaCacheProvider.clearCache(getApplication())
+            _uiState.update { it.copy(mediaCacheUsageBytes = remaining) }
+            showMessage("Media cache cleared")
+        }
     }
 
 

@@ -362,6 +362,10 @@ private fun ClassicalCloneRoot(
                         onSetArtistPageStyle = vm::setArtistPageStyle,
                         onSetAlbumPageStyle = vm::setAlbumPageStyle,
                         onSetScrollTopBarMode = vm::setScrollTopBarMode,
+                        onSetCrossfadeSeconds = vm::setCrossfadeSeconds,
+                        onSetMediaCacheCapMb = vm::setMediaCacheCapMb,
+                        onClearMediaCache = vm::clearMediaCache,
+                        onRefreshMediaCacheUsage = vm::refreshMediaCacheUsage,
                     )
                 }
                 ClassicalRoute.AudioQualitySettings -> {

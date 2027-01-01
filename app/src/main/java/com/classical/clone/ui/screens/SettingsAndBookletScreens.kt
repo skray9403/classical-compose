@@ -33,6 +33,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -76,6 +77,10 @@ fun SettingsScreen(
     onSetArtistPageStyle: (ArtistPageStyle) -> Unit = {},
     onSetAlbumPageStyle: (AlbumPageStyle) -> Unit = {},
     onSetScrollTopBarMode: (ScrollTopBarMode) -> Unit = {},
+    onSetCrossfadeSeconds: (Int) -> Unit = {},
+    onSetMediaCacheCapMb: (Int) -> Unit = {},
+    onClearMediaCache: () -> Unit = {},
+    onRefreshMediaCacheUsage: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalClassicalColors.current
@@ -85,6 +90,9 @@ fun SettingsScreen(
     var showArtistStyleDialog by remember { mutableStateOf(false) }
     var showAlbumStyleDialog by remember { mutableStateOf(false) }
     var showTopBarModeDialog by remember { mutableStateOf(false) }
+    var showCrossfadeDialog by remember { mutableStateOf(false) }
+    var showCacheCapDialog by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { onRefreshMediaCacheUsage() }
 
     Column(
         modifier = modifier
@@ -237,6 +245,66 @@ fun SettingsScreen(
                 ClassicalDivider(startIndent = 0.dp)
             }
 
+
+            // Section 3b: Playback & Storage (Wave 1)
+            item(key = "sec_playback_storage") {
+                SettingsSectionHeader("Playback & Storage")
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(64.dp)
+                        .classicalRowPress { showCrossfadeDialog = true }
+                        .padding(horizontal = ClassicalDimens.ScreenSideMargin),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Crossfade", style = typo.body, color = colors.labelPrimary)
+                        val cfLabel = if (uiState.crossfadeSeconds <= 0) {
+                            "Off (Bit-Perfect Neutral)"
+                        } else {
+                            "${uiState.crossfadeSeconds}s smooth fade between tracks"
+                        }
+                        Text(cfLabel, style = typo.footnote, color = colors.labelSecondary)
+                    }
+                }
+                ClassicalDivider(startIndent = ClassicalDimens.ScreenSideMargin)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(64.dp)
+                        .classicalRowPress { showCacheCapDialog = true }
+                        .padding(horizontal = ClassicalDimens.ScreenSideMargin),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Media Disk Cache", style = typo.body, color = colors.labelPrimary)
+                        val usedMb = uiState.mediaCacheUsageBytes / (1024.0 * 1024.0)
+                        val capLabel = if (uiState.mediaCacheCapMb >= 1024) {
+                            "${uiState.mediaCacheCapMb / 1024} GB"
+                        } else {
+                            "${uiState.mediaCacheCapMb} MB"
+                        }
+                        Text(
+                            String.format("%.1f MB / %s used · Audio & Motion Art", usedMb, capLabel),
+                            style = typo.footnote,
+                            color = colors.labelSecondary,
+                        )
+                    }
+                }
+                ClassicalDivider(startIndent = ClassicalDimens.ScreenSideMargin)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(56.dp)
+                        .classicalRowPress(onClick = onClearMediaCache)
+                        .padding(horizontal = ClassicalDimens.ScreenSideMargin),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Clear Media Cache", style = typo.body, color = colors.systemBlue)
+                }
+                ClassicalDivider(startIndent = 0.dp)
+            }
+
             // Section 4: About (static version info only)
             item(key = "sec_about") {
                 SettingsSectionHeader(stringResource(R.string.settings_about))
@@ -250,6 +318,77 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+
+    if (showCrossfadeDialog) {
+        val options = listOf(0, 2, 4, 6, 8, 12)
+        AlertDialog(
+            onDismissRequest = { showCrossfadeDialog = false },
+            containerColor = colors.surfaceElevated,
+            title = { Text("Crossfade", style = typo.headlineBold, color = colors.labelPrimary) },
+            text = {
+                Column {
+                    options.forEach { sec ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .classicalRowPress {
+                                    onSetCrossfadeSeconds(sec)
+                                    showCrossfadeDialog = false
+                                },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            val label = if (sec == 0) "Off (Bit-Perfect Neutral)" else "${sec} seconds"
+                            Text(label, style = typo.body, color = colors.labelPrimary, modifier = Modifier.weight(1f))
+                            if (uiState.crossfadeSeconds == sec) {
+                                Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.systemBlue)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showCrossfadeDialog = false }) {
+                    Text("Close", style = typo.headline, color = colors.systemBlue)
+                }
+            },
+        )
+    }
+
+    if (showCacheCapDialog) {
+        val capOptions = listOf(512 to "512 MB", 1024 to "1 GB", 2048 to "2 GB (Default)")
+        AlertDialog(
+            onDismissRequest = { showCacheCapDialog = false },
+            containerColor = colors.surfaceElevated,
+            title = { Text("Media Disk Cache Limit", style = typo.headlineBold, color = colors.labelPrimary) },
+            text = {
+                Column {
+                    capOptions.forEach { (mb, label) ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .classicalRowPress {
+                                    onSetMediaCacheCapMb(mb)
+                                    showCacheCapDialog = false
+                                },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(label, style = typo.body, color = colors.labelPrimary, modifier = Modifier.weight(1f))
+                            if (uiState.mediaCacheCapMb == mb) {
+                                Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.systemBlue)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showCacheCapDialog = false }) {
+                    Text("Close", style = typo.headline, color = colors.systemBlue)
+                }
+            },
+        )
     }
 
     if (showThemeDialog) {

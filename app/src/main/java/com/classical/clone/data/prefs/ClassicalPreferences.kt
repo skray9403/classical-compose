@@ -3,6 +3,7 @@ package com.classical.clone.data.prefs
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.classical.clone.data.AppFontStyle
@@ -25,6 +26,8 @@ data class ClassicalSettingsSnapshot(
     val artistPageStyle: ArtistPageStyle = ArtistPageStyle.APPLE_MUSIC,
     val albumPageStyle: AlbumPageStyle = AlbumPageStyle.APPLE_MUSIC,
     val scrollTopBarMode: ScrollTopBarMode = ScrollTopBarMode.PINNED_CONTROLS,
+    val crossfadeSeconds: Int = 0,
+    val mediaCacheCapMb: Int = 2048,
 )
 
 class ClassicalPreferences(private val context: Context) {
@@ -39,6 +42,8 @@ class ClassicalPreferences(private val context: Context) {
         val ALBUM_PAGE_STYLE = stringPreferencesKey("album_page_style")
         val PINNED_SCROLL_TOP_BAR = booleanPreferencesKey("pinned_scroll_top_bar")
         val SCROLL_TOP_BAR_MODE = stringPreferencesKey("scroll_top_bar_mode")
+        val CROSSFADE_SECONDS = intPreferencesKey("crossfade_seconds")
+        val MEDIA_CACHE_CAP_MB = intPreferencesKey("media_cache_cap_mb")
     }
 
     val settingsFlow: Flow<ClassicalSettingsSnapshot> = context.classicalDataStore.data.map { prefs ->
@@ -55,6 +60,8 @@ class ClassicalPreferences(private val context: Context) {
             albumPageStyle = AlbumPageStyle.entries.firstOrNull { it.name == prefs[Keys.ALBUM_PAGE_STYLE] } ?: AlbumPageStyle.APPLE_MUSIC,
             scrollTopBarMode = ScrollTopBarMode.entries.firstOrNull { it.name == prefs[Keys.SCROLL_TOP_BAR_MODE] }
                 ?: if (prefs[Keys.PINNED_SCROLL_TOP_BAR] == false) ScrollTopBarMode.FLOATING_ONLY else ScrollTopBarMode.PINNED_CONTROLS,
+            crossfadeSeconds = (prefs[Keys.CROSSFADE_SECONDS] ?: 0).coerceIn(0, 12),
+            mediaCacheCapMb = (prefs[Keys.MEDIA_CACHE_CAP_MB] ?: 2048).coerceIn(256, 4096),
         )
     }
 
@@ -95,5 +102,13 @@ class ClassicalPreferences(private val context: Context) {
             it[Keys.SCROLL_TOP_BAR_MODE] = mode.name
             it[Keys.PINNED_SCROLL_TOP_BAR] = (mode == ScrollTopBarMode.PINNED_CONTROLS)
         }
+    }
+
+    suspend fun setCrossfadeSeconds(seconds: Int) {
+        context.classicalDataStore.edit { it[Keys.CROSSFADE_SECONDS] = seconds.coerceIn(0, 12) }
+    }
+
+    suspend fun setMediaCacheCapMb(capMb: Int) {
+        context.classicalDataStore.edit { it[Keys.MEDIA_CACHE_CAP_MB] = capMb.coerceIn(256, 4096) }
     }
 }

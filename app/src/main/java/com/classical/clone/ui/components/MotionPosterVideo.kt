@@ -22,7 +22,10 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import com.classical.clone.service.MediaCacheProvider
 import com.classical.clone.ui.theme.AppleMusicTokens
 
 /**
@@ -32,6 +35,7 @@ import com.classical.clone.ui.theme.AppleMusicTokens
  * exclusively (never overwriting it!), applies center-crop before reveal, and notifies callers
  * once the first hardware frame is live so static cover art crossfades out smoothly.
  */
+@androidx.annotation.OptIn(UnstableApi::class)
 @Composable
 fun MotionPosterVideo(
     videoUrl: String,
@@ -52,7 +56,10 @@ fun MotionPosterVideo(
     val currentIsActive by rememberUpdatedState(isActive)
 
     val player = remember(context) {
-        ExoPlayer.Builder(context).build().apply {
+        val cacheFactory = MediaCacheProvider.buildMotionPosterCacheFactory(context)
+        ExoPlayer.Builder(context)
+            .setMediaSourceFactory(DefaultMediaSourceFactory(cacheFactory))
+            .build().apply {
             volume = 0f
             repeatMode = Player.REPEAT_MODE_ONE
             playWhenReady = true
@@ -61,7 +68,7 @@ fun MotionPosterVideo(
 
     LaunchedEffect(videoUrl) {
         firstFrameRendered = false
-        player.setMediaItem(MediaItem.fromUri(videoUrl))
+        player.setMediaItem(MediaItem.Builder().setUri(videoUrl).setCustomCacheKey(MediaCacheProvider.canonicalCacheKey(videoUrl)).build())
         player.repeatMode = Player.REPEAT_MODE_ONE
         player.playWhenReady = isActive
         player.prepare()

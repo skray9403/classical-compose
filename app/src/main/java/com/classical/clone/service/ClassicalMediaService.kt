@@ -89,7 +89,8 @@ class ClassicalMediaService : MediaLibraryService() {
 
         val httpFactory = OkHttpDataSource.Factory(okHttpClient)
         val chunkedHttpFactory = ChunkedDataSource.Factory(httpFactory, chunkBytes = 1024L * 1024L)
-        val dataSourceFactory = DefaultDataSource.Factory(this, chunkedHttpFactory)
+        val cachedHttpFactory = MediaCacheProvider.buildCacheDataSourceFactory(this, chunkedHttpFactory)
+        val dataSourceFactory = DefaultDataSource.Factory(this, cachedHttpFactory)
 
         val audioAttributes = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)

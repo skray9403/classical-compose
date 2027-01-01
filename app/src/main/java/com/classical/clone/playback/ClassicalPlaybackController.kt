@@ -16,6 +16,7 @@ import com.classical.clone.data.MovementTrack
 import com.classical.clone.data.RepeatMode
 import com.classical.clone.data.db.ClassicalDao
 import com.classical.clone.data.db.RecentTrackEntity
+import com.classical.clone.data.prefs.PlaybackQueueStore
 import com.classical.clone.data.remote.AppleMusicMetadataClient
 import com.classical.clone.data.remote.InnerTubeClient
 import com.classical.clone.data.remote.LosslessStreamResolver
@@ -62,11 +63,15 @@ class ClassicalPlaybackController(
     private val appleClient: AppleMusicMetadataClient,
     private val isLosslessEnabled: () -> Boolean = { true },
     private val offlineFileResolver: (String) -> java.io.File? = { null },
+    private val crossfadeSecondsProvider: () -> Int = { 0 },
+    private val queueStore: PlaybackQueueStore? = null,
 ) {
     companion object {
         private const val TAG = "ClassicalPlayback"
         private const val LOSSLESS_GRACE_MS = 1_500L
         private const val MAX_PLAYBACK_RETRIES = 2
+        private const val PREBUFFER_LEAD_MS = 20_000L
+        private const val PERSIST_INTERVAL_MS = 5_000L
     }
 
     private var controller: MediaController? = null
@@ -81,6 +86,12 @@ class ClassicalPlaybackController(
     private val failedClients = mutableSetOf<String>()
     private var failedLosslessForTrack: Boolean = false
     private val resolvedVideoIdCache = ConcurrentHashMap<String, String>()
+    private val preBufferedBundles = ConcurrentHashMap<String, Pair<String?, StreamBundle>>()
+    private var preBufferedNextTrackId: String? = null
+    private var pendingResumePositionMs: Long = 0L
+    private var lastPersistAtMs: Long = 0L
+    private var crossfadeActive: Boolean = false
+    private var crossfadeFadeInStartMs: Long = 0L
 
     private val _state = MutableStateFlow(PlaybackUiState())
     val state: StateFlow<PlaybackUiState> = _state.asStateFlow()
@@ -97,6 +108,62 @@ class ClassicalPlaybackController(
         failedClients.clear()
         failedLosslessForTrack = false
     }
+    private fun resetCrossfadeVolume(mc: MediaController? = controller) {
+        if (crossfadeActive || crossfadeFadeInStartMs > 0L) {
+            crossfadeActive = false
+            crossfadeFadeInStartMs = 0L
+            mc?.let { runCatching { it.volume = 1.0f } }
+        }
+    }
+
+    private fun persistQueueSnapshot(force: Boolean = false) {
+        val store = queueStore ?: return
+        val now = System.currentTimeMillis()
+        if (!force && (now - lastPersistAtMs) < PERSIST_INTERVAL_MS) return
+        val cur = _state.value
+        if (cur.queue.isEmpty() || cur.currentIndex !in cur.queue.indices) return
+        lastPersistAtMs = now
+        val queueCopy = cur.queue.toList()
+        val idx = cur.currentIndex
+        val pos = cur.positionMs.coerceAtLeast(0L)
+        val rep = cur.repeatMode
+        scope.launch(Dispatchers.IO) {
+            store.save(queueCopy, idx, pos, rep)
+        }
+    }
+
+    suspend fun restorePersistedQueue(): Boolean {
+        val store = queueStore ?: return false
+        val saved = store.load() ?: return false
+        if (_state.value.currentTrack != null) return true
+        val track = saved.queue.getOrNull(saved.currentIndex) ?: return false
+        val clampedPos = saved.positionMs.coerceIn(0L, track.durationMs.coerceAtLeast(1L))
+        pendingResumePositionMs = clampedPos
+        _state.update {
+            it.copy(
+                currentTrack = track,
+                queue = saved.queue,
+                currentIndex = saved.currentIndex,
+                isPlaying = false,
+                isBuffering = false,
+                positionMs = clampedPos,
+                durationMs = track.durationMs,
+                repeatMode = saved.repeatMode,
+            )
+        }
+        Log.i(TAG, "Restored persisted queue (${saved.queue.size} tracks, index=${saved.currentIndex}, pos=${clampedPos}ms)")
+        return true
+    }
+
+    private fun nextTrackInQueue(cur: PlaybackUiState): MovementTrack? {
+        if (cur.queue.isEmpty()) return null
+        return when (cur.repeatMode) {
+            RepeatMode.ONE -> null
+            RepeatMode.ALL -> if (cur.queue.size > 1) cur.queue[(cur.currentIndex + 1) % cur.queue.size] else null
+            RepeatMode.OFF -> cur.queue.getOrNull(cur.currentIndex + 1)
+        }
+    }
+
 
     private val playerListener = object : Player.Listener {
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -106,6 +173,69 @@ class ClassicalPlaybackController(
                 return
             }
             _state.update { it.copy(isPlaying = if (synced) isPlaying else false) }
+            if (synced && !isPlaying) {
+                resetCrossfadeVolume(controller)
+                persistQueueSnapshot(force = true)
+            }
+        }
+
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || mediaItem == null) return
+            val mc = controller ?: return
+            val cur = _state.value
+            val targetId = mediaItem.mediaId
+            if (targetId.isBlank() || targetId == cur.currentTrack?.id) return
+
+            val expectedNextIdx = when (cur.repeatMode) {
+                RepeatMode.ALL -> if (cur.queue.isNotEmpty()) (cur.currentIndex + 1) % cur.queue.size else -1
+                else -> cur.currentIndex + 1
+            }
+            val newIdx = if (expectedNextIdx in cur.queue.indices && cur.queue[expectedNextIdx].id == targetId) {
+                expectedNextIdx
+            } else {
+                cur.queue.indexOfFirst { it.id == targetId }
+            }
+            if (newIdx !in cur.queue.indices) return
+
+            val nextTrack = cur.queue[newIdx]
+            val preBuffered = preBufferedBundles.remove(targetId)
+            val effectiveVid = preBuffered?.first ?: nextTrack.youtubeVideoId
+            val bundle = preBuffered?.second
+            val updatedTrack = if (!effectiveVid.isNullOrBlank() && nextTrack.youtubeVideoId.isNullOrBlank()) {
+                nextTrack.copy(youtubeVideoId = effectiveVid)
+            } else {
+                nextTrack
+            }
+            val dur = mc.duration.takeIf { it > 0 } ?: updatedTrack.durationMs
+
+            preBufferedNextTrackId = null
+            resetRetryState()
+            _state.update {
+                it.copy(
+                    currentTrack = updatedTrack,
+                    currentIndex = newIdx,
+                    isPlaying = mc.isPlaying,
+                    isBuffering = false,
+                    positionMs = 0L,
+                    durationMs = dur,
+                    codecLabel = bundle?.codec ?: it.codecLabel,
+                    bitrateKbps = bundle?.bitrate ?: it.bitrateKbps,
+                    sampleRateHz = bundle?.sampleRate ?: it.sampleRateHz,
+                    isLosslessStream = bundle?.lossless ?: it.isLosslessStream,
+                    streamSource = bundle?.source ?: it.streamSource,
+                )
+            }
+            Log.i(TAG, "Gapless auto-transition -> ${updatedTrack.title} (index=$newIdx)")
+            val cfSec = crossfadeSecondsProvider().coerceIn(0, 12)
+            if (cfSec > 0 && crossfadeActive) {
+                crossfadeFadeInStartMs = System.currentTimeMillis()
+                runCatching { mc.volume = 0.15f }
+            } else {
+                resetCrossfadeVolume(mc)
+            }
+            recordRecent(updatedTrack)
+            persistQueueSnapshot(force = true)
+            preResolveNext()
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
@@ -120,7 +250,11 @@ class ClassicalPlaybackController(
                         resetRetryState()
                         val realDur = mc?.duration?.takeIf { it > 0 } ?: _state.value.durationMs
                         _state.update { it.copy(isBuffering = false, durationMs = realDur) }
-                        preResolveNext()
+                        if (realDur <= 30_000L) {
+                            preBufferNextTrack()
+                        } else {
+                            preResolveNext()
+                        }
                     }
                 }
                 Player.STATE_ENDED -> {
@@ -262,6 +396,42 @@ class ClassicalPlaybackController(
                     val pos = mc.currentPosition.coerceAtLeast(0L)
                     val dur = mc.duration.takeIf { it > 0 } ?: cur.durationMs
                     _state.update { it.copy(positionMs = pos, durationMs = dur) }
+
+                    val remainingMs = (dur - pos).coerceAtLeast(0L)
+                    val nextTrack = nextTrackInQueue(cur)
+
+                    // Gapless pre-buffer ~20s before track end
+                    if (nextTrack != null && dur > 0L && remainingMs <= PREBUFFER_LEAD_MS && preBufferedNextTrackId != nextTrack.id) {
+                        preBufferNextTrack()
+                    }
+
+                    // Bit-perfect neutral crossfade (never touches player.volume when crossfadeSeconds == 0)
+                    val cfSec = crossfadeSecondsProvider().coerceIn(0, 12)
+                    if (cfSec <= 0) {
+                        if (crossfadeActive || crossfadeFadeInStartMs > 0L) {
+                            resetCrossfadeVolume(mc)
+                        }
+                    } else {
+                        val cfMs = cfSec * 1_000L
+                        val fadeInMs = (cfMs / 2L).coerceIn(600L, 1_800L)
+                        if (crossfadeFadeInStartMs > 0L) {
+                            val elapsed = System.currentTimeMillis() - crossfadeFadeInStartMs
+                            if (elapsed >= fadeInMs) {
+                                resetCrossfadeVolume(mc)
+                            } else {
+                                val frac = (elapsed.toFloat() / fadeInMs.toFloat()).coerceIn(0f, 1f)
+                                runCatching { mc.volume = (0.15f + 0.85f * frac).coerceIn(0.15f, 1.0f) }
+                            }
+                        } else if (nextTrack != null && dur > cfMs + 1_000L && remainingMs in 1L..cfMs) {
+                            crossfadeActive = true
+                            val frac = (remainingMs.toFloat() / cfMs.toFloat()).coerceIn(0.08f, 1.0f)
+                            runCatching { mc.volume = frac }
+                        } else if (crossfadeActive) {
+                            resetCrossfadeVolume(mc)
+                        }
+                    }
+
+                    persistQueueSnapshot(force = false)
                 }
                 delay(200L)
             }
@@ -290,6 +460,52 @@ class ClassicalPlaybackController(
                 throw e
             } catch (e: Throwable) {
                 Log.d(TAG, "Pre-resolve skipped for ${nextTrack.title}: ${e.message}")
+            }
+        }
+    }
+
+    /** Resolves and appends the next track MediaItem directly to ExoPlayer for gapless handoff. */
+    private fun preBufferNextTrack() {
+        val snapshot = _state.value
+        val curTrack = snapshot.currentTrack ?: return
+        val nextTrack = nextTrackInQueue(snapshot) ?: return
+        if (preBufferedNextTrackId == nextTrack.id) return
+        if (preResolveJob?.isActive == true && preBufferedNextTrackId == "pending_${nextTrack.id}") return
+        preBufferedNextTrackId = "pending_${nextTrack.id}"
+        preResolveJob?.cancel()
+        preResolveJob = scope.launch(Dispatchers.IO) {
+            try {
+                val resolved = resolveStreamBundle(nextTrack, skipClients = emptySet(), skipLossless = false)
+                if (resolved == null) {
+                    if (preBufferedNextTrackId == "pending_${nextTrack.id}") preBufferedNextTrackId = null
+                    return@launch
+                }
+                val (effectiveVid, bundle) = resolved
+                val updatedNext = if (!effectiveVid.isNullOrBlank() && nextTrack.youtubeVideoId.isNullOrBlank()) {
+                    nextTrack.copy(youtubeVideoId = effectiveVid)
+                } else {
+                    nextTrack
+                }
+                preBufferedBundles[nextTrack.id] = effectiveVid to bundle
+                val nextMediaItem = buildMediaItem(updatedNext, bundle)
+                withContext(Dispatchers.Main) {
+                    val mc = controller ?: return@withContext
+                    if (_state.value.currentTrack?.id != curTrack.id) return@withContext
+                    if (!isControllerSyncedWithCurrent(mc)) return@withContext
+                    val curIdx = mc.currentMediaItemIndex
+                    while (mc.mediaItemCount > curIdx + 1) {
+                        mc.removeMediaItem(curIdx + 1)
+                    }
+                    mc.addMediaItem(nextMediaItem)
+                    preBufferedNextTrackId = nextTrack.id
+                    Log.i(TAG, "Gapless pre-buffered next track: ${updatedNext.title} (${bundle.source})")
+                }
+            } catch (e: CancellationException) {
+                if (preBufferedNextTrackId == "pending_${nextTrack.id}") preBufferedNextTrackId = null
+                throw e
+            } catch (e: Throwable) {
+                if (preBufferedNextTrackId == "pending_${nextTrack.id}") preBufferedNextTrackId = null
+                Log.d(TAG, "Pre-buffer skipped for ${nextTrack.title}: ${e.message}")
             }
         }
     }
@@ -353,10 +569,15 @@ class ClassicalPlaybackController(
             )
         }
         // Immediately stop & clear any previous track so old audio/duration/codec NEVER leaks into the new track
+        pendingResumePositionMs = 0L
+        preBufferedNextTrackId = null
+        preBufferedBundles.clear()
+        resetCrossfadeVolume()
         controller?.let { mc ->
             mc.stop()
             mc.clearMediaItems()
         }
+        persistQueueSnapshot(force = true)
         loadAndPlay(track)
         if (!track.youtubeVideoId.isNullOrBlank() && tracks.size <= 1) {
             fetchYouTubeUpNext(track)
@@ -370,6 +591,8 @@ class ClassicalPlaybackController(
             list.add(insertAt, track)
             cur.copy(queue = list)
         }
+        preBufferedNextTrackId = null
+        persistQueueSnapshot(force = true)
     }
 
     fun moveQueueItem(fromIndex: Int, toIndex: Int) {
@@ -381,6 +604,8 @@ class ClassicalPlaybackController(
             val newCurrentIdx = list.indexOfFirst { it.id == cur.currentTrack?.id }
             cur.copy(queue = list, currentIndex = newCurrentIdx)
         }
+        preBufferedNextTrackId = null
+        persistQueueSnapshot(force = true)
     }
 
     fun togglePlayPause() {
@@ -394,9 +619,13 @@ class ClassicalPlaybackController(
             mc.currentMediaItem?.mediaId != track.id
         ) {
             resetRetryState()
-            loadAndPlay(track)
+            val resumeAt = pendingResumePositionMs.takeIf { it > 0L } ?: _state.value.positionMs.takeIf { it > 1_000L } ?: 0L
+            pendingResumePositionMs = 0L
+            loadAndPlay(track, initialPositionMs = resumeAt)
         } else if (mc.isPlaying) {
+            resetCrossfadeVolume(mc)
             mc.pause()
+            persistQueueSnapshot(force = true)
         } else {
             mc.play()
         }
@@ -405,10 +634,14 @@ class ClassicalPlaybackController(
     fun seekTo(positionMs: Long) {
         val clamped = positionMs.coerceIn(0L, _state.value.durationMs.coerceAtLeast(1L))
         val mc = controller
+        resetCrossfadeVolume(mc)
         if (mc != null && mc.mediaItemCount > 0 && isControllerSyncedWithCurrent(mc)) {
             mc.seekTo(clamped)
+        } else {
+            pendingResumePositionMs = clamped
         }
         _state.update { it.copy(positionMs = clamped) }
+        persistQueueSnapshot(force = true)
     }
 
     fun skipNext() {
@@ -438,6 +671,8 @@ class ClassicalPlaybackController(
             }
             it.copy(repeatMode = next)
         }
+        preBufferedNextTrackId = null
+        persistQueueSnapshot(force = true)
     }
 
     private fun handleTrackEnded() {
@@ -517,7 +752,138 @@ class ClassicalPlaybackController(
         }
     }
 
-    private fun loadAndPlay(track: MovementTrack, skipClients: Set<String> = emptySet(), skipLossless: Boolean = false) {
+    private suspend fun resolveStreamBundle(
+        track: MovementTrack,
+        skipClients: Set<String>,
+        skipLossless: Boolean,
+    ): Pair<String?, StreamBundle>? = withContext(Dispatchers.IO) {
+        val offlineFile = offlineFileResolver(track.id)?.takeIf { it.exists() && it.length() > 4_096L }
+        if (offlineFile != null) {
+            val isFlac = offlineFile.extension.equals("flac", ignoreCase = true)
+            val bundle = StreamBundle(
+                uri = Uri.fromFile(offlineFile),
+                codec = if (isFlac) "FLAC · Offline" else "Offline Audio",
+                bitrate = if (isFlac) 1411 else 160,
+                sampleRate = if (isFlac) 44100 else 48000,
+                lossless = isFlac,
+                source = "Offline Download",
+            )
+            return@withContext track.youtubeVideoId to bundle
+        }
+
+        if (!track.audioUri.isNullOrBlank()) {
+            val bundle = StreamBundle(Uri.parse(track.audioUri), "Local", 0, 48000, true, "Local Library")
+            return@withContext track.youtubeVideoId to bundle
+        }
+
+        val losslessDeferred = if (isLosslessEnabled() && !skipLossless) {
+            async(Dispatchers.IO) {
+                LosslessStreamResolver.resolve(
+                    title = track.title,
+                    artist = track.artists.ifBlank { track.composerName },
+                    targetDurationMs = track.durationMs,
+                )
+            }
+        } else {
+            null
+        }
+
+        val ytDeferred = async(Dispatchers.IO) {
+            val vid = track.youtubeVideoId?.takeIf { it.isNotBlank() }
+                ?: resolvedVideoIdCache[track.id]
+                ?: InnerTubeClient.findBestSongMatch(
+                    title = track.title,
+                    artist = track.artists.ifBlank { track.composerName },
+                    targetDurationMs = track.durationMs,
+                )?.videoId?.also { resolvedVideoIdCache[track.id] = it }
+            val stream = if (!vid.isNullOrBlank()) {
+                InnerTubeClient.resolveStream(vid, skipClients = skipClients)
+            } else {
+                null
+            }
+            vid to stream
+        }
+
+        var chosenLossless: ResolvedStream? = null
+        var chosenYtPair: Pair<String?, ResolvedStream?>? = null
+        try {
+            if (losslessDeferred != null) {
+                chosenLossless = withTimeoutOrNull(LOSSLESS_GRACE_MS) {
+                    losslessDeferred.await()
+                }
+                if (chosenLossless != null) {
+                    ytDeferred.cancel()
+                } else {
+                    losslessDeferred.cancel()
+                    chosenYtPair = ytDeferred.await()
+                }
+            } else {
+                chosenYtPair = ytDeferred.await()
+            }
+        } finally {
+            losslessDeferred?.cancel()
+            ytDeferred.cancel()
+        }
+
+        val effectiveVideoId = chosenYtPair?.first
+            ?: track.youtubeVideoId?.takeIf { it.isNotBlank() }
+            ?: resolvedVideoIdCache[track.id]
+
+        val bundle = when {
+            chosenLossless != null -> {
+                lastClientUsed = chosenLossless.clientName
+                StreamBundle(
+                    uri = Uri.parse(chosenLossless.url),
+                    codec = chosenLossless.codecLabel,
+                    bitrate = chosenLossless.bitrateKbps,
+                    sampleRate = chosenLossless.sampleRateHz,
+                    lossless = true,
+                    source = chosenLossless.sourceName,
+                )
+            }
+            chosenYtPair?.second != null -> {
+                val resolved = chosenYtPair.second!!
+                lastClientUsed = resolved.clientName
+                StreamBundle(
+                    uri = Uri.parse(resolved.url),
+                    codec = resolved.codecLabel,
+                    bitrate = resolved.bitrateKbps,
+                    sampleRate = resolved.sampleRateHz,
+                    lossless = resolved.isLossless,
+                    source = resolved.sourceName,
+                )
+            }
+            else -> null
+        } ?: return@withContext null
+
+        effectiveVideoId to bundle
+    }
+
+    private fun buildMediaItem(track: MovementTrack, bundle: StreamBundle): MediaItem {
+        val metaBuilder = MediaMetadata.Builder()
+            .setTitle(track.title)
+            .setArtist(track.artists)
+            .setAlbumTitle(track.workTitle)
+        track.artwork.uri?.takeIf { it.isNotBlank() }?.let { art ->
+            metaBuilder.setArtworkUri(Uri.parse(art))
+        }
+        val itemBuilder = MediaItem.Builder()
+            .setMediaId(track.id)
+            .setUri(bundle.uri)
+            .setMediaMetadata(metaBuilder.build())
+        val scheme = bundle.uri.scheme?.lowercase()
+        if (scheme == "http" || scheme == "https") {
+            itemBuilder.setCustomCacheKey("audio_${track.id}")
+        }
+        return itemBuilder.build()
+    }
+
+    private fun loadAndPlay(
+        track: MovementTrack,
+        skipClients: Set<String> = emptySet(),
+        skipLossless: Boolean = false,
+        initialPositionMs: Long = 0L,
+    ) {
         loadJob?.cancel()
         val gen = ++loadGeneration
         loadJob = scope.launch(Dispatchers.Main) {
@@ -528,114 +894,10 @@ class ClassicalPlaybackController(
             }
             if (gen != loadGeneration || _state.value.currentTrack?.id != track.id) return@launch
 
-            val offlineFile = withContext(Dispatchers.IO) {
-                offlineFileResolver(track.id)?.takeIf { it.exists() && it.length() > 4_096L }
-            }
-            if (offlineFile != null) {
-                val isFlac = offlineFile.extension.equals("flac", ignoreCase = true)
-                val bundle = StreamBundle(
-                    uri = Uri.fromFile(offlineFile),
-                    codec = if (isFlac) "FLAC · Offline" else "Offline Audio",
-                    bitrate = if (isFlac) 1411 else 160,
-                    sampleRate = if (isFlac) 44100 else 48000,
-                    lossless = isFlac,
-                    source = "Offline Download",
-                )
-                startPlayback(mc, track, track.youtubeVideoId, bundle)
-                return@launch
-            }
-
-            if (!track.audioUri.isNullOrBlank()) {
-                val bundle = StreamBundle(Uri.parse(track.audioUri), "Local", 0, 48000, true, "Local Library")
-                startPlayback(mc, track, track.youtubeVideoId, bundle)
-                return@launch
-            }
-
-            // Race Lossless FLAC and YouTube InnerTube in parallel (with a bounded grace window
-            // for Lossless) so playback never stalls 4-5 seconds waiting on slow lossless mirrors.
-            val losslessDeferred = if (isLosslessEnabled() && !skipLossless) {
-                async(Dispatchers.IO) {
-                    LosslessStreamResolver.resolve(
-                        title = track.title,
-                        artist = track.artists.ifBlank { track.composerName },
-                        targetDurationMs = track.durationMs,
-                    )
-                }
-            } else {
-                null
-            }
-
-            val ytDeferred = async(Dispatchers.IO) {
-                val vid = track.youtubeVideoId?.takeIf { it.isNotBlank() }
-                    ?: resolvedVideoIdCache[track.id]
-                    ?: InnerTubeClient.findBestSongMatch(
-                        title = track.title,
-                        artist = track.artists.ifBlank { track.composerName },
-                        targetDurationMs = track.durationMs,
-                    )?.videoId?.also { resolvedVideoIdCache[track.id] = it }
-                val stream = if (!vid.isNullOrBlank()) {
-                    InnerTubeClient.resolveStream(vid, skipClients = skipClients)
-                } else {
-                    null
-                }
-                vid to stream
-            }
-
-            var chosenLossless: ResolvedStream? = null
-            var chosenYtPair: Pair<String?, ResolvedStream?>? = null
-            try {
-                if (losslessDeferred != null) {
-                    chosenLossless = withTimeoutOrNull(LOSSLESS_GRACE_MS) {
-                        losslessDeferred.await()
-                    }
-                    if (chosenLossless != null) {
-                        ytDeferred.cancel()
-                    } else {
-                        losslessDeferred.cancel()
-                        chosenYtPair = ytDeferred.await()
-                    }
-                } else {
-                    chosenYtPair = ytDeferred.await()
-                }
-            } finally {
-                losslessDeferred?.cancel()
-                ytDeferred.cancel()
-            }
-
+            val resolved = resolveStreamBundle(track, skipClients = skipClients, skipLossless = skipLossless)
             if (gen != loadGeneration || _state.value.currentTrack?.id != track.id) return@launch
 
-            val effectiveVideoId = chosenYtPair?.first
-                ?: track.youtubeVideoId?.takeIf { it.isNotBlank() }
-                ?: resolvedVideoIdCache[track.id]
-
-            val bundle = when {
-                chosenLossless != null -> {
-                    lastClientUsed = chosenLossless.clientName
-                    StreamBundle(
-                        uri = Uri.parse(chosenLossless.url),
-                        codec = chosenLossless.codecLabel,
-                        bitrate = chosenLossless.bitrateKbps,
-                        sampleRate = chosenLossless.sampleRateHz,
-                        lossless = true,
-                        source = chosenLossless.sourceName,
-                    )
-                }
-                chosenYtPair?.second != null -> {
-                    val resolved = chosenYtPair.second!!
-                    lastClientUsed = resolved.clientName
-                    StreamBundle(
-                        uri = Uri.parse(resolved.url),
-                        codec = resolved.codecLabel,
-                        bitrate = resolved.bitrateKbps,
-                        sampleRate = resolved.sampleRateHz,
-                        lossless = resolved.isLossless,
-                        source = resolved.sourceName,
-                    )
-                }
-                else -> null
-            }
-
-            if (bundle == null) {
+            if (resolved == null) {
                 Log.w(TAG, "Unable to resolve playable stream for '${track.title}' by '${track.artists}'")
                 mc.stop()
                 mc.clearMediaItems()
@@ -643,7 +905,7 @@ class ClassicalPlaybackController(
                 return@launch
             }
 
-            startPlayback(mc, track, effectiveVideoId, bundle)
+            startPlayback(mc, track, resolved.first, resolved.second, initialPositionMs)
         }
     }
 
@@ -652,6 +914,7 @@ class ClassicalPlaybackController(
         track: MovementTrack,
         effectiveVideoId: String?,
         bundle: StreamBundle,
+        initialPositionMs: Long = 0L,
     ) {
         val updatedTrack = if (!effectiveVideoId.isNullOrBlank() && track.youtubeVideoId.isNullOrBlank()) {
             track.copy(youtubeVideoId = effectiveVideoId)
@@ -670,25 +933,18 @@ class ClassicalPlaybackController(
             )
         }
 
-        val metaBuilder = MediaMetadata.Builder()
-            .setTitle(updatedTrack.title)
-            .setArtist(updatedTrack.artists)
-            .setAlbumTitle(updatedTrack.workTitle)
-        updatedTrack.artwork.uri?.takeIf { it.isNotBlank() }?.let { art ->
-            metaBuilder.setArtworkUri(Uri.parse(art))
+        val mediaItem = buildMediaItem(updatedTrack, bundle)
+        resetCrossfadeVolume(mc)
+        Log.d(TAG, "Playing ${updatedTrack.title} [vid=$effectiveVideoId] from ${bundle.source} (${bundle.codec} ${bundle.bitrate}kbps, startAt=${initialPositionMs}ms)")
+        if (initialPositionMs > 0L) {
+            mc.setMediaItem(mediaItem, initialPositionMs)
+        } else {
+            mc.setMediaItem(mediaItem)
         }
-
-        val mediaItem = MediaItem.Builder()
-            .setMediaId(updatedTrack.id)
-            .setUri(bundle.uri)
-            .setMediaMetadata(metaBuilder.build())
-            .build()
-
-        Log.d(TAG, "Playing ${updatedTrack.title} [vid=$effectiveVideoId] from ${bundle.source} (${bundle.codec} ${bundle.bitrate}kbps)")
-        mc.setMediaItem(mediaItem)
         mc.prepare()
         mc.play()
         recordRecent(updatedTrack)
+        persistQueueSnapshot(force = true)
         if (!effectiveVideoId.isNullOrBlank() && _state.value.queue.size <= 1) {
             fetchYouTubeUpNext(updatedTrack)
         }
