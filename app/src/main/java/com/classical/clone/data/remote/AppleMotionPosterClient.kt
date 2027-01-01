@@ -81,7 +81,7 @@ object AppleMotionPosterClient {
         val cleanArtist = artist.trim()
         if (cleanTitle.isBlank()) return@withContext null
 
-        val key = "${cleanTitle.lowercase(Locale.ROOT)}|${cleanArtist.lowercase(Locale.ROOT)}"
+        val key = "${cleanTitle.lowercase(Locale.ROOT)}|${cleanArtist.lowercase(Locale.ROOT)}|${album?.trim().orEmpty().lowercase(Locale.ROOT)}"
         cache[key]?.let { return@withContext it.takeIf { r -> r.hasAny } }
 
         val resolved = runCatching {
@@ -284,6 +284,117 @@ object AppleMotionPosterClient {
     }
 
 
+    /**
+     * Fetches full album tracklist via Apple Music amp-api (`v1/catalog/{storefront}/albums/{id}?include=tracks`).
+     * If a legacy iTunes single ID returns <= 1 track (e.g. split single releases), also checks amp-api
+     * album search for the canonical multi-track edition with the same title & artist.
+     */
+    suspend fun fetchAlbumTracksFromAmp(
+        albumId: String,
+        albumTitle: String = "",
+        artistName: String = "",
+    ): List<AppleAlbumTrack> = withContext(Dispatchers.IO) {
+        val numericId = Regex("(\\d{5,})$").find(albumId)?.groupValues?.getOrNull(1)
+        if (numericId.isNullOrBlank() && albumTitle.isBlank()) return@withContext emptyList()
+        runCatching {
+            val bearer = getWebPlayerToken() ?: return@runCatching emptyList()
+            val storefront = Locale.getDefault().country.lowercase(Locale.ROOT)
+                .takeIf { it.length == 2 } ?: "us"
+
+            fun parseAmpTracks(albumObj: JSONObject?): List<AppleAlbumTrack> {
+                val attrs = albumObj?.optJSONObject("attributes")
+                val fallbackAlbum = attrs?.optString("name", "").orEmpty().ifBlank { albumTitle }
+                val fallbackArt = attrs?.optJSONObject("artwork")?.optString("url", "")
+                    ?.takeIf { it.isNotBlank() }
+                    ?.replace("{w}", "1000")?.replace("{h}", "1000")?.replace("{f}", "jpg")
+                    .orEmpty()
+                val tracksArr = albumObj?.optJSONObject("relationships")
+                    ?.optJSONObject("tracks")
+                    ?.optJSONArray("data") ?: return emptyList()
+                return (0 until tracksArr.length()).mapNotNull { i ->
+                    val t = tracksArr.optJSONObject(i) ?: return@mapNotNull null
+                    val tid = t.optString("id", "").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    val ta = t.optJSONObject("attributes") ?: return@mapNotNull null
+                    val name = ta.optString("name", "").ifBlank { return@mapNotNull null }
+                    val artist = ta.optString("artistName", "").ifBlank { artistName.ifBlank { "Unknown Artist" } }
+                    val alb = ta.optString("albumName", "").ifBlank { fallbackAlbum }
+                    val dur = ta.optLong("durationInMillis", 210_000L).coerceAtLeast(15_000L)
+                    val art = ta.optJSONObject("artwork")?.optString("url", "")
+                        ?.takeIf { it.isNotBlank() }
+                        ?.replace("{w}", "1000")?.replace("{h}", "1000")?.replace("{f}", "jpg")
+                        ?: fallbackArt
+                    AppleAlbumTrack(
+                        id = tid,
+                        title = name,
+                        artist = artist,
+                        album = alb,
+                        durationMs = dur,
+                        artworkUrl = art,
+                    )
+                }
+            }
+
+            var best = if (!numericId.isNullOrBlank()) {
+                val url = "$AMP_BASE/$storefront/albums/$numericId".toHttpUrl().newBuilder()
+                    .addQueryParameter("include", "tracks")
+                    .build()
+                    .toString()
+                val body = ampGet(url, bearer)
+                val albumObj = body?.let { JSONObject(it).optJSONArray("data")?.optJSONObject(0) }
+                parseAmpTracks(albumObj)
+            } else {
+                emptyList()
+            }
+
+            // Upgrade legacy 1-track iTunes singles to Apple Music's canonical multi-track Single/EP bundle when available
+            if (best.size <= 1 && albumTitle.isNotBlank()) {
+                val wantAlbumNorm = normalize(albumTitle.replace(" - Single", "", ignoreCase = true))
+                val wantArtistNorm = normalize(artistName)
+                val searchUrl = "$AMP_BASE/$storefront/search".toHttpUrl().newBuilder()
+                    .addQueryParameter("term", "$artistName $albumTitle".trim())
+                    .addQueryParameter("types", "albums")
+                    .addQueryParameter("limit", "6")
+                    .build()
+                    .toString()
+                val sBody = ampGet(searchUrl, bearer)
+                val hits = sBody?.let {
+                    JSONObject(it).optJSONObject("results")?.optJSONObject("albums")?.optJSONArray("data")
+                }
+                if (hits != null) {
+                    for (i in 0 until hits.length()) {
+                        val hit = hits.optJSONObject(i) ?: continue
+                        val ha = hit.optJSONObject("attributes") ?: continue
+                        val hName = ha.optString("name", "")
+                        val hArtist = ha.optString("artistName", "")
+                        val hCount = ha.optInt("trackCount", 0)
+                        val hId = hit.optString("id", "").takeIf { it.isNotBlank() } ?: continue
+                        if (hCount <= best.size) continue
+                        val gotAlbumNorm = normalize(hName.replace(" - Single", "", ignoreCase = true))
+                        val gotArtistNorm = normalize(hArtist)
+                        val titleMatches = gotAlbumNorm == wantAlbumNorm
+                        val artistMatches = wantArtistNorm.isBlank() ||
+                            gotArtistNorm.contains(wantArtistNorm.split(" ").first()) ||
+                            wantArtistNorm.contains(gotArtistNorm.split(" ").first())
+                        if (titleMatches && artistMatches) {
+                            val dUrl = "$AMP_BASE/$storefront/albums/$hId".toHttpUrl().newBuilder()
+                                .addQueryParameter("include", "tracks")
+                                .build()
+                                .toString()
+                            val dBody = ampGet(dUrl, bearer)
+                            val dObj = dBody?.let { JSONObject(it).optJSONArray("data")?.optJSONObject(0) }
+                            val upgraded = parseAmpTracks(dObj)
+                            if (upgraded.size > best.size) {
+                                best = upgraded
+                                break
+                            }
+                        }
+                    }
+                }
+            }
+            best
+        }.getOrElse { emptyList() }
+    }
+
     private fun fetchMotionPoster(
         title: String,
         artist: String,
@@ -451,6 +562,18 @@ object AppleMotionPosterClient {
         }
 
         if (!album.isNullOrBlank() && hitAlbum.isNotBlank()) {
+            val wantLower = album.lowercase(Locale.ROOT)
+            val gotLower = hitAlbum.lowercase(Locale.ROOT)
+            val editionMarkers = listOf(
+                "track by track", "deluxe", "anthology", "til dawn", "acoustic",
+                "piano", "live", "instrumental", "remix", "encore", "platinum",
+                "special", "expanded", "commentary", "taylor's version",
+            )
+            for (marker in editionMarkers) {
+                val wantHas = wantLower.contains(marker)
+                val gotHas = gotLower.contains(marker)
+                if (wantHas != gotHas) return null
+            }
             val wa = normalize(album)
             val ga = normalize(hitAlbum)
             if (ga == wa) score += 15 else if (ga.contains(wa) || wa.contains(ga)) score += 7

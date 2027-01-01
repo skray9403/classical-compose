@@ -191,7 +191,7 @@ fun ClassicalMiniPlayer(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = track.title,
+                    text = track.artists.ifBlank { track.composerName },
                     style = typo.footnote,
                     color = colors.labelSecondary,
                     maxLines = 1,
@@ -1183,7 +1183,7 @@ fun ExpandedNowPlayingOverlay(
         val artExpandedY = statusBarTopDp + 61.dp
 
         ClassicalArtwork(
-            palette = track.artwork,
+            palette = effectiveBackdropArtwork,
             modifier = Modifier
                 .size(artExpandedSize)
                 .graphicsLayer {

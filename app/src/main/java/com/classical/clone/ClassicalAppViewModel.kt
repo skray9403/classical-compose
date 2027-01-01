@@ -18,6 +18,7 @@ import com.classical.clone.data.MovementTrack
 import com.classical.clone.data.PlayerTabMode
 import com.classical.clone.data.Recording
 import com.classical.clone.data.AppFontStyle
+import com.classical.clone.data.AlbumPageStyle
 import com.classical.clone.data.ArtistPageStyle
 import com.classical.clone.data.ThemeMode
 import com.classical.clone.data.db.FollowedArtistEntity
@@ -111,6 +112,8 @@ data class AppUiState(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val fontStyle: AppFontStyle = AppFontStyle.CLASSICAL_SERIF,
     val artistPageStyle: ArtistPageStyle = ArtistPageStyle.APPLE_MUSIC,
+    val albumPageStyle: AlbumPageStyle = AlbumPageStyle.APPLE_MUSIC,
+    val pinnedScrollTopBar: Boolean = true,
     val downloadedTracks: List<MovementTrack> = emptyList(),
     val downloadingTrackIds: Set<String> = emptySet(),
     val favoriteTracks: List<MovementTrack> = emptyList(),
@@ -340,6 +343,8 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
                         bitPerfectUsbDacEnabled = snap.bitPerfectUsbDacEnabled,
                         fontStyle = snap.fontStyle,
                         artistPageStyle = snap.artistPageStyle,
+                        albumPageStyle = snap.albumPageStyle,
+                        pinnedScrollTopBar = snap.pinnedScrollTopBar,
                     )
                 }
             }
@@ -824,6 +829,16 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
     fun setArtistPageStyle(style: ArtistPageStyle) {
         _uiState.update { it.copy(artistPageStyle = style) }
         viewModelScope.launch { prefs.setArtistPageStyle(style) }
+    }
+
+    fun setAlbumPageStyle(style: AlbumPageStyle) {
+        _uiState.update { it.copy(albumPageStyle = style) }
+        viewModelScope.launch { prefs.setAlbumPageStyle(style) }
+    }
+
+    fun setPinnedScrollTopBar(enabled: Boolean) {
+        _uiState.update { it.copy(pinnedScrollTopBar = enabled) }
+        viewModelScope.launch { prefs.setPinnedScrollTopBar(enabled) }
     }
 
     fun toggleDownloadTrack(track: MovementTrack) {

@@ -163,12 +163,21 @@ class AppleMusicMetadataClient(private val dao: ClassicalDao) {
         }
     }.getOrElse { emptyList() }
 
-    suspend fun fetchAlbumTracks(albumId: String): List<AppleAlbumTrack> = withContext(Dispatchers.IO) {
+    suspend fun fetchAlbumTracks(
+        albumId: String,
+        albumTitle: String = "",
+        artistName: String = "",
+    ): List<AppleAlbumTrack> = withContext(Dispatchers.IO) {
         if (albumId.isBlank()) return@withContext emptyList()
+        val ampTracks = runCatching {
+            AppleMotionPosterClient.fetchAlbumTracksFromAmp(albumId, albumTitle, artistName)
+        }.getOrElse { emptyList() }
+        if (ampTracks.isNotEmpty()) return@withContext ampTracks
         runCatching {
             val url = "https://itunes.apple.com/lookup".toHttpUrl().newBuilder()
                 .addQueryParameter("id", albumId)
                 .addQueryParameter("entity", "song")
+                .addQueryParameter("limit", "200")
                 .addQueryParameter("country", Locale.getDefault().country.ifBlank { "US" })
                 .build()
             val req = Request.Builder().url(url).build()

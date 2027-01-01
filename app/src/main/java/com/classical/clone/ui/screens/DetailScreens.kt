@@ -66,6 +66,13 @@ import com.classical.clone.AppUiState
 import com.classical.clone.ClassicalRoute
 import com.classical.clone.R
 import com.classical.clone.data.ArtistPageStyle
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.foundation.Canvas
+import com.classical.clone.ui.components.rememberExtractedBackdropPalette
+import com.classical.clone.data.AlbumPageStyle
 import com.classical.clone.data.AudioTrait
 import com.classical.clone.data.ClassicalPlaylist
 import com.classical.clone.data.Composer
@@ -105,6 +112,7 @@ fun ComposerDetailScreen(
     onToggleFavoriteTrack: (String) -> Unit = {},
     onToggleFollowArtist: (Composer) -> Unit = {},
     onSetArtistPageStyle: (ArtistPageStyle) -> Unit = {},
+    onSetPinnedScrollTopBar: (Boolean) -> Unit = {},
     onShowEditorial: (String, String) -> Unit,
     onMessage: (String) -> Unit = {},
     modifier: Modifier = Modifier,
@@ -123,6 +131,7 @@ fun ComposerDetailScreen(
             onToggleFavoriteTrack = onToggleFavoriteTrack,
             onToggleFollowArtist = onToggleFollowArtist,
             onSetArtistPageStyle = onSetArtistPageStyle,
+            onSetPinnedScrollTopBar = onSetPinnedScrollTopBar,
             onShowEditorial = onShowEditorial,
             onMessage = onMessage,
             modifier = modifier,
@@ -162,6 +171,7 @@ private fun AppleMusicArtistDetailScreen(
     onToggleFavoriteTrack: (String) -> Unit,
     onToggleFollowArtist: (Composer) -> Unit,
     onSetArtistPageStyle: (ArtistPageStyle) -> Unit,
+    onSetPinnedScrollTopBar: (Boolean) -> Unit = {},
     onShowEditorial: (String, String) -> Unit,
     onMessage: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -667,7 +677,8 @@ private fun AppleMusicArtistDetailScreen(
         // Floating / Pinned Apple Music Top Bar:
         // At rest: [ ← ] ... [ Share ] [ ⋮ ]
         // Collapsed: [ ← ]  [ (i) ] [ ▶ ] [ (☆) ]  [ Share ] [ ⋮ ] over solid black fade
-        val shareButtonAlpha = (1f - pinnedControlsAlpha * 1.4f).coerceIn(0f, 1f)
+        val effectivePinnedAlpha = if (uiState.pinnedScrollTopBar) pinnedControlsAlpha else 0f
+        val shareButtonAlpha = (1f - effectivePinnedAlpha * 1.4f).coerceIn(0f, 1f)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -692,14 +703,14 @@ private fun AppleMusicArtistDetailScreen(
                 }
             }
 
-            // Dead-Center: Pinned compact [ (i) ] [ ▶ ] [ (☆) ] trio when scrolled
-            if (pinnedControlsAlpha > 0.01f) {
+            // Dead-Center: Pinned compact [ (i) ] [ ▶ ] [ (☆) ] trio when scrolled (optional via Pinned Scroll Top Bar)
+            if (effectivePinnedAlpha > 0.01f) {
                 Row(
                     modifier = Modifier
                         .align(Alignment.Center)
                         .graphicsLayer {
-                            alpha = pinnedControlsAlpha
-                            val s = 0.88f + 0.12f * pinnedControlsAlpha
+                            alpha = effectivePinnedAlpha
+                            val s = 0.88f + 0.12f * effectivePinnedAlpha
                             scaleX = s
                             scaleY = s
                         },
@@ -790,6 +801,19 @@ private fun AppleMusicArtistDetailScreen(
                                 onClick = {
                                     showArtistMenu = false
                                     onSetArtistPageStyle(ArtistPageStyle.CLASSICAL)
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        if (uiState.pinnedScrollTopBar) "Skip Pinned Top Bar" else "Keep Pinned Top Bar",
+                                        style = typo.body,
+                                        color = colors.labelPrimary,
+                                    )
+                                },
+                                onClick = {
+                                    showArtistMenu = false
+                                    onSetPinnedScrollTopBar(!uiState.pinnedScrollTopBar)
                                 },
                             )
                             DropdownMenuItem(
@@ -1292,12 +1316,620 @@ fun RecordingDetailScreen(
     isPlaying: Boolean,
     onBack: () -> Unit,
     onPlayTrackIndex: (Int) -> Unit,
+    onPlayTracks: (List<MovementTrack>, Int) -> Unit = { _, idx -> onPlayTrackIndex(idx) },
     onToggleLibrary: () -> Unit,
     onToggleFavoriteTrack: (String) -> Unit,
     onPlayNext: (MovementTrack) -> Unit,
     onTraitClick: (AudioTrait) -> Unit,
     onOpenBooklet: () -> Unit,
     onNavigate: (ClassicalRoute) -> Unit,
+    onSetAlbumPageStyle: (AlbumPageStyle) -> Unit = {},
+    onSetPinnedScrollTopBar: (Boolean) -> Unit = {},
+    onMessage: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (uiState.albumPageStyle == AlbumPageStyle.APPLE_MUSIC) {
+        AppleMusicAlbumDetailScreen(
+            recording = recording,
+            uiState = uiState,
+            currentTrackId = currentTrackId,
+            isPlaying = isPlaying,
+            onBack = onBack,
+            onPlayTrackIndex = onPlayTrackIndex,
+            onPlayTracks = onPlayTracks,
+            onToggleLibrary = onToggleLibrary,
+            onToggleFavoriteTrack = onToggleFavoriteTrack,
+            onPlayNext = onPlayNext,
+            onTraitClick = onTraitClick,
+            onOpenBooklet = onOpenBooklet,
+            onNavigate = onNavigate,
+            onSetAlbumPageStyle = onSetAlbumPageStyle,
+            onSetPinnedScrollTopBar = onSetPinnedScrollTopBar,
+            onMessage = onMessage,
+            modifier = modifier,
+        )
+    } else {
+        ClassicalAlbumDetailScreen(
+            recording = recording,
+            uiState = uiState,
+            currentTrackId = currentTrackId,
+            isPlaying = isPlaying,
+            onBack = onBack,
+            onPlayTrackIndex = onPlayTrackIndex,
+            onToggleLibrary = onToggleLibrary,
+            onToggleFavoriteTrack = onToggleFavoriteTrack,
+            onPlayNext = onPlayNext,
+            onTraitClick = onTraitClick,
+            onOpenBooklet = onOpenBooklet,
+            onNavigate = onNavigate,
+            onSetAlbumPageStyle = onSetAlbumPageStyle,
+            onMessage = onMessage,
+            modifier = modifier,
+        )
+    }
+}
+
+@Composable
+private fun ShuffleVectorIcon(
+    tint: Color,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val stroke = Stroke(width = w * 0.11f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val p1 = Path().apply {
+            moveTo(w * 0.14f, h * 0.28f)
+            lineTo(w * 0.34f, h * 0.28f)
+            lineTo(w * 0.66f, h * 0.72f)
+            lineTo(w * 0.86f, h * 0.72f)
+        }
+        val p2 = Path().apply {
+            moveTo(w * 0.14f, h * 0.72f)
+            lineTo(w * 0.34f, h * 0.72f)
+            lineTo(w * 0.66f, h * 0.28f)
+            lineTo(w * 0.86f, h * 0.28f)
+        }
+        val arrowTop = Path().apply {
+            moveTo(w * 0.74f, h * 0.16f)
+            lineTo(w * 0.88f, h * 0.28f)
+            lineTo(w * 0.74f, h * 0.40f)
+        }
+        val arrowBottom = Path().apply {
+            moveTo(w * 0.74f, h * 0.60f)
+            lineTo(w * 0.88f, h * 0.72f)
+            lineTo(w * 0.74f, h * 0.84f)
+        }
+        drawPath(p1, color = tint, style = stroke)
+        drawPath(p2, color = tint, style = stroke)
+        drawPath(arrowTop, color = tint, style = stroke)
+        drawPath(arrowBottom, color = tint, style = stroke)
+    }
+}
+
+@Composable
+private fun AppleMusicAlbumDetailScreen(
+    recording: Recording,
+    uiState: AppUiState,
+    currentTrackId: String?,
+    isPlaying: Boolean,
+    onBack: () -> Unit,
+    onPlayTrackIndex: (Int) -> Unit,
+    onPlayTracks: (List<MovementTrack>, Int) -> Unit,
+    onToggleLibrary: () -> Unit,
+    onToggleFavoriteTrack: (String) -> Unit,
+    onPlayNext: (MovementTrack) -> Unit,
+    onTraitClick: (AudioTrait) -> Unit,
+    onOpenBooklet: () -> Unit,
+    onNavigate: (ClassicalRoute) -> Unit,
+    onSetAlbumPageStyle: (AlbumPageStyle) -> Unit,
+    onSetPinnedScrollTopBar: (Boolean) -> Unit,
+    onMessage: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalClassicalColors.current
+    val typo = LocalClassicalTypography.current
+    val inLibrary = uiState.libraryRecordingIds.contains(recording.id)
+    var showTopMore by remember { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+
+    val extracted = rememberExtractedBackdropPalette(recording.artwork)
+    val topBarBgAlpha by remember {
+        derivedStateOf {
+            if (listState.firstVisibleItemIndex > 0) 0.88f
+            else (listState.firstVisibleItemScrollOffset / 420f).coerceIn(0f, 0.88f)
+        }
+    }
+    val pinnedControlsAlpha by remember {
+        derivedStateOf {
+            if (!uiState.pinnedScrollTopBar) 0f
+            else if (listState.firstVisibleItemIndex > 0) 1f
+            else ((listState.firstVisibleItemScrollOffset - 460f) / 180f).coerceIn(0f, 1f)
+        }
+    }
+    val shareAlpha = (1f - pinnedControlsAlpha * 1.4f).coerceIn(0f, 1f)
+
+    val totalDurationMs = remember(recording.tracks) { recording.tracks.sumOf { it.durationMs } }
+    val totalMinutes = ((totalDurationMs + 30_000L) / 60_000L).coerceAtLeast(1L)
+    val genreLabel = remember(recording) {
+        recording.catalogNumber.takeIf { it.isNotBlank() && it.length <= 24 } ?: "Music"
+    }
+    val shuffleAction = {
+        if (recording.tracks.isNotEmpty()) {
+            onPlayTracks(recording.tracks.shuffled(), 0)
+        } else {
+            onPlayTrackIndex(0)
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    0.00f to extracted.dominantDeep,
+                    0.46f to extracted.scrimBottom,
+                    0.78f to Color(0xFF0A0A0C),
+                    1.00f to Color.Black,
+                ),
+            ),
+    ) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 170.dp),
+        ) {
+            item(key = "am_album_header") {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(top = 68.dp, start = 20.dp, end = 20.dp, bottom = 18.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    ClassicalArtwork(
+                        palette = recording.artwork,
+                        modifier = Modifier
+                            .size(236.dp)
+                            .shadow(18.dp, RoundedCornerShape(12.dp)),
+                        shape = RoundedCornerShape(12.dp),
+                        monogramSizeSp = 46,
+                    )
+                    Spacer(Modifier.height(20.dp))
+                    Text(
+                        text = recording.title,
+                        style = typo.title2BoldSerif.copy(
+                            fontFamily = typo.title2.fontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 22.sp,
+                            lineHeight = 27.sp,
+                        ),
+                        color = Color.White,
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = recording.artists,
+                        style = typo.title3.copy(fontSize = 18.sp, fontWeight = FontWeight.Normal),
+                        color = Color.White.copy(alpha = 0.92f),
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.classicalRowPress {
+                            onNavigate(ClassicalRoute.ComposerDetail(recording.composerId))
+                        },
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                        modifier = Modifier.classicalRowPress {
+                            onTraitClick(recording.traits.firstOrNull() ?: AudioTrait.LOSSLESS)
+                        },
+                    ) {
+                        Text(
+                            text = "$genreLabel · ${recording.year}",
+                            style = typo.footnote.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium),
+                            color = Color.White.copy(alpha = 0.62f),
+                        )
+                        if (recording.traits.contains(AudioTrait.LOSSLESS) || recording.traits.contains(AudioTrait.HI_RES_LOSSLESS)) {
+                            Text(
+                                text = " · ",
+                                style = typo.footnote.copy(fontSize = 12.sp),
+                                color = Color.White.copy(alpha = 0.62f),
+                            )
+                            Icon(
+                                painter = painterResource(R.drawable.ic_audio_trait_lossless),
+                                contentDescription = "Lossless",
+                                tint = Color.White.copy(alpha = 0.72f),
+                                modifier = Modifier.size(15.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = "Lossless",
+                                style = typo.footnote.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium),
+                                color = Color.White.copy(alpha = 0.62f),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(20.dp))
+                    // Exact Apple Music 3-button action row: [ Shuffle ] [ White ▶ Play ] [ + ]
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AppleArtistCircleButton(
+                            size = 46.dp,
+                            containerColor = Color.White.copy(alpha = 0.14f),
+                            onClick = shuffleAction,
+                        ) {
+                            ShuffleVectorIcon(
+                                tint = Color.White,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .width(164.dp)
+                                .height(46.dp)
+                                .clip(CircleShape)
+                                .background(Color.White)
+                                .classicalPressScale(targetScale = 0.95f, haptic = true, onClick = { onPlayTrackIndex(0) }),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_play),
+                                    contentDescription = "Play",
+                                    tint = Color(0xFF0A0A0C),
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Text(
+                                    text = "Play",
+                                    style = typo.headlineBold.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold),
+                                    color = Color(0xFF0A0A0C),
+                                )
+                            }
+                        }
+                        AppleArtistCircleButton(
+                            size = 46.dp,
+                            containerColor = Color.White.copy(alpha = 0.14f),
+                            onClick = onToggleLibrary,
+                        ) {
+                            Icon(
+                                painter = painterResource(if (inLibrary) R.drawable.ic_added_to_library else R.drawable.ic_add),
+                                contentDescription = if (inLibrary) "In Library" else "Add to Library",
+                                tint = if (inLibrary) colors.accentPink else Color.White,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                }
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = 20.dp),
+                    thickness = 0.5.dp,
+                    color = Color.White.copy(alpha = 0.14f),
+                )
+            }
+
+            if (recording.tracks.isEmpty() && uiState.loadingRecordingIds.contains(recording.id)) {
+                item(key = "am_rec_loading") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 28.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        androidx.compose.material3.CircularProgressIndicator(
+                            modifier = Modifier.size(22.dp),
+                            strokeWidth = 2.dp,
+                            color = colors.accentPink,
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text("Loading tracks…", style = typo.subhead, color = Color.White.copy(alpha = 0.7f))
+                    }
+                }
+            }
+
+            itemsIndexed(recording.tracks, key = { _, t -> "am_${t.id}" }) { idx, track ->
+                val isActive = track.id == currentTrackId
+                var showTrackMenu by remember { mutableStateOf(false) }
+                val showArtistSubtitle = track.artists.isNotBlank() &&
+                    !track.artists.equals(recording.artists, ignoreCase = true)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .classicalRowPress { onPlayTrackIndex(idx) }
+                        .padding(start = 20.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(modifier = Modifier.width(26.dp), contentAlignment = Alignment.CenterStart) {
+                        if (isActive) {
+                            DancingEqualizerBars(isPlaying = isPlaying, tint = colors.accentPink)
+                        } else {
+                            Text(
+                                text = "${idx + 1}",
+                                style = typo.subhead.copy(fontSize = 15.sp),
+                                color = Color.White.copy(alpha = 0.50f),
+                            )
+                        }
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = track.title,
+                            style = typo.callout.copy(fontSize = 16.sp, fontWeight = FontWeight.Normal),
+                            color = if (isActive) colors.accentPink else Color.White,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (showArtistSubtitle) {
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = track.artists,
+                                style = typo.footnote.copy(fontSize = 13.sp),
+                                color = Color.White.copy(alpha = 0.58f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    Box {
+                        ClassicalPressIconButton(onClick = { showTrackMenu = true }, modifier = Modifier.size(40.dp)) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_more),
+                                contentDescription = "Track options",
+                                tint = Color.White.copy(alpha = 0.62f),
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = showTrackMenu,
+                            onDismissRequest = { showTrackMenu = false },
+                            containerColor = colors.surfaceElevated,
+                        ) {
+                            val isFav = uiState.favoriteTrackIds.contains(track.id)
+                            DropdownMenuItem(
+                                text = { Text(if (isFav) "Undo Favorite" else "Favorite", style = typo.body, color = colors.labelPrimary) },
+                                trailingIcon = { ClassicalMenuIcon(if (isFav) R.drawable.ic_favorite_fill else R.drawable.ic_favorite_empty, tint = if (isFav) colors.accentPink else colors.labelPrimary) },
+                                onClick = { showTrackMenu = false; onToggleFavoriteTrack(track.id) },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Play Next", style = typo.body, color = colors.labelPrimary) },
+                                trailingIcon = { ClassicalMenuIcon(R.drawable.ic_play_next) },
+                                onClick = { showTrackMenu = false; onPlayNext(track); onMessage("Playing next") },
+                            )
+                        }
+                    }
+                }
+                HorizontalDivider(
+                    modifier = Modifier.padding(start = 46.dp, end = 20.dp),
+                    thickness = 0.5.dp,
+                    color = Color.White.copy(alpha = 0.12f),
+                )
+            }
+
+            if (recording.tracks.isNotEmpty()) {
+                item(key = "am_album_footer") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 22.dp),
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_audio_trait_apple_digital_master),
+                                contentDescription = "Apple Digital Master",
+                                tint = Color.White.copy(alpha = 0.62f),
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = "Apple Digital Master",
+                                style = typo.footnote.copy(fontSize = 14.sp),
+                                color = Color.White.copy(alpha = 0.62f),
+                            )
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        Text(
+                            text = "${recording.year}",
+                            style = typo.footnote.copy(fontSize = 13.sp),
+                            color = Color.White.copy(alpha = 0.58f),
+                        )
+                        Text(
+                            text = "${recording.tracks.size} ${if (recording.tracks.size == 1) "song" else "songs"}, $totalMinutes ${if (totalMinutes == 1L) "minute" else "minutes"}",
+                            style = typo.footnote.copy(fontSize = 13.sp),
+                            color = Color.White.copy(alpha = 0.58f),
+                        )
+                        Text(
+                            text = "℗ ${recording.year} ${recording.recordLabel.ifBlank { recording.artists }}",
+                            style = typo.footnote.copy(fontSize = 13.sp),
+                            color = Color.White.copy(alpha = 0.58f),
+                        )
+                    }
+                }
+            }
+        }
+
+        // Floating Top Bar (respects Pinned Scroll Top Bar toggle!)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.verticalGradient(
+                        0.0f to Color.Black.copy(alpha = topBarBgAlpha),
+                        1.0f to Color.Black.copy(alpha = topBarBgAlpha * 0.72f),
+                    ),
+                )
+                .statusBarsPadding()
+                .height(60.dp)
+                .padding(horizontal = 12.dp),
+        ) {
+            Box(modifier = Modifier.align(Alignment.CenterStart)) {
+                AppleArtistCircleButton(
+                    size = 40.dp,
+                    containerColor = Color(0xFF222226).copy(alpha = 0.78f),
+                    onClick = onBack,
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_arrow_back),
+                        contentDescription = "Back",
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+
+            if (pinnedControlsAlpha > 0.01f) {
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .graphicsLayer {
+                            alpha = pinnedControlsAlpha
+                            val s = 0.88f + 0.12f * pinnedControlsAlpha
+                            scaleX = s
+                            scaleY = s
+                        },
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    AppleArtistCircleButton(
+                        size = 38.dp,
+                        containerColor = Color(0xFF28282D).copy(alpha = 0.90f),
+                        onClick = shuffleAction,
+                    ) {
+                        ShuffleVectorIcon(tint = Color.White, modifier = Modifier.size(16.dp))
+                    }
+                    AppleArtistCircleButton(
+                        size = 46.dp,
+                        containerColor = Color.White,
+                        onClick = { onPlayTrackIndex(0) },
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_play),
+                            contentDescription = "Play",
+                            tint = Color(0xFF0A0A0C),
+                            modifier = Modifier.size(21.dp),
+                        )
+                    }
+                    AppleArtistCircleButton(
+                        size = 38.dp,
+                        containerColor = Color(0xFF28282D).copy(alpha = 0.90f),
+                        onClick = onToggleLibrary,
+                    ) {
+                        Icon(
+                            painter = painterResource(if (inLibrary) R.drawable.ic_added_to_library else R.drawable.ic_add),
+                            contentDescription = "Library",
+                            tint = if (inLibrary) colors.accentPink else Color.White,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.align(Alignment.CenterEnd),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (shareAlpha > 0.02f) {
+                    Box(modifier = Modifier.graphicsLayer { alpha = shareAlpha }) {
+                        AppleArtistCircleButton(
+                            size = 40.dp,
+                            containerColor = Color(0xFF222226).copy(alpha = 0.78f),
+                            onClick = { onMessage("Shared ${recording.title}") },
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_share),
+                                contentDescription = "Share Album",
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                }
+                Box {
+                    AppleArtistCircleButton(
+                        size = 40.dp,
+                        containerColor = Color(0xFF222226).copy(alpha = 0.78f),
+                        onClick = { showTopMore = true },
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_more),
+                            contentDescription = "Album Options",
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = showTopMore,
+                        onDismissRequest = { showTopMore = false },
+                        containerColor = colors.surfaceElevated,
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Switch to Classical Style ⇄", style = typo.body, color = colors.labelPrimary) },
+                            onClick = {
+                                showTopMore = false
+                                onSetAlbumPageStyle(AlbumPageStyle.CLASSICAL)
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    if (uiState.pinnedScrollTopBar) "Skip Pinned Top Bar" else "Keep Pinned Top Bar",
+                                    style = typo.body,
+                                    color = colors.labelPrimary,
+                                )
+                            },
+                            onClick = {
+                                showTopMore = false
+                                onSetPinnedScrollTopBar(!uiState.pinnedScrollTopBar)
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(if (inLibrary) "Remove from Library" else "Add to Library", style = typo.body, color = colors.labelPrimary) },
+                            trailingIcon = { ClassicalMenuIcon(if (inLibrary) R.drawable.ic_menu_checkmark else R.drawable.ic_add) },
+                            onClick = { showTopMore = false; onToggleLibrary() },
+                        )
+                        if (recording.booklet != null) {
+                            DropdownMenuItem(
+                                text = { Text("View Album Booklet", style = typo.body, color = colors.labelPrimary) },
+                                trailingIcon = { ClassicalMenuIcon(R.drawable.ic_booklet_menu) },
+                                onClick = { showTopMore = false; onOpenBooklet() },
+                            )
+                        }
+                        DropdownMenuItem(
+                            text = { Text("Go to Artist", style = typo.body, color = colors.labelPrimary) },
+                            trailingIcon = { ClassicalMenuIcon(R.drawable.ic_composers_small) },
+                            onClick = { showTopMore = false; onNavigate(ClassicalRoute.ComposerDetail(recording.composerId)) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ClassicalAlbumDetailScreen(
+    recording: Recording,
+    uiState: AppUiState,
+    currentTrackId: String?,
+    isPlaying: Boolean,
+    onBack: () -> Unit,
+    onPlayTrackIndex: (Int) -> Unit,
+    onToggleLibrary: () -> Unit,
+    onToggleFavoriteTrack: (String) -> Unit,
+    onPlayNext: (MovementTrack) -> Unit,
+    onTraitClick: (AudioTrait) -> Unit,
+    onOpenBooklet: () -> Unit,
+    onNavigate: (ClassicalRoute) -> Unit,
+    onSetAlbumPageStyle: (AlbumPageStyle) -> Unit = {},
     onMessage: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -1340,6 +1972,13 @@ fun RecordingDetailScreen(
                     onDismissRequest = { showTopMore = false },
                     containerColor = colors.surfaceElevated,
                 ) {
+                    DropdownMenuItem(
+                        text = { Text("Switch to Apple Music Style ⇄", style = typo.body, color = colors.labelPrimary) },
+                        onClick = {
+                            showTopMore = false
+                            onSetAlbumPageStyle(AlbumPageStyle.APPLE_MUSIC)
+                        },
+                    )
                     DropdownMenuItem(
                         text = { Text(if (inLibrary) "Remove from Library" else "Add to Library", style = typo.body, color = colors.labelPrimary) },
                         trailingIcon = { ClassicalMenuIcon(if (inLibrary) R.drawable.ic_menu_checkmark else R.drawable.ic_add) },

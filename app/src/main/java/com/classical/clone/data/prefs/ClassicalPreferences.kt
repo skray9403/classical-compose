@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.classical.clone.data.AppFontStyle
+import com.classical.clone.data.AlbumPageStyle
 import com.classical.clone.data.ArtistPageStyle
 import com.classical.clone.data.ThemeMode
 import kotlinx.coroutines.flow.Flow
@@ -21,6 +22,8 @@ data class ClassicalSettingsSnapshot(
     val cellularStreamingQuality: String = "High Efficiency",
     val fontStyle: AppFontStyle = AppFontStyle.CLASSICAL_SERIF,
     val artistPageStyle: ArtistPageStyle = ArtistPageStyle.APPLE_MUSIC,
+    val albumPageStyle: AlbumPageStyle = AlbumPageStyle.APPLE_MUSIC,
+    val pinnedScrollTopBar: Boolean = true,
 )
 
 class ClassicalPreferences(private val context: Context) {
@@ -32,6 +35,8 @@ class ClassicalPreferences(private val context: Context) {
         val CELLULAR_QUALITY = stringPreferencesKey("cellular_quality")
         val FONT_STYLE = stringPreferencesKey("font_style")
         val ARTIST_PAGE_STYLE = stringPreferencesKey("artist_page_style")
+        val ALBUM_PAGE_STYLE = stringPreferencesKey("album_page_style")
+        val PINNED_SCROLL_TOP_BAR = booleanPreferencesKey("pinned_scroll_top_bar")
     }
 
     val settingsFlow: Flow<ClassicalSettingsSnapshot> = context.classicalDataStore.data.map { prefs ->
@@ -45,6 +50,8 @@ class ClassicalPreferences(private val context: Context) {
             cellularStreamingQuality = prefs[Keys.CELLULAR_QUALITY] ?: "High Efficiency",
             fontStyle = AppFontStyle.entries.firstOrNull { it.name == prefs[Keys.FONT_STYLE] } ?: AppFontStyle.CLASSICAL_SERIF,
             artistPageStyle = ArtistPageStyle.entries.firstOrNull { it.name == prefs[Keys.ARTIST_PAGE_STYLE] } ?: ArtistPageStyle.APPLE_MUSIC,
+            albumPageStyle = AlbumPageStyle.entries.firstOrNull { it.name == prefs[Keys.ALBUM_PAGE_STYLE] } ?: AlbumPageStyle.APPLE_MUSIC,
+            pinnedScrollTopBar = prefs[Keys.PINNED_SCROLL_TOP_BAR] ?: true,
         )
     }
 
@@ -74,5 +81,13 @@ class ClassicalPreferences(private val context: Context) {
 
     suspend fun setArtistPageStyle(style: ArtistPageStyle) {
         context.classicalDataStore.edit { it[Keys.ARTIST_PAGE_STYLE] = style.name }
+    }
+
+    suspend fun setAlbumPageStyle(style: AlbumPageStyle) {
+        context.classicalDataStore.edit { it[Keys.ALBUM_PAGE_STYLE] = style.name }
+    }
+
+    suspend fun setPinnedScrollTopBar(enabled: Boolean) {
+        context.classicalDataStore.edit { it[Keys.PINNED_SCROLL_TOP_BAR] = enabled }
     }
 }

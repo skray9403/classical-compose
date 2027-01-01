@@ -180,3 +180,8 @@ enum class ArtistPageStyle(val label: String, val subtitle: String) {
     APPLE_MUSIC("Apple Music", "Full-bleed portrait, circular Play & horizontal albums"),
     CLASSICAL("Classical", "Editorial serif header & stacked recordings list"),
 }
+
+enum class AlbumPageStyle(val label: String, val subtitle: String) {
+    APPLE_MUSIC("Apple Music", "Tinted backdrop, Play/Shuffle/Add row & numbered tracks"),
+    CLASSICAL("Classical", "Editorial serif header & movement tracklist"),
+}

@@ -51,6 +51,7 @@ import com.classical.clone.ClassicalRoute
 import com.classical.clone.R
 import com.classical.clone.data.AlbumBooklet
 import com.classical.clone.data.AppFontStyle
+import com.classical.clone.data.AlbumPageStyle
 import com.classical.clone.data.ArtistPageStyle
 import com.classical.clone.data.ThemeMode
 import com.classical.clone.service.AudioOutputRouteState
@@ -72,6 +73,8 @@ fun SettingsScreen(
     onSetThemeMode: (ThemeMode) -> Unit,
     onSetFontStyle: (AppFontStyle) -> Unit = {},
     onSetArtistPageStyle: (ArtistPageStyle) -> Unit = {},
+    onSetAlbumPageStyle: (AlbumPageStyle) -> Unit = {},
+    onSetPinnedScrollTopBar: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalClassicalColors.current
@@ -79,6 +82,7 @@ fun SettingsScreen(
     var showThemeDialog by remember { mutableStateOf(false) }
     var showFontDialog by remember { mutableStateOf(false) }
     var showArtistStyleDialog by remember { mutableStateOf(false) }
+    var showAlbumStyleDialog by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -200,6 +204,42 @@ fun SettingsScreen(
                         Text(uiState.artistPageStyle.label, style = typo.footnote, color = colors.labelSecondary)
                     }
                 }
+                ClassicalDivider(startIndent = ClassicalDimens.ScreenSideMargin)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(64.dp)
+                        .classicalRowPress { showAlbumStyleDialog = true }
+                        .padding(horizontal = ClassicalDimens.ScreenSideMargin),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Album Page Layout", style = typo.body, color = colors.labelPrimary)
+                        Text(uiState.albumPageStyle.label, style = typo.footnote, color = colors.labelSecondary)
+                    }
+                }
+                ClassicalDivider(startIndent = ClassicalDimens.ScreenSideMargin)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(68.dp)
+                        .padding(horizontal = ClassicalDimens.ScreenSideMargin),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Pinned Scroll Top Bar", style = typo.body, color = colors.labelPrimary)
+                        Text(
+                            if (uiState.pinnedScrollTopBar) "Keep centered controls on scroll" else "Skip pinned controls (minimal bar)",
+                            style = typo.footnote,
+                            color = colors.labelSecondary,
+                        )
+                    }
+                    Switch(
+                        checked = uiState.pinnedScrollTopBar,
+                        onCheckedChange = onSetPinnedScrollTopBar,
+                        colors = SwitchDefaults.colors(checkedTrackColor = colors.systemBlue),
+                    )
+                }
                 ClassicalDivider(startIndent = 0.dp)
             }
 
@@ -319,6 +359,43 @@ fun SettingsScreen(
             },
             confirmButton = {
                 TextButton(onClick = { showArtistStyleDialog = false }) {
+                    Text("Close", style = typo.headline, color = colors.systemBlue)
+                }
+            },
+        )
+    }
+
+    if (showAlbumStyleDialog) {
+        AlertDialog(
+            onDismissRequest = { showAlbumStyleDialog = false },
+            containerColor = colors.surfaceElevated,
+            title = { Text("Album Page Layout", style = typo.headlineBold, color = colors.labelPrimary) },
+            text = {
+                Column {
+                    AlbumPageStyle.entries.forEach { style ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .classicalRowPress {
+                                    onSetAlbumPageStyle(style)
+                                    showAlbumStyleDialog = false
+                                }
+                                .padding(vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(style.label, style = typo.body, color = colors.labelPrimary)
+                                Text(style.subtitle, style = typo.footnote, color = colors.labelSecondary)
+                            }
+                            if (uiState.albumPageStyle == style) {
+                                Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.systemBlue)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showAlbumStyleDialog = false }) {
                     Text("Close", style = typo.headline, color = colors.systemBlue)
                 }
             },
