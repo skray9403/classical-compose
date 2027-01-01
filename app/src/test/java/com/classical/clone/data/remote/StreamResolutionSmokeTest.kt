@@ -130,4 +130,21 @@ class StreamResolutionSmokeTest {
         }
         assertTrue("Valid full-length lyrics must pass", LyricsRepository.isValidLyricsMatch(validLyrics, 326_000L))
     }
+
+    @Test
+    fun stripCreditHeaderLinesRemovesSongwriterCredits() {
+        val raw = listOf(
+            com.classical.clone.data.lyrics.LyricLine(0L, 4_000L, "Max Martin/Shellback/Taylor Swift"),
+            com.classical.clone.data.lyrics.LyricLine(5_000L, 9_000L, "I heard you calling on the megaphone"),
+            com.classical.clone.data.lyrics.LyricLine(9_000L, 14_000L, "You wanna see me all alone"),
+            com.classical.clone.data.lyrics.LyricLine(14_000L, 19_000L, "As legend has it you"),
+        )
+        val cleaned = com.classical.clone.data.lyrics.LyricsRepository.stripCreditHeaderLines(
+            lines = raw,
+            title = "The Fate of Ophelia",
+            artist = "Taylor Swift",
+        )
+        assertEquals("I heard you calling on the megaphone", cleaned.first().text)
+        assertEquals(3, cleaned.size)
+    }
 }

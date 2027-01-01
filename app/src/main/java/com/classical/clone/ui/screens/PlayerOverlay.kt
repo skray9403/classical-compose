@@ -450,18 +450,27 @@ fun ExpandedNowPlayingOverlay(
                             )
                         },
                 ) {
+                    var motionVideoReady by remember(activeHeroVideoUrl) { mutableStateOf(false) }
+                    val staticCoverAlpha by animateFloatAsState(
+                        targetValue = if (activeHeroVideoUrl != null && motionVideoReady) 0f else 1f,
+                        animationSpec = tween(durationMillis = 420),
+                        label = "staticCoverCrossfade",
+                    )
                     if (!track.artwork.uri.isNullOrBlank()) {
                         AsyncImage(
                             model = fullBleedRequest,
                             contentDescription = track.title,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer { alpha = staticCoverAlpha },
                         )
                     }
                     if (activeHeroVideoUrl != null) {
                         MotionPosterVideo(
                             videoUrl = activeHeroVideoUrl,
-                            isActive = tabMode == PlayerTabMode.ARTWORK && playback.isPlaying,
+                            isActive = tabMode == PlayerTabMode.ARTWORK,
+                            onFirstFrameRendered = { motionVideoReady = it },
                             modifier = Modifier.fillMaxSize(),
                         )
                     }

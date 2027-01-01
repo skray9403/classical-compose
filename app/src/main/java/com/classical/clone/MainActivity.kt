@@ -232,9 +232,16 @@ private fun ClassicalCloneRoot(
                         RootTab.SEARCH -> SearchScreen(
                             uiState = uiState,
                             onQueryChange = vm::setSearchQuery,
+                            onScopeChange = vm::setSearchScope,
                             onSetActive = vm::setSearchActive,
                             onNavigate = vm::navigate,
+                            onOpenArtistByName = { name, art -> vm.openArtistByName(name, art) },
                             onPlayTrack = { trk -> vm.playTracks(listOf(trk), 0) },
+                            onPlayNext = { trk ->
+                                vm.playbackController.playNextInQueue(trk)
+                                vm.showMessage("Playing next")
+                            },
+                            onToggleFavoriteTrack = vm::toggleFavoriteTrack,
                         )
                     }
                 }
@@ -244,10 +251,16 @@ private fun ClassicalCloneRoot(
                         ComposerDetailScreen(
                             composer = comp,
                             uiState = uiState,
+                            currentTrackId = playback.currentTrack?.id,
+                            isPlaying = playback.isPlaying,
                             onBack = { vm.popBack() },
                             onNavigate = vm::navigate,
                             onPlayPlaylist = vm::playPlaylist,
+                            onPlayTracks = vm::playTracks,
+                            onPlayNext = vm.playbackController::playNextInQueue,
+                            onToggleFavoriteTrack = vm::toggleFavoriteTrack,
                             onShowEditorial = vm::showEditorialSheet,
+                            onMessage = vm::showMessage,
                         )
                     }
                 }

@@ -70,16 +70,27 @@ import com.classical.clone.ui.components.classicalRowPress
 fun ComposerDetailScreen(
     composer: Composer,
     uiState: AppUiState,
+    currentTrackId: String? = null,
+    isPlaying: Boolean = false,
     onBack: () -> Unit,
     onNavigate: (ClassicalRoute) -> Unit,
     onPlayPlaylist: (ClassicalPlaylist) -> Unit,
+    onPlayTracks: (List<MovementTrack>, Int) -> Unit = { _, _ -> },
+    onPlayNext: (MovementTrack) -> Unit = {},
+    onToggleFavoriteTrack: (String) -> Unit = {},
     onShowEditorial: (String, String) -> Unit,
+    onMessage: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalClassicalColors.current
     val typo = LocalClassicalTypography.current
     val composerWorks = emptyList<com.classical.clone.data.Work>()
-    val composerRecordings = uiState.allRecordings.filter { it.composerId == composer.id || it.composerName == composer.name }
+    val liveTopSongs = uiState.loadedArtistTopSongs[composer.id].orEmpty()
+    val liveAlbums = uiState.loadedArtistAlbums[composer.id].orEmpty()
+    val isLoadingArtist = uiState.loadingArtistIds.contains(composer.id)
+    val composerRecordings = (liveAlbums + uiState.allRecordings.filter {
+        it.composerId == composer.id || it.composerName.equals(composer.name, ignoreCase = true)
+    }).distinctBy { it.id }
     val featuredPl = composer.featuredPlaylistId?.let { id -> uiState.allPlaylists.find { it.id == id } }
 
     Box(
@@ -134,15 +145,111 @@ fun ComposerDetailScreen(
                 }
             }
 
-            item(key = "comp_bio") {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .classicalRowPress { onShowEditorial(composer.name, composer.bio) }
-                        .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 14.dp),
-                ) {
-                    Text(composer.bio, style = typo.subhead, color = colors.labelSecondary, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                    Text("MORE", style = typo.caption2Bold, color = colors.labelPrimary, modifier = Modifier.align(Alignment.End))
+            if (liveTopSongs.isNotEmpty()) {
+                item(key = "comp_play_bar") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ClassicalPlayPill(width = 132.dp, onClick = { onPlayTracks(liveTopSongs, 0) })
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            text = "${liveTopSongs.size} top songs",
+                            style = typo.footnote,
+                            color = colors.labelSecondary,
+                        )
+                    }
+                    ClassicalDivider()
+                }
+            } else if (isLoadingArtist) {
+                item(key = "comp_loading") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 20.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        androidx.compose.material3.CircularProgressIndicator(
+                            modifier = Modifier.size(22.dp),
+                            strokeWidth = 2.dp,
+                            color = colors.accentPink,
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text("Loading artist catalog…", style = typo.subhead, color = colors.labelSecondary)
+                    }
+                }
+            }
+
+            if (liveTopSongs.isNotEmpty()) {
+                item(key = "comp_top_songs_hdr") {
+                    Spacer(Modifier.height(8.dp))
+                    ClassicalSectionHeading("Top Songs", showChevron = false)
+                }
+                itemsIndexed(liveTopSongs, key = { _, t -> t.id }) { idx, track ->
+                    val isActive = track.id == currentTrackId
+                    var showTrackMenu by remember { mutableStateOf(false) }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .classicalRowPress { onPlayTracks(liveTopSongs, idx) }
+                            .padding(start = ClassicalDimens.ScreenSideMargin, end = 4.dp, top = 9.dp, bottom = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ClassicalArtwork(
+                            palette = track.artwork,
+                            modifier = Modifier.size(48.dp),
+                            shape = RoundedCornerShape(6.dp),
+                            monogramSizeSp = 15,
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = track.title,
+                                style = typo.callout,
+                                color = if (isActive) colors.accentPink else colors.labelPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = track.workTitle.ifBlank { track.artists },
+                                style = typo.footnote,
+                                color = colors.labelSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (isActive) {
+                            Spacer(Modifier.width(6.dp))
+                            DancingEqualizerBars(isPlaying = isPlaying, tint = colors.accentPink)
+                        }
+                        Box {
+                            ClassicalPressIconButton(onClick = { showTrackMenu = true }, modifier = Modifier.size(44.dp)) {
+                                Icon(painterResource(R.drawable.ic_more), contentDescription = "Options", tint = colors.labelSecondary)
+                            }
+                            DropdownMenu(
+                                expanded = showTrackMenu,
+                                onDismissRequest = { showTrackMenu = false },
+                                containerColor = colors.surfaceElevated,
+                            ) {
+                                val isFav = uiState.favoriteTrackIds.contains(track.id)
+                                DropdownMenuItem(
+                                    text = { Text(if (isFav) "Undo Favorite" else "Favorite", style = typo.body, color = colors.labelPrimary) },
+                                    trailingIcon = { ClassicalMenuIcon(if (isFav) R.drawable.ic_favorite_fill else R.drawable.ic_favorite_empty, tint = if (isFav) colors.accentPink else colors.labelPrimary) },
+                                    onClick = { showTrackMenu = false; onToggleFavoriteTrack(track.id) },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Play Next", style = typo.body, color = colors.labelPrimary) },
+                                    trailingIcon = { ClassicalMenuIcon(R.drawable.ic_play_next) },
+                                    onClick = { showTrackMenu = false; onPlayNext(track); onMessage("Playing next") },
+                                )
+                            }
+                        }
+                    }
+                    ClassicalDivider(startIndent = 76.dp)
                 }
             }
 
@@ -204,7 +311,7 @@ fun ComposerDetailScreen(
             if (composerRecordings.isNotEmpty()) {
                 item(key = "comp_recs_hdr") {
                     Spacer(Modifier.height(12.dp))
-                    ClassicalSectionHeading("Recordings", showChevron = false)
+                    ClassicalSectionHeading("Albums", showChevron = false)
                 }
                 items(composerRecordings, key = { it.id }) { rec ->
                     Row(
@@ -528,6 +635,26 @@ fun RecordingDetailScreen(
                         tint = colors.labelTertiary,
                         modifier = Modifier.size(16.dp),
                     )
+                }
+            }
+
+            if (recording.tracks.isEmpty() && uiState.loadingRecordingIds.contains(recording.id)) {
+                item(key = "rec_loading") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 28.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        androidx.compose.material3.CircularProgressIndicator(
+                            modifier = Modifier.size(22.dp),
+                            strokeWidth = 2.dp,
+                            color = colors.accentPink,
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text("Loading tracks…", style = typo.subhead, color = colors.labelSecondary)
+                    }
                 }
             }
 

@@ -48,6 +48,11 @@ enum class RootTab(val label: String) {
     SEARCH("Search"),
 }
 
+enum class SearchScope(val label: String) {
+    APPLE_MUSIC("Apple Music"),
+    YOUR_LIBRARY("Your Library"),
+}
+
 sealed interface ClassicalRoute {
     data object Root : ClassicalRoute
     data class ComposerDetail(val composerId: String) : ClassicalRoute
@@ -78,9 +83,19 @@ data class AppUiState(
     val hasAudioPermission: Boolean = false,
     val isScanningLocal: Boolean = false,
     val searchQuery: String = "",
+    val searchScope: SearchScope = SearchScope.APPLE_MUSIC,
     val isSearchActive: Boolean = false,
     val isSearchingOnline: Boolean = false,
+    val searchSuggestions: List<String> = emptyList(),
+    val onlineSearchArtists: List<Composer> = emptyList(),
+    val onlineSearchAlbums: List<Recording> = emptyList(),
     val onlineSearchResults: List<MovementTrack> = emptyList(),
+    val cachedArtists: Map<String, Composer> = emptyMap(),
+    val cachedAlbums: Map<String, Recording> = emptyMap(),
+    val loadedArtistTopSongs: Map<String, List<MovementTrack>> = emptyMap(),
+    val loadedArtistAlbums: Map<String, List<Recording>> = emptyMap(),
+    val loadingArtistIds: Set<String> = emptySet(),
+    val loadingRecordingIds: Set<String> = emptySet(),
     val searchHistory: List<String> = emptyList(),
     val isPlayerExpanded: Boolean = false,
     val playerTabMode: PlayerTabMode = PlayerTabMode.ARTWORK,
@@ -107,20 +122,22 @@ data class AppUiState(
         get() = currentStack.lastOrNull() ?: ClassicalRoute.Root
 
     val allRecordings: List<Recording>
-        get() = (localLibrary.recordings + homeFeed.topAlbums).map { rec ->
-            val fetched = loadedAlbumTracks[rec.id]
-            if (!fetched.isNullOrEmpty() && rec.tracks.isEmpty()) rec.copy(tracks = fetched) else rec
-        }
+        get() = (localLibrary.recordings + homeFeed.topAlbums + onlineSearchAlbums + cachedAlbums.values + loadedArtistAlbums.values.flatten())
+            .distinctBy { it.id }
+            .map { rec ->
+                val fetched = loadedAlbumTracks[rec.id]
+                if (!fetched.isNullOrEmpty() && rec.tracks.isEmpty()) rec.copy(tracks = fetched) else rec
+            }
 
     val allTracks: List<MovementTrack>
-        get() = (recentTracks + homeFeed.allTracks + onlineSearchResults + localLibrary.tracks + loadedAlbumTracks.values.flatten())
+        get() = (recentTracks + homeFeed.allTracks + onlineSearchResults + localLibrary.tracks + loadedAlbumTracks.values.flatten() + loadedArtistTopSongs.values.flatten())
             .distinctBy { it.id }
 
     val allPlaylists: List<ClassicalPlaylist>
         get() = homeFeed.heroPlaylists
 
     val allComposers: List<Composer>
-        get() = localLibrary.composers
+        get() = (localLibrary.composers + onlineSearchArtists + cachedArtists.values).distinctBy { it.id }
 }
 
 class ClassicalAppViewModel(application: Application) : AndroidViewModel(application) {
@@ -181,14 +198,117 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
 
     fun ensureAlbumTracksLoaded(recording: Recording) {
         if (recording.tracks.isNotEmpty() || _uiState.value.loadedAlbumTracks.containsKey(recording.id)) return
+        if (_uiState.value.loadingRecordingIds.contains(recording.id)) return
+        _uiState.update { it.copy(loadingRecordingIds = it.loadingRecordingIds + recording.id) }
         viewModelScope.launch(Dispatchers.IO) {
-            val tracks = homeRepo.loadAlbumTracks(recording)
-            if (tracks.isNotEmpty()) {
-                _uiState.update { cur ->
-                    cur.copy(loadedAlbumTracks = cur.loadedAlbumTracks + (recording.id to tracks))
-                }
+            val tracks = runCatching { homeRepo.loadAlbumTracks(recording) }.getOrElse { emptyList() }
+            _uiState.update { cur ->
+                cur.copy(
+                    loadingRecordingIds = cur.loadingRecordingIds - recording.id,
+                    loadedAlbumTracks = if (tracks.isNotEmpty()) cur.loadedAlbumTracks + (recording.id to tracks) else cur.loadedAlbumTracks,
+                )
             }
         }
+    }
+
+    fun ensureArtistDetailLoaded(composer: Composer) {
+        if (_uiState.value.loadedArtistTopSongs.containsKey(composer.id) ||
+            _uiState.value.loadingArtistIds.contains(composer.id)
+        ) return
+        _uiState.update { it.copy(loadingArtistIds = it.loadingArtistIds + composer.id) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val detail = runCatching { appleClient.fetchArtistDetail(composer.id, composer.name) }.getOrNull()
+            if (detail == null) {
+                _uiState.update { it.copy(loadingArtistIds = it.loadingArtistIds - composer.id) }
+                return@launch
+            }
+            val songs = detail.topSongs.mapIndexed { idx, s ->
+                MovementTrack(
+                    id = "am_art_song_${composer.id}_${idx}_${s.title.hashCode()}",
+                    recordingId = "am_art_rec_${composer.id}_$idx",
+                    workId = "am_art_work_${composer.id}_$idx",
+                    workTitle = s.album,
+                    composerName = s.artist,
+                    composerShort = s.artist.uppercase().take(18),
+                    catalogNumber = "",
+                    title = s.title,
+                    artists = s.artist,
+                    durationMs = s.durationMs,
+                    artwork = ArtworkPalette(
+                        primary = Color(0xFF282830),
+                        secondary = Color(0xFF42424E),
+                        accent = Color(0xFFFA2D48),
+                        monogram = s.title.take(2).uppercase(),
+                        uri = s.artworkUrl ?: composer.artwork.uri,
+                    ),
+                    recordLabel = "Apple Music",
+                )
+            }
+            val albums = detail.albums.map { a ->
+                Recording(
+                    id = "am_album_${a.id}",
+                    workId = "am_work_${a.id}",
+                    composerId = composer.id,
+                    composerName = a.artistName,
+                    composerShort = a.artistName.uppercase().take(18),
+                    title = a.title,
+                    artists = a.artistName,
+                    year = a.year,
+                    artwork = ArtworkPalette(
+                        primary = Color(0xFF282830),
+                        secondary = Color(0xFF42424E),
+                        accent = Color(0xFFFA2D48),
+                        monogram = a.title.take(2).uppercase(),
+                        uri = a.artworkUrl,
+                    ),
+                    traits = listOf(AudioTrait.LOSSLESS),
+                    tracks = emptyList(),
+                )
+            }
+            val updatedComposer = composer.copy(
+                name = detail.name.ifBlank { composer.name },
+                eraYears = detail.genre.ifBlank { composer.eraYears },
+                artwork = if (composer.artwork.uri.isNullOrBlank() && !detail.artworkUrl.isNullOrBlank()) {
+                    composer.artwork.copy(uri = detail.artworkUrl)
+                } else composer.artwork,
+            )
+            _uiState.update { cur ->
+                cur.copy(
+                    loadingArtistIds = cur.loadingArtistIds - composer.id,
+                    cachedArtists = cur.cachedArtists + (composer.id to updatedComposer),
+                    cachedAlbums = cur.cachedAlbums + albums.associateBy { it.id },
+                    loadedArtistTopSongs = cur.loadedArtistTopSongs + (composer.id to songs),
+                    loadedArtistAlbums = cur.loadedArtistAlbums + (composer.id to albums),
+                )
+            }
+        }
+    }
+
+    fun openArtistByName(artistName: String, artworkUri: String? = null) {
+        val clean = artistName.split(",", "&", "feat.", "Feat.").firstOrNull()?.trim().orEmpty().ifBlank { artistName.trim() }
+        if (clean.isBlank()) return
+        val existing = _uiState.value.allComposers.firstOrNull { it.name.equals(clean, ignoreCase = true) }
+        if (existing != null) {
+            navigate(ClassicalRoute.ComposerDetail(existing.id))
+            return
+        }
+        val syntheticId = "am_name_${clean.lowercase().hashCode()}"
+        val comp = Composer(
+            id = syntheticId,
+            name = clean,
+            shortName = clean.uppercase().take(18),
+            eraYears = "Artist",
+            bio = "Explore top songs and albums by $clean.",
+            artwork = ArtworkPalette(
+                primary = Color(0xFF282830),
+                secondary = Color(0xFF42424E),
+                accent = Color(0xFFFA2D48),
+                monogram = clean.take(2).uppercase(),
+                uri = artworkUri,
+            ),
+        )
+        _uiState.update { it.copy(cachedArtists = it.cachedArtists + (syntheticId to comp)) }
+        navigate(ClassicalRoute.ComposerDetail(syntheticId))
     }
 
     private fun observePersistence() {
@@ -288,6 +408,9 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
     fun navigate(route: ClassicalRoute) {
         if (route is ClassicalRoute.RecordingDetail) {
             findRecording(route.recordingId)?.let { ensureAlbumTracksLoaded(it) }
+        }
+        if (route is ClassicalRoute.ComposerDetail) {
+            findComposer(route.composerId)?.let { ensureArtistDetailLoaded(it) }
         }
         if (route is ClassicalRoute.BrowseCategoryList) {
             _uiState.update { it.copy(activeTab = RootTab.SEARCH) }
@@ -420,21 +543,77 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
         }
     }
 
+    fun setSearchScope(scope: SearchScope) {
+        _uiState.update { it.copy(searchScope = scope) }
+    }
+
     fun setSearchQuery(q: String) {
         _uiState.update { it.copy(searchQuery = q, isSearchActive = true) }
         onlineSearchJob?.cancel()
         val trimmed = q.trim()
         if (trimmed.length < 2) {
-            _uiState.update { it.copy(isSearchingOnline = false, onlineSearchResults = emptyList()) }
+            _uiState.update {
+                it.copy(
+                    isSearchingOnline = false,
+                    searchSuggestions = emptyList(),
+                    onlineSearchArtists = emptyList(),
+                    onlineSearchAlbums = emptyList(),
+                    onlineSearchResults = emptyList(),
+                )
+            }
             return
         }
         onlineSearchJob = viewModelScope.launch(Dispatchers.IO) {
-            delay(320L)
+            delay(280L)
             _uiState.update { it.copy(isSearchingOnline = true) }
-            val ytResults = InnerTubeClient.searchSongs(trimmed, limit = 16)
-            if (ytResults.isNotEmpty()) {
+            val catalogDeferred = async { runCatching { appleClient.searchCatalog(trimmed) }.getOrNull() }
+            val ytDeferred = async { runCatching { InnerTubeClient.searchSongs(trimmed, limit = 16) }.getOrElse { emptyList() } }
+
+            val catalog = catalogDeferred.await()
+            val ytResults = ytDeferred.await()
+            if (ytResults.isNotEmpty() || (catalog != null && (catalog.artists.isNotEmpty() || catalog.albums.isNotEmpty()))) {
                 dao.upsertSearchQuery(SearchHistoryEntity(query = trimmed))
             }
+
+            val artists = catalog?.artists.orEmpty().map { a ->
+                Composer(
+                    id = "am_artist_${a.id}",
+                    name = a.name,
+                    shortName = a.name.uppercase().take(18),
+                    eraYears = a.genre,
+                    bio = "Explore top songs and albums by ${a.name}.",
+                    artwork = ArtworkPalette(
+                        primary = Color(0xFF282830),
+                        secondary = Color(0xFF42424E),
+                        accent = Color(0xFFFA2D48),
+                        monogram = a.name.take(2).uppercase(),
+                        uri = a.artworkUrl,
+                    ),
+                )
+            }
+
+            val albums = catalog?.albums.orEmpty().map { a ->
+                Recording(
+                    id = "am_album_${a.id}",
+                    workId = "am_work_${a.id}",
+                    composerId = "am_artist_${a.artistId}",
+                    composerName = a.artistName,
+                    composerShort = a.artistName.uppercase().take(18),
+                    title = a.title,
+                    artists = a.artistName,
+                    year = a.year,
+                    artwork = ArtworkPalette(
+                        primary = Color(0xFF282830),
+                        secondary = Color(0xFF42424E),
+                        accent = Color(0xFFFA2D48),
+                        monogram = a.title.take(2).uppercase(),
+                        uri = a.artworkUrl,
+                    ),
+                    traits = listOf(AudioTrait.LOSSLESS),
+                    tracks = emptyList(),
+                )
+            }
+
             val enriched = ytResults.mapIndexed { idx, item ->
                 async {
                     val apple = if (idx < 8) appleClient.enrich(item.title, item.artist) else null
@@ -462,7 +641,26 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
                     )
                 }
             }.awaitAll()
-            _uiState.update { it.copy(isSearchingOnline = false, onlineSearchResults = enriched) }
+
+            val suggestions = buildList {
+                catalog?.suggestions?.forEach { add(it) }
+                enriched.take(3).forEach { add(it.title) }
+            }
+                .filter { it.isNotBlank() && !it.equals(trimmed, ignoreCase = true) }
+                .distinctBy { it.lowercase() }
+                .take(3)
+
+            _uiState.update { cur ->
+                cur.copy(
+                    isSearchingOnline = false,
+                    searchSuggestions = suggestions,
+                    onlineSearchArtists = artists,
+                    onlineSearchAlbums = albums,
+                    onlineSearchResults = enriched,
+                    cachedArtists = cur.cachedArtists + artists.associateBy { it.id },
+                    cachedAlbums = cur.cachedAlbums + albums.associateBy { it.id },
+                )
+            }
         }
     }
 

@@ -22,14 +22,17 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,63 +43,83 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.classical.clone.AppUiState
 import com.classical.clone.ClassicalRoute
 import com.classical.clone.R
+import com.classical.clone.SearchScope
 import com.classical.clone.data.BrowseCategory
 import com.classical.clone.data.ClassicalDemoCatalog
+import com.classical.clone.data.Composer
 import com.classical.clone.data.MovementTrack
+import com.classical.clone.data.Recording
 import com.classical.clone.ui.components.ClassicalArtwork
 import com.classical.clone.ui.components.ClassicalCollapsingTopBar
 import com.classical.clone.ui.components.ClassicalDivider
+import com.classical.clone.ui.components.ClassicalMenuIcon
+import com.classical.clone.ui.components.ClassicalPressIconButton
 import com.classical.clone.ui.components.ClassicalSectionHeading
 import com.classical.clone.ui.components.classicalPressScale
+import com.classical.clone.ui.components.classicalRowPress
 import com.classical.clone.ui.theme.ClassicalDimens
 import com.classical.clone.ui.theme.ClassicalMotion
 import com.classical.clone.ui.theme.LocalClassicalColors
 import com.classical.clone.ui.theme.LocalClassicalTypography
-import com.classical.clone.ui.components.ClassicalPressIconButton
-import com.classical.clone.ui.components.classicalRowPress
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.togetherWith
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.platform.LocalFocusManager
 
 @Composable
 fun SearchScreen(
     uiState: AppUiState,
     onQueryChange: (String) -> Unit,
+    onScopeChange: (SearchScope) -> Unit = {},
     onSetActive: (Boolean) -> Unit,
     onNavigate: (ClassicalRoute) -> Unit,
+    onOpenArtistByName: (String, String?) -> Unit = { _, _ -> },
     onPlayTrack: (MovementTrack) -> Unit,
+    onPlayNext: (MovementTrack) -> Unit = {},
+    onToggleFavoriteTrack: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalClassicalColors.current
     val typo = LocalClassicalTypography.current
-    val browseListState = rememberLazyListState()
-    val collapseFraction by remember {
+    val listState = rememberLazyListState()
+    val isCollapsed by remember {
         derivedStateOf {
-            if (browseListState.firstVisibleItemIndex > 0) {
-                1f
-            } else {
-                (browseListState.firstVisibleItemScrollOffset / 100f).coerceIn(0f, 1f)
-            }
+            listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 70
         }
     }
-    val focusManager = LocalFocusManager.current
-    val recentComposerIds = remember {
-        mutableStateListOf("comp_bach", "comp_beethoven", "comp_debussy", "comp_chaminade")
+
+    val isAppleMusic = uiState.searchScope == SearchScope.APPLE_MUSIC
+    val query = uiState.searchQuery.trim()
+    val showResults = uiState.isSearchActive || query.isNotBlank()
+
+    // Local library filtered matches (for "Your Library" tab)
+    val localTracks = remember(query, uiState.localLibrary.tracks, uiState.recentTracks) {
+        if (query.isBlank()) emptyList()
+        else (uiState.localLibrary.tracks + uiState.recentTracks)
+            .distinctBy { it.id }
+            .filter {
+                it.title.contains(query, ignoreCase = true) ||
+                    it.artists.contains(query, ignoreCase = true) ||
+                    it.workTitle.contains(query, ignoreCase = true)
+            }
+            .take(15)
+    }
+    val localAlbums = remember(query, uiState.localLibrary.recordings) {
+        if (query.isBlank()) emptyList()
+        else uiState.localLibrary.recordings.filter {
+            it.title.contains(query, ignoreCase = true) || it.artists.contains(query, ignoreCase = true)
+        }.take(6)
+    }
+    val localArtists = remember(query, uiState.localLibrary.composers) {
+        if (query.isBlank()) emptyList()
+        else uiState.localLibrary.composers.filter {
+            it.name.contains(query, ignoreCase = true)
+        }.take(4)
     }
 
     Column(
@@ -105,358 +128,593 @@ fun SearchScreen(
             .background(colors.background)
             .statusBarsPadding(),
     ) {
-        // Collapsing Search header (1000150152.mp4 0.67s -> 0.83s): glides smoothly up & out on focus
-        AnimatedVisibility(
-            visible = !uiState.isSearchActive,
-            enter = expandVertically(tween(220, easing = FastOutSlowInEasing)) + fadeIn(tween(180)),
-            exit = shrinkVertically(tween(200, easing = FastOutSlowInEasing)) + fadeOut(tween(140)),
-        ) {
-            Column {
-                ClassicalCollapsingTopBar(
-                    title = "Search",
-                    collapseFraction = collapseFraction,
-                    onOpenSettings = { onNavigate(ClassicalRoute.Settings) },
-                )
-                Text(
-                    text = "Search",
-                    style = typo.largeTitleSerif,
-                    color = colors.labelPrimary,
-                    modifier = Modifier
-                        .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 2.dp)
-                        .graphicsLayer { alpha = (1f - collapseFraction).coerceIn(0f, 1f) },
-                )
-            }
+        if (!showResults) {
+            ClassicalCollapsingTopBar(
+                title = "Search",
+                isCollapsed = isCollapsed,
+                trailingContent = {
+                    ClassicalPressIconButton(onClick = { onNavigate(ClassicalRoute.Settings) }) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_more),
+                            contentDescription = "Settings",
+                            tint = colors.labelPrimary,
+                        )
+                    }
+                },
+            )
+        } else {
+            Spacer(Modifier.height(10.dp))
         }
 
-        // Exact 46dp Search pill (1000150152.mp4): narrows from right as red "Cancel" slides in
+        // Apple Music rounded search pill (← back arrow when active, search icon when idle, ✕ clear)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 10.dp),
+                .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(
                 modifier = Modifier
                     .weight(1f)
-                    .height(46.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(colors.groupedFill)
-                    .padding(horizontal = 14.dp),
+                    .height(44.dp)
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(colors.surfaceElevated)
+                    .clickable { if (!uiState.isSearchActive) onSetActive(true) }
+                    .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                if (showResults) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_arrow_back),
+                        contentDescription = "Close search",
+                        tint = colors.labelPrimary,
+                        modifier = Modifier
+                            .size(22.dp)
+                            .clickable { onSetActive(false) },
+                    )
+                } else {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_tab_search),
+                        contentDescription = null,
+                        tint = colors.labelSecondary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                Spacer(Modifier.width(10.dp))
                 Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                     if (uiState.searchQuery.isEmpty()) {
                         Text(
-                            text = "Composers, Works & More",
-                            style = typo.body,
+                            text = "Artists, Songs, Albums, and More",
+                            style = typo.callout,
                             color = colors.labelSecondary,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                     BasicTextField(
                         value = uiState.searchQuery,
                         onValueChange = onQueryChange,
                         singleLine = true,
-                        textStyle = typo.body.copy(color = colors.labelPrimary),
-                        cursorBrush = SolidColor(colors.systemBlue),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .onFocusChanged { state ->
-                                if (state.isFocused && !uiState.isSearchActive) {
-                                    onSetActive(true)
-                                }
-                            },
+                        textStyle = typo.callout.copy(color = colors.labelPrimary),
+                        cursorBrush = SolidColor(colors.accentPink),
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                AnimatedVisibility(
-                    visible = uiState.searchQuery.isNotEmpty(),
-                    enter = fadeIn(tween(130)),
-                    exit = fadeOut(tween(100)),
-                ) {
-                    ClassicalPressIconButton(onClick = { onQueryChange("") }, modifier = Modifier.size(32.dp)) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_clear),
-                            contentDescription = "Clear",
-                            tint = colors.labelSecondary,
-                            modifier = Modifier.size(18.dp),
+                if (uiState.searchQuery.isNotEmpty()) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_clear),
+                        contentDescription = "Clear",
+                        tint = colors.labelSecondary,
+                        modifier = Modifier
+                            .size(20.dp)
+                            .clickable { onQueryChange("") },
+                    )
+                }
+            }
+        }
+
+        // Apple Music | Your Library segmented tab bar (1000150669.png)
+        if (showResults) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 2.dp),
+            ) {
+                SearchScope.entries.forEach { scope ->
+                    val selected = uiState.searchScope == scope
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable { onScopeChange(scope) }
+                            .padding(top = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Text(
+                            text = scope.label,
+                            style = typo.subhead.copy(
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            ),
+                            color = if (selected) colors.accentPink else colors.labelSecondary,
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Box(
+                            modifier = Modifier
+                                .width(if (selected) 96.dp else 0.dp)
+                                .height(2.5.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(if (selected) colors.accentPink else Color.Transparent),
                         )
                     }
                 }
             }
-            AnimatedVisibility(
-                visible = uiState.isSearchActive,
-                enter = expandHorizontally(tween(200, easing = FastOutSlowInEasing)) + fadeIn(tween(160)),
-                exit = shrinkHorizontally(tween(180, easing = FastOutSlowInEasing)) + fadeOut(tween(120)),
-            ) {
-                Text(
-                    text = "Cancel",
-                    style = typo.body,
-                    color = colors.accentPink,
-                    modifier = Modifier
-                        .padding(start = 12.dp)
-                        .classicalPressScale(targetScale = 0.95f, haptic = true) {
-                            focusManager.clearFocus()
-                            onQueryChange("")
-                            onSetActive(false)
-                        }
-                        .padding(vertical = 8.dp),
-                )
-            }
+            ClassicalDivider(startIndent = 0.dp)
         }
 
-        val searchBodyMode = when {
-            uiState.isSearchActive && uiState.searchQuery.isBlank() -> 1
-            uiState.searchQuery.isNotBlank() -> 2
-            else -> 0
-        }
-        AnimatedContent(
-            targetState = searchBodyMode,
-            transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
-            modifier = Modifier.weight(1f),
-            label = "searchBodyCrossfade",
-        ) { bodyMode ->
-        if (bodyMode == 1) {
-            // Recently Searched view matching 1000149594 (replaces Browse grid when search bar is active)
-            val recentComposers = recentComposerIds.mapNotNull { id ->
-                uiState.allComposers.find { it.id == id }
-            }
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 160.dp),
-            ) {
-                if (recentComposers.isNotEmpty()) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 176.dp),
+        ) {
+            if (!showResults) {
+                // Idle state: Browse Categories 2-column grid
+                item(key = "search_title_large") {
+                    Text(
+                        text = "Search",
+                        style = typo.largeTitleSerif,
+                        color = colors.labelPrimary,
+                        modifier = Modifier.padding(
+                            horizontal = ClassicalDimens.ScreenSideMargin,
+                            vertical = 6.dp,
+                        ),
+                    )
+                }
+                if (uiState.searchHistory.isNotEmpty()) {
                     item(key = "recent_hdr") {
+                        ClassicalSectionHeading("Recent Searches", showChevron = false)
+                    }
+                    items(uiState.searchHistory.take(5), key = { "hist_$it" }) { hist ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = "Recently Searched",
-                                style = typo.title2BoldSerif,
-                                color = colors.labelPrimary,
-                                modifier = Modifier.weight(1f),
-                            )
-                            Text(
-                                text = "Clear",
-                                style = typo.callout,
-                                color = colors.accentPink,
-                                modifier = Modifier
-                                    .classicalRowPress { recentComposerIds.clear() }
-                                    .padding(vertical = 4.dp, horizontal = 4.dp),
-                            )
-                        }
-                    }
-                    items(recentComposers, key = { "rec_srch_${it.id}" }) { comp ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(72.dp)
-                                .classicalRowPress { onNavigate(ClassicalRoute.ComposerDetail(comp.id)) }
-                                .padding(horizontal = ClassicalDimens.ScreenSideMargin),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            ClassicalArtwork(
-                                palette = comp.artwork,
-                                modifier = Modifier.size(52.dp),
-                                shape = CircleShape,
-                                monogramSizeSp = 17,
-                                isPerson = true,
-                            )
-                            Spacer(Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(comp.name, style = typo.headline, color = colors.labelPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text(comp.role, style = typo.footnote, color = colors.labelSecondary, maxLines = 1)
-                            }
-                            Icon(painterResource(R.drawable.ic_chevron_small), contentDescription = null, tint = colors.labelTertiary)
-                        }
-                        ClassicalDivider(startIndent = 80.dp)
-                    }
-                } else {
-                    item(key = "recent_empty") {
-                        Text(
-                            text = "Search for songs, albums, artists, or playlists.",
-                            style = typo.subhead,
-                            color = colors.labelSecondary,
-                            modifier = Modifier.padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 20.dp),
-                        )
-                    }
-                }
-            }
-        } else if (bodyMode == 2) {
-            val q = uiState.searchQuery.trim().lowercase()
-            val matchedComposers = uiState.allComposers.filter {
-                it.name.lowercase().contains(q) || it.period.lowercase().contains(q)
-            }
-            val matchedWorks = emptyList<com.classical.clone.data.Work>().filter {
-                it.title.lowercase().contains(q) || it.catalogNumber.lowercase().contains(q) || it.composerName.lowercase().contains(q)
-            }
-            val matchedTracks = uiState.allTracks.filter {
-                it.title.lowercase().contains(q) || it.workTitle.lowercase().contains(q) || it.artists.lowercase().contains(q) || it.composerName.lowercase().contains(q)
-            }
-
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 160.dp),
-            ) {
-                if (uiState.isSearchingOnline && uiState.onlineSearchResults.isEmpty()) {
-                    item(key = "srch_online_loading") {
-                        Text(
-                            text = "Searching YouTube Music & Apple Music artwork…",
-                            style = typo.footnote,
-                            color = colors.labelSecondary,
-                            modifier = Modifier.padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 14.dp),
-                        )
-                    }
-                }
-                if (uiState.onlineSearchResults.isNotEmpty()) {
-                    item(key = "srch_online_hdr") { ClassicalSectionHeading("Top Streaming Results", showChevron = false) }
-                    items(uiState.onlineSearchResults, key = { "so_${it.id}" }) { track ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(68.dp)
-                                .classicalRowPress(haptic = true) { onPlayTrack(track) }
-                                .padding(horizontal = ClassicalDimens.ScreenSideMargin),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            ClassicalArtwork(
-                                palette = track.artwork,
-                                modifier = Modifier.size(50.dp),
-                                shape = RoundedCornerShape(6.dp),
-                                monogramSizeSp = 15,
-                            )
-                            Spacer(Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = track.title,
-                                    style = typo.headline,
-                                    color = colors.labelPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = "${track.artists} · ${track.workTitle}",
-                                    style = typo.footnote,
-                                    color = colors.labelSecondary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                        ClassicalDivider(startIndent = 78.dp)
-                    }
-                }
-                if (matchedComposers.isNotEmpty()) {
-                    item(key = "srch_comp_hdr") { ClassicalSectionHeading("Composers", showChevron = false) }
-                    items(matchedComposers, key = { "sc_${it.id}" }) { comp ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(76.dp)
-                                .classicalRowPress {
-                                    if (!recentComposerIds.contains(comp.id)) recentComposerIds.add(0, comp.id)
-                                    onNavigate(ClassicalRoute.ComposerDetail(comp.id))
-                                }
-                                .padding(horizontal = ClassicalDimens.ScreenSideMargin),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            ClassicalArtwork(comp.artwork, modifier = Modifier.size(56.dp), shape = CircleShape, monogramSizeSp = 18, isPerson = true)
-                            Spacer(Modifier.width(10.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(comp.name, style = typo.headline, color = colors.labelPrimary, maxLines = 1)
-                                Text(comp.role, style = typo.footnote, color = colors.labelSecondary, maxLines = 1)
-                            }
-                            Icon(painterResource(R.drawable.ic_chevron_small), contentDescription = null, tint = colors.labelTertiary)
-                        }
-                        ClassicalDivider(startIndent = 82.dp)
-                    }
-                }
-                if (matchedWorks.isNotEmpty()) {
-                    item(key = "srch_work_hdr") { ClassicalSectionHeading("Works", showChevron = false) }
-                    items(matchedWorks, key = { "sw_${it.id}" }) { work ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .classicalRowPress { onNavigate(ClassicalRoute.WorkDetail(work.id)) }
+                                .classicalRowPress { onQueryChange(hist) }
                                 .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(work.composerShort, style = typo.caption2Bold, color = colors.labelSecondary)
-                                Text(work.title, style = typo.headline, color = colors.labelPrimary)
-                                Text(work.catalogNumber, style = typo.footnote, color = colors.labelSecondary)
-                            }
-                            Text(work.recordingsCount.toString(), style = typo.footnote, color = colors.labelSecondary)
-                            Spacer(Modifier.width(6.dp))
-                            Icon(painterResource(R.drawable.ic_chevron_small), contentDescription = null, tint = colors.labelTertiary)
-                        }
-                        ClassicalDivider()
-                    }
-                }
-                if (matchedTracks.isNotEmpty()) {
-                    item(key = "srch_trk_hdr") { ClassicalSectionHeading("Recordings & Movements", showChevron = false) }
-                    items(matchedTracks.take(20), key = { "st_${it.id}" }) { trk ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .classicalRowPress { onPlayTrack(trk) }
-                                .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            ClassicalArtwork(trk.artwork, modifier = Modifier.size(48.dp), shape = RoundedCornerShape(6.dp), monogramSizeSp = 15)
+                            Icon(
+                                painter = painterResource(R.drawable.ic_tab_search),
+                                contentDescription = null,
+                                tint = colors.labelSecondary,
+                                modifier = Modifier.size(16.dp),
+                            )
                             Spacer(Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(trk.title, style = typo.subhead, color = colors.labelPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text("${trk.composerName} · ${trk.artists}", style = typo.footnote, color = colors.labelSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
+                            Text(hist, style = typo.callout, color = colors.labelPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        ClassicalDivider(startIndent = 76.dp)
+                        ClassicalDivider(startIndent = 44.dp)
                     }
                 }
-                if (matchedComposers.isEmpty() && matchedWorks.isEmpty() && matchedTracks.isEmpty()) {
-                    item(key = "srch_empty") {
-                        Text(
-                            text = "No results for \"${uiState.searchQuery}\"",
-                            style = typo.body,
-                            color = colors.labelSecondary,
-                            modifier = Modifier.padding(24.dp),
-                        )
-                    }
+                item(key = "browse_hdr") {
+                    Spacer(Modifier.height(10.dp))
+                    ClassicalSectionHeading("Browse Categories", showChevron = false)
                 }
-            }
-        } else {
-            // Exact 2-column Browse Catalog Grid with minimalist dark gradient + sculptural vector emblems (A2)
-            val rows = ClassicalDemoCatalog.browseCategories.chunked(2)
-            LazyColumn(
-                state = browseListState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    start = ClassicalDimens.ScreenSideMargin,
-                    end = ClassicalDimens.ScreenSideMargin,
-                    top = 6.dp,
-                    bottom = 160.dp,
-                ),
-                verticalArrangement = Arrangement.spacedBy(ClassicalDimens.BrowseGridGutter),
-            ) {
-                items(rows, key = { it.first().id }) { pair ->
+                val rows = ClassicalDemoCatalog.browseCategories.chunked(2)
+                items(rows, key = { pair -> pair.joinToString("_") { it.id } }) { pair ->
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(ClassicalDimens.BrowseGridGutter),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         pair.forEach { cat ->
                             BrowseCategoryCard(
                                 category = cat,
-                                onClick = { onNavigate(ClassicalRoute.BrowseCategoryList(cat.id, cat.title)) },
+                                onClick = { onQueryChange(cat.title) },
                                 modifier = Modifier.weight(1f),
                             )
                         }
                         if (pair.size == 1) Spacer(Modifier.weight(1f))
                     }
                 }
+            } else if (query.length < 2) {
+                // Active search bar with empty/short query: show recent searches
+                if (uiState.searchHistory.isNotEmpty()) {
+                    item(key = "active_recent_hdr") {
+                        Spacer(Modifier.height(8.dp))
+                        ClassicalSectionHeading("Recent Searches", showChevron = false)
+                    }
+                    items(uiState.searchHistory.take(8), key = { "act_hist_$it" }) { hist ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .classicalRowPress { onQueryChange(hist) }
+                                .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_tab_search),
+                                contentDescription = null,
+                                tint = colors.labelSecondary,
+                                modifier = Modifier.size(17.dp),
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Text(hist, style = typo.callout, color = colors.labelPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        ClassicalDivider(startIndent = 44.dp)
+                    }
+                }
+            } else if (isAppleMusic) {
+                // Apple Music Search Tab (1000150669.png): Suggestions -> Artists -> Albums -> Songs
+                if (uiState.searchSuggestions.isNotEmpty()) {
+                    items(uiState.searchSuggestions, key = { "sug_$it" }) { suggestion ->
+                        SearchSuggestionRow(
+                            query = query,
+                            suggestion = suggestion,
+                            onClick = { onQueryChange(suggestion) },
+                        )
+                        ClassicalDivider(startIndent = 50.dp)
+                    }
+                }
+
+                if (uiState.isSearchingOnline &&
+                    uiState.onlineSearchArtists.isEmpty() &&
+                    uiState.onlineSearchAlbums.isEmpty() &&
+                    uiState.onlineSearchResults.isEmpty()
+                ) {
+                    item(key = "searching_spinner") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 32.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.dp,
+                                color = colors.accentPink,
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text("Searching Apple Music…", style = typo.subhead, color = colors.labelSecondary)
+                        }
+                    }
+                }
+
+                // Top Artist hits (circular avatar + "Artist")
+                if (uiState.onlineSearchArtists.isNotEmpty()) {
+                    items(uiState.onlineSearchArtists.take(3), key = { "art_${it.id}" }) { artist ->
+                        AppleSearchArtistRow(
+                            artist = artist,
+                            onClick = { onNavigate(ClassicalRoute.ComposerDetail(artist.id)) },
+                        )
+                        ClassicalDivider(startIndent = 80.dp)
+                    }
+                }
+
+                // Interleaved top songs & albums just like Apple Music search
+                val topSongs = uiState.onlineSearchResults.take(4)
+                items(topSongs, key = { "top_song_${it.id}" }) { track ->
+                    AppleSearchSongRow(
+                        track = track,
+                        isFavorite = uiState.favoriteTrackIds.contains(track.id),
+                        onClick = { onPlayTrack(track) },
+                        onPlayNext = { onPlayNext(track) },
+                        onToggleFavorite = { onToggleFavoriteTrack(track.id) },
+                        onGoToArtist = { onOpenArtistByName(track.artists, track.artwork.uri) },
+                    )
+                    ClassicalDivider(startIndent = 80.dp)
+                }
+
+                if (uiState.onlineSearchAlbums.isNotEmpty()) {
+                    items(uiState.onlineSearchAlbums.take(4), key = { "alb_${it.id}" }) { album ->
+                        AppleSearchAlbumRow(
+                            album = album,
+                            onClick = { onNavigate(ClassicalRoute.RecordingDetail(album.id)) },
+                        )
+                        ClassicalDivider(startIndent = 80.dp)
+                    }
+                }
+
+                val moreSongs = uiState.onlineSearchResults.drop(4)
+                items(moreSongs, key = { "more_song_${it.id}" }) { track ->
+                    AppleSearchSongRow(
+                        track = track,
+                        isFavorite = uiState.favoriteTrackIds.contains(track.id),
+                        onClick = { onPlayTrack(track) },
+                        onPlayNext = { onPlayNext(track) },
+                        onToggleFavorite = { onToggleFavoriteTrack(track.id) },
+                        onGoToArtist = { onOpenArtistByName(track.artists, track.artwork.uri) },
+                    )
+                    ClassicalDivider(startIndent = 80.dp)
+                }
+
+                if (!uiState.isSearchingOnline &&
+                    uiState.onlineSearchArtists.isEmpty() &&
+                    uiState.onlineSearchAlbums.isEmpty() &&
+                    uiState.onlineSearchResults.isEmpty()
+                ) {
+                    item(key = "no_results_am") {
+                        Text(
+                            text = "No results for \"$query\"",
+                            style = typo.callout,
+                            color = colors.labelSecondary,
+                            modifier = Modifier.padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 28.dp),
+                        )
+                    }
+                }
+            } else {
+                // Your Library Tab
+                if (localArtists.isNotEmpty()) {
+                    items(localArtists, key = { "loc_art_${it.id}" }) { artist ->
+                        AppleSearchArtistRow(
+                            artist = artist,
+                            onClick = { onNavigate(ClassicalRoute.ComposerDetail(artist.id)) },
+                        )
+                        ClassicalDivider(startIndent = 80.dp)
+                    }
+                }
+                if (localAlbums.isNotEmpty()) {
+                    items(localAlbums, key = { "loc_alb_${it.id}" }) { album ->
+                        AppleSearchAlbumRow(
+                            album = album,
+                            onClick = { onNavigate(ClassicalRoute.RecordingDetail(album.id)) },
+                        )
+                        ClassicalDivider(startIndent = 80.dp)
+                    }
+                }
+                if (localTracks.isNotEmpty()) {
+                    items(localTracks, key = { "loc_trk_${it.id}" }) { track ->
+                        AppleSearchSongRow(
+                            track = track,
+                            isFavorite = uiState.favoriteTrackIds.contains(track.id),
+                            onClick = { onPlayTrack(track) },
+                            onPlayNext = { onPlayNext(track) },
+                            onToggleFavorite = { onToggleFavoriteTrack(track.id) },
+                            onGoToArtist = { onOpenArtistByName(track.artists, track.artwork.uri) },
+                        )
+                        ClassicalDivider(startIndent = 80.dp)
+                    }
+                }
+                if (localArtists.isEmpty() && localAlbums.isEmpty() && localTracks.isEmpty()) {
+                    item(key = "no_results_lib") {
+                        Text(
+                            text = "No matches in Your Library for \"$query\"",
+                            style = typo.callout,
+                            color = colors.labelSecondary,
+                            modifier = Modifier.padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 28.dp),
+                        )
+                    }
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun SearchSuggestionRow(
+    query: String,
+    suggestion: String,
+    onClick: () -> Unit,
+) {
+    val colors = LocalClassicalColors.current
+    val typo = LocalClassicalTypography.current
+    val styled = remember(query, suggestion) {
+        buildAnnotatedString {
+            val idx = suggestion.indexOf(query, ignoreCase = true)
+            if (idx >= 0) {
+                if (idx > 0) {
+                    withStyle(SpanStyle(color = colors.labelSecondary)) {
+                        append(suggestion.substring(0, idx))
+                    }
+                }
+                withStyle(SpanStyle(color = colors.labelPrimary, fontWeight = FontWeight.SemiBold)) {
+                    append(suggestion.substring(idx, idx + query.length))
+                }
+                if (idx + query.length < suggestion.length) {
+                    withStyle(SpanStyle(color = colors.labelSecondary)) {
+                        append(suggestion.substring(idx + query.length))
+                    }
+                }
+            } else {
+                withStyle(SpanStyle(color = colors.labelPrimary)) {
+                    append(suggestion)
+                }
+            }
+        }
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .classicalRowPress { onClick() }
+            .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_tab_search),
+            contentDescription = null,
+            tint = colors.labelPrimary,
+            modifier = Modifier.size(18.dp),
+        )
+        Spacer(Modifier.width(14.dp))
+        Text(
+            text = styled,
+            style = typo.callout,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun AppleSearchArtistRow(
+    artist: Composer,
+    onClick: () -> Unit,
+) {
+    val colors = LocalClassicalColors.current
+    val typo = LocalClassicalTypography.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .classicalRowPress { onClick() }
+            .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ClassicalArtwork(
+            palette = artist.artwork,
+            modifier = Modifier.size(52.dp),
+            shape = CircleShape,
+            monogramSizeSp = 17,
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = artist.name,
+                style = typo.headline,
+                color = colors.labelPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = "Artist",
+                style = typo.footnote,
+                color = colors.labelSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Icon(
+            painter = painterResource(R.drawable.ic_chevron_small),
+            contentDescription = null,
+            tint = colors.labelTertiary,
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}
+
+@Composable
+private fun AppleSearchAlbumRow(
+    album: Recording,
+    onClick: () -> Unit,
+) {
+    val colors = LocalClassicalColors.current
+    val typo = LocalClassicalTypography.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .classicalRowPress { onClick() }
+            .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ClassicalArtwork(
+            palette = album.artwork,
+            modifier = Modifier.size(52.dp),
+            shape = RoundedCornerShape(7.dp),
+            monogramSizeSp = 16,
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = album.title,
+                style = typo.headline,
+                color = colors.labelPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = "Album · ${album.artists}",
+                style = typo.footnote,
+                color = colors.labelSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Icon(
+            painter = painterResource(R.drawable.ic_chevron_small),
+            contentDescription = null,
+            tint = colors.labelTertiary,
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}
+
+@Composable
+private fun AppleSearchSongRow(
+    track: MovementTrack,
+    isFavorite: Boolean,
+    onClick: () -> Unit,
+    onPlayNext: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    onGoToArtist: () -> Unit,
+) {
+    val colors = LocalClassicalColors.current
+    val typo = LocalClassicalTypography.current
+    var showMenu by remember { mutableStateOf(false) }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .classicalRowPress { onClick() }
+            .padding(start = ClassicalDimens.ScreenSideMargin, end = 4.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ClassicalArtwork(
+            palette = track.artwork,
+            modifier = Modifier.size(52.dp),
+            shape = RoundedCornerShape(7.dp),
+            monogramSizeSp = 16,
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = track.title,
+                style = typo.headline,
+                color = colors.labelPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = "Song · ${track.artists}",
+                style = typo.footnote,
+                color = colors.labelSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Box {
+            ClassicalPressIconButton(onClick = { showMenu = true }, modifier = Modifier.size(44.dp)) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_more),
+                    contentDescription = "More options",
+                    tint = colors.labelSecondary,
+                )
+            }
+            DropdownMenu(
+                expanded = showMenu,
+                onDismissRequest = { showMenu = false },
+                containerColor = colors.surfaceElevated,
+            ) {
+                DropdownMenuItem(
+                    text = { Text("Play Next", style = typo.body, color = colors.labelPrimary) },
+                    trailingIcon = { ClassicalMenuIcon(R.drawable.ic_play_next) },
+                    onClick = { showMenu = false; onPlayNext() },
+                )
+                DropdownMenuItem(
+                    text = { Text("Go to Artist", style = typo.body, color = colors.labelPrimary) },
+                    trailingIcon = { ClassicalMenuIcon(R.drawable.ic_composers_small) },
+                    onClick = { showMenu = false; onGoToArtist() },
+                )
+                DropdownMenuItem(
+                    text = { Text(if (isFavorite) "Undo Favorite" else "Favorite", style = typo.body, color = colors.labelPrimary) },
+                    trailingIcon = {
+                        ClassicalMenuIcon(
+                            if (isFavorite) R.drawable.ic_favorite_fill else R.drawable.ic_favorite_empty,
+                            tint = if (isFavorite) colors.accentPink else colors.labelPrimary,
+                        )
+                    },
+                    onClick = { showMenu = false; onToggleFavorite() },
+                )
+            }
         }
     }
 }
@@ -468,156 +726,35 @@ private fun BrowseCategoryCard(
     modifier: Modifier = Modifier,
 ) {
     val typo = LocalClassicalTypography.current
-    val basePrimary = category.palette.primary
-    val baseSecondary = category.palette.secondary
-    val emblemIcon = when (category.id) {
-        "composers" -> R.drawable.ic_composers_small
-        "periods" -> R.drawable.ic_works_small
-        "genres" -> R.drawable.ic_recordings_small
-        "conductors" -> R.drawable.ic_artists_small
-        "ensembles" -> R.drawable.ic_people_group_placeholder
-        "instruments" -> R.drawable.ic_tracks_small
-        "playlists" -> R.drawable.ic_playlists_small
-        else -> R.drawable.ic_albums_small
-    }
-
+    val (pressScale, pressMod) = classicalPressScale(targetScale = ClassicalMotion.CardPressScale, onClick = onClick)
     Box(
         modifier = modifier
-            .height(106.dp)
-            .classicalPressScale(ClassicalMotion.PressScaleCard, onClick = onClick)
-            .clip(RoundedCornerShape(ClassicalDimens.CornerRadiusL))
+            .height(104.dp)
+            .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
+            .clip(RoundedCornerShape(12.dp))
             .background(
                 Brush.linearGradient(
-                    colors = listOf(
-                        Color(
-                            red = basePrimary.red * 0.42f + 0.06f,
-                            green = basePrimary.green * 0.42f + 0.06f,
-                            blue = basePrimary.blue * 0.42f + 0.07f,
-                            alpha = 1f,
-                        ),
-                        Color(
-                            red = baseSecondary.red * 0.30f + 0.04f,
-                            green = baseSecondary.green * 0.30f + 0.04f,
-                            blue = baseSecondary.blue * 0.30f + 0.05f,
-                            alpha = 1f,
-                        ),
-                    ),
+                    colors = listOf(category.palette.primary, category.palette.secondary),
                 ),
-            ),
+            )
+            .then(pressMod)
+            .padding(14.dp),
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val cx = size.width * 0.82f
-            val cy = size.height * 0.36f
             drawCircle(
-                color = Color.White.copy(alpha = 0.07f),
-                radius = size.height * 0.56f,
-                center = Offset(cx, cy),
-                style = Stroke(width = 1.5.dp.toPx()),
-            )
-            drawCircle(
-                color = Color.White.copy(alpha = 0.05f),
-                radius = size.height * 0.36f,
-                center = Offset(cx, cy),
+                color = category.palette.accent.copy(alpha = 0.16f),
+                radius = size.minDimension * 0.65f,
+                center = Offset(size.width * 0.88f, size.height * 0.25f),
+                style = Stroke(width = 2.dp.toPx()),
             )
         }
-        Icon(
-            painter = painterResource(emblemIcon),
-            contentDescription = null,
-            tint = Color.White.copy(alpha = 0.28f),
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = 12.dp, end = 14.dp)
-                .size(36.dp),
-        )
         Text(
             text = category.title,
-            style = typo.headlineBold,
+            style = typo.headline,
             color = Color.White,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+            modifier = Modifier.align(Alignment.BottomStart),
         )
-    }
-}
-
-@Composable
-fun BrowseCategoryListScreen(
-    categoryId: String,
-    title: String,
-    uiState: AppUiState,
-    onBack: () -> Unit,
-    onNavigate: (ClassicalRoute) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = LocalClassicalColors.current
-    val typo = LocalClassicalTypography.current
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(colors.background)
-            .statusBarsPadding(),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(56.dp)
-                .padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ClassicalPressIconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back", tint = colors.labelPrimary)
-            }
-            Text(title, style = typo.title3, color = colors.labelPrimary)
-        }
-        ClassicalDivider(startIndent = 0.dp)
-
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 160.dp),
-        ) {
-            if (categoryId == "composers") {
-                items(uiState.allComposers, key = { it.id }) { comp ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(76.dp)
-                            .classicalRowPress { onNavigate(ClassicalRoute.ComposerDetail(comp.id)) }
-                            .padding(horizontal = ClassicalDimens.ScreenSideMargin),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ClassicalArtwork(comp.artwork, modifier = Modifier.size(56.dp), shape = CircleShape, monogramSizeSp = 18, isPerson = true)
-                        Spacer(Modifier.width(10.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(comp.name, style = typo.headline, color = colors.labelPrimary)
-                            Text(comp.role, style = typo.footnote, color = colors.labelSecondary)
-                        }
-                        Icon(painterResource(R.drawable.ic_chevron_small), contentDescription = null, tint = colors.labelTertiary)
-                    }
-                    ClassicalDivider(startIndent = 82.dp)
-                }
-            } else {
-                items(uiState.allRecordings, key = { it.id }) { rec ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(80.dp)
-                            .classicalRowPress { onNavigate(ClassicalRoute.RecordingDetail(rec.id)) }
-                            .padding(horizontal = ClassicalDimens.ScreenSideMargin),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ClassicalArtwork(rec.artwork, modifier = Modifier.size(56.dp), shape = RoundedCornerShape(8.dp), monogramSizeSp = 18)
-                        Spacer(Modifier.width(10.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(rec.title, style = typo.headline, color = colors.labelPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("${rec.composerName} · ${rec.artists}", style = typo.footnote, color = colors.labelSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        Icon(painterResource(R.drawable.ic_chevron_small), contentDescription = null, tint = colors.labelTertiary)
-                    }
-                    ClassicalDivider(startIndent = 82.dp)
-                }
-            }
-        }
     }
 }

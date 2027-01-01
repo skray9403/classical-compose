@@ -51,6 +51,39 @@ data class AppleAlbumTrack(
  * Provides live Apple Music Top Charts (Songs + Albums), full album tracklists,
  * and strict verified 1000x1000 artwork enrichment backed by Room cache.
  */
+
+data class AppleArtistSummary(
+    val id: String,
+    val name: String,
+    val genre: String,
+    val artworkUrl: String?,
+)
+
+data class AppleAlbumSummary(
+    val id: String,
+    val title: String,
+    val artistName: String,
+    val artistId: String,
+    val year: Int,
+    val artworkUrl: String?,
+    val trackCount: Int,
+)
+
+data class AppleCatalogSearchResult(
+    val artists: List<AppleArtistSummary> = emptyList(),
+    val albums: List<AppleAlbumSummary> = emptyList(),
+    val suggestions: List<String> = emptyList(),
+)
+
+data class AppleArtistDetailResult(
+    val artistId: String,
+    val name: String,
+    val genre: String,
+    val artworkUrl: String?,
+    val topSongs: List<AppleAlbumTrack> = emptyList(),
+    val albums: List<AppleAlbumSummary> = emptyList(),
+)
+
 class AppleMusicMetadataClient(private val dao: ClassicalDao) {
 
     private val client = OkHttpClient.Builder()
@@ -260,4 +293,191 @@ class AppleMusicMetadataClient(private val dao: ClassicalDao) {
 
         return titleOk && artistOk
     }
+
+    suspend fun searchCatalog(query: String): AppleCatalogSearchResult = withContext(Dispatchers.IO) {
+        val trimmed = query.trim()
+        if (trimmed.length < 2) return@withContext AppleCatalogSearchResult()
+        val country = Locale.getDefault().country.ifBlank { "US" }
+
+        val artists = runCatching {
+            val url = "https://itunes.apple.com/search".toHttpUrl().newBuilder()
+                .addQueryParameter("term", trimmed)
+                .addQueryParameter("entity", "musicArtist")
+                .addQueryParameter("limit", "4")
+                .addQueryParameter("country", country)
+                .build()
+            client.newCall(Request.Builder().url(url).build()).execute().use { resp ->
+                if (!resp.isSuccessful) return@use emptyList()
+                val arr = JSONObject(resp.body?.string().orEmpty()).optJSONArray("results") ?: return@use emptyList()
+                (0 until arr.length()).mapNotNull { i ->
+                    val o = arr.optJSONObject(i) ?: return@mapNotNull null
+                    val id = o.optLong("artistId", 0L).takeIf { it > 0L }?.toString() ?: return@mapNotNull null
+                    val name = o.optString("artistName", "").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    val genre = o.optString("primaryGenreName", "Artist").ifBlank { "Artist" }
+                    AppleArtistSummary(id = id, name = name, genre = genre, artworkUrl = null)
+                }
+            }
+        }.getOrElse { emptyList() }
+
+        val albums = runCatching {
+            val url = "https://itunes.apple.com/search".toHttpUrl().newBuilder()
+                .addQueryParameter("term", trimmed)
+                .addQueryParameter("entity", "album")
+                .addQueryParameter("limit", "8")
+                .addQueryParameter("country", country)
+                .build()
+            client.newCall(Request.Builder().url(url).build()).execute().use { resp ->
+                if (!resp.isSuccessful) return@use emptyList()
+                val arr = JSONObject(resp.body?.string().orEmpty()).optJSONArray("results") ?: return@use emptyList()
+                (0 until arr.length()).mapNotNull { i ->
+                    val o = arr.optJSONObject(i) ?: return@mapNotNull null
+                    val id = o.optLong("collectionId", 0L).takeIf { it > 0L }?.toString() ?: return@mapNotNull null
+                    val title = o.optString("collectionName", "").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    val artistName = o.optString("artistName", "Unknown Artist").ifBlank { "Unknown Artist" }
+                    val artistId = o.optLong("artistId", 0L).takeIf { it > 0L }?.toString() ?: "name_${artistName.lowercase(Locale.ROOT).hashCode()}"
+                    val year = o.optString("releaseDate", "").take(4).toIntOrNull() ?: 2024
+                    val art = upgradeArtwork(o.optString("artworkUrl100", ""))
+                    val count = o.optInt("trackCount", 0)
+                    AppleAlbumSummary(id, title, artistName, artistId, year, art, count)
+                }
+            }
+        }.getOrElse { emptyList() }
+
+        // Hydrate artist avatars from matching album art or quick top-album lookup
+        val hydratedArtists = artists.mapIndexed { idx, artist ->
+            val fromAlbums = albums.firstOrNull {
+                it.artistId == artist.id || it.artistName.equals(artist.name, ignoreCase = true)
+            }?.artworkUrl
+            val art = fromAlbums ?: if (idx < 3) {
+                runCatching {
+                    val lookupUrl = "https://itunes.apple.com/lookup".toHttpUrl().newBuilder()
+                        .addQueryParameter("id", artist.id)
+                        .addQueryParameter("entity", "album")
+                        .addQueryParameter("limit", "1")
+                        .addQueryParameter("country", country)
+                        .build()
+                    client.newCall(Request.Builder().url(lookupUrl).build()).execute().use { resp ->
+                        if (!resp.isSuccessful) return@use null
+                        val arr = JSONObject(resp.body?.string().orEmpty()).optJSONArray("results") ?: return@use null
+                        (0 until arr.length()).firstNotNullOfOrNull { i ->
+                            val o = arr.optJSONObject(i) ?: return@firstNotNullOfOrNull null
+                            if (o.optString("wrapperType") == "collection") {
+                                upgradeArtwork(o.optString("artworkUrl100", ""))
+                            } else null
+                        }
+                    }
+                }.getOrNull()
+            } else null
+            artist.copy(artworkUrl = art)
+        }
+
+        val suggestions = buildList {
+            hydratedArtists.forEach { add(it.name) }
+            albums.take(4).forEach { add(it.title) }
+        }
+            .map { it.trim() }
+            .filter { it.isNotBlank() && !it.equals(trimmed, ignoreCase = true) }
+            .distinctBy { it.lowercase(Locale.ROOT) }
+            .take(4)
+
+        AppleCatalogSearchResult(
+            artists = hydratedArtists,
+            albums = albums,
+            suggestions = suggestions,
+        )
+    }
+
+    suspend fun fetchArtistDetail(artistId: String, artistName: String): AppleArtistDetailResult? = withContext(Dispatchers.IO) {
+        val country = Locale.getDefault().country.ifBlank { "US" }
+        val numericId = artistId.removePrefix("am_artist_").takeIf { it.isNotBlank() && it.all(Char::isDigit) }
+
+        val resolvedId = numericId ?: runCatching {
+            val url = "https://itunes.apple.com/search".toHttpUrl().newBuilder()
+                .addQueryParameter("term", artistName.trim())
+                .addQueryParameter("entity", "musicArtist")
+                .addQueryParameter("limit", "3")
+                .addQueryParameter("country", country)
+                .build()
+            client.newCall(Request.Builder().url(url).build()).execute().use { resp ->
+                if (!resp.isSuccessful) return@use null
+                val arr = JSONObject(resp.body?.string().orEmpty()).optJSONArray("results") ?: return@use null
+                (0 until arr.length()).firstNotNullOfOrNull { i ->
+                    val o = arr.optJSONObject(i) ?: return@firstNotNullOfOrNull null
+                    val id = o.optLong("artistId", 0L).takeIf { it > 0L }?.toString()
+                    val name = o.optString("artistName", "")
+                    if (id != null && (name.equals(artistName, ignoreCase = true) || i == 0)) id else null
+                }
+            }
+        }.getOrNull() ?: return@withContext null
+
+        val songs = runCatching {
+            val url = "https://itunes.apple.com/lookup".toHttpUrl().newBuilder()
+                .addQueryParameter("id", resolvedId)
+                .addQueryParameter("entity", "song")
+                .addQueryParameter("limit", "20")
+                .addQueryParameter("country", country)
+                .build()
+            client.newCall(Request.Builder().url(url).build()).execute().use { resp ->
+                if (!resp.isSuccessful) return@use emptyList()
+                val arr = JSONObject(resp.body?.string().orEmpty()).optJSONArray("results") ?: return@use emptyList()
+                (0 until arr.length()).mapNotNull { i ->
+                    val obj = arr.optJSONObject(i) ?: return@mapNotNull null
+                    if (obj.optString("wrapperType") != "track") return@mapNotNull null
+                    val name = obj.optString("trackName", "").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    val artist = obj.optString("artistName", artistName).ifBlank { artistName }
+                    val album = obj.optString("collectionName", "").ifBlank { "Single" }
+                    val dur = obj.optLong("trackTimeMillis", 200_000L).coerceAtLeast(30_000L)
+                    AppleAlbumTrack(
+                        title = name,
+                        artist = artist,
+                        album = album,
+                        durationMs = dur,
+                        artworkUrl = upgradeArtwork(obj.optString("artworkUrl100", "")),
+                    )
+                }
+            }
+        }.getOrElse { emptyList() }
+
+        var canonicalName = artistName
+        var genre = "Artist"
+        val albums = runCatching {
+            val url = "https://itunes.apple.com/lookup".toHttpUrl().newBuilder()
+                .addQueryParameter("id", resolvedId)
+                .addQueryParameter("entity", "album")
+                .addQueryParameter("limit", "15")
+                .addQueryParameter("country", country)
+                .build()
+            client.newCall(Request.Builder().url(url).build()).execute().use { resp ->
+                if (!resp.isSuccessful) return@use emptyList()
+                val arr = JSONObject(resp.body?.string().orEmpty()).optJSONArray("results") ?: return@use emptyList()
+                (0 until arr.length()).mapNotNull { i ->
+                    val o = arr.optJSONObject(i) ?: return@mapNotNull null
+                    if (o.optString("wrapperType") == "artist") {
+                        canonicalName = o.optString("artistName", canonicalName).ifBlank { canonicalName }
+                        genre = o.optString("primaryGenreName", genre).ifBlank { genre }
+                        return@mapNotNull null
+                    }
+                    if (o.optString("wrapperType") != "collection") return@mapNotNull null
+                    val id = o.optLong("collectionId", 0L).takeIf { it > 0L }?.toString() ?: return@mapNotNull null
+                    val title = o.optString("collectionName", "").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                    val aName = o.optString("artistName", canonicalName).ifBlank { canonicalName }
+                    val year = o.optString("releaseDate", "").take(4).toIntOrNull() ?: 2024
+                    val art = upgradeArtwork(o.optString("artworkUrl100", ""))
+                    val count = o.optInt("trackCount", 0)
+                    AppleAlbumSummary(id, title, aName, resolvedId, year, art, count)
+                }
+            }
+        }.getOrElse { emptyList() }
+
+        val heroArt = albums.firstOrNull()?.artworkUrl ?: songs.firstOrNull()?.artworkUrl
+        AppleArtistDetailResult(
+            artistId = "am_artist_$resolvedId",
+            name = canonicalName,
+            genre = genre,
+            artworkUrl = heroArt,
+            topSongs = songs,
+            albums = albums,
+        )
+    }
+
 }

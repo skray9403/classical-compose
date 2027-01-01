@@ -1,5 +1,6 @@
 package com.classical.clone.data.lyrics
 
+import com.classical.clone.data.remote.AppleMotionPosterClient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -18,17 +19,22 @@ import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.math.abs
 
 /**
- * Ported directly from Laya (https://github.com/impin2rex/Laya, GPL-3.0):
- * Races LyricsPlus v2 syllable-synced mirrors (Apple Music / Musixmatch / QQ Music) in parallel
- * with LRCLIB synced LRC fallback, cancelling losing OkHttp sockets immediately on first win.
+ * Apple Music-first lyrics engine (ported from Laya's PaxSenix + LyricsPlus + LRCLIB):
+ *  1. Priority #1: Genuine Apple Music TTML syllable-synced lyrics via PaxSenix Apple Music endpoint.
+ *  2. Priority #2: LyricsPlus v2 mirrors explicitly requesting Apple Music source first.
+ *  3. Priority #3: LRCLIB synced LRC fallback.
+ * All sources are sanitized to strip leading songwriter/producer credit lines (e.g. QQ/NetEase
+ * "Max Martin/Shellback/Taylor Swift") and validated against truncated stubs.
  */
 object LyricsRepository {
+    private const val PAXSENIX_APPLE_LYRICS = "https://lyrics.paxsenix.org/apple-music/lyrics"
     private val LYRICS_PLUS_MIRRORS = listOf(
         "https://lyricsplus.atomix.one",
         "https://lyricsplus.binimum.org",
@@ -38,9 +44,13 @@ object LyricsRepository {
         "https://lyrics-plus-backend.vercel.app",
     )
     private const val LRCLIB_BASE = "https://lrclib.net/api"
-    private const val USER_AGENT = "ClassicalCompose/1.0 (Android; Laya Lyrics Engine)"
+    private const val USER_AGENT = "ClassicalCompose/1.0 (Android; Apple Music Lyrics Engine)"
 
     private val lrcStamp = Regex("""\[(\d{1,2}):(\d{2})(?:[.:](\d{2,3}))?]""")
+    private val creditPrefixRegex = Regex(
+        """^\s*(written\s+by|composed\s+by|produced\s+by|lyrics\s+by|music\s+by|songwriters?|composers?|lyricists?|producers?|arrangers?|vocals?|mixed\s+by|mastered\s+by|作词|作曲|编曲|制作人|词|曲)\s*[:：/\-]""",
+        RegexOption.IGNORE_CASE,
+    )
     private val cache = ConcurrentHashMap<String, LyricsFetchResult>()
 
     @Volatile
@@ -48,7 +58,7 @@ object LyricsRepository {
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(4, TimeUnit.SECONDS)
-        .readTimeout(5, TimeUnit.SECONDS)
+        .readTimeout(6, TimeUnit.SECONDS)
         .followRedirects(true)
         .build()
 
@@ -60,37 +70,160 @@ object LyricsRepository {
     ): LyricsFetchResult? = withContext(Dispatchers.IO) {
         val cleanTitle = cleanQuery(title)
         val cleanArtist = cleanQuery(artist)
-        val key = "${cleanTitle.lowercase()}|${cleanArtist.lowercase()}"
+        val key = "${cleanTitle.lowercase(Locale.ROOT)}|${cleanArtist.lowercase(Locale.ROOT)}"
         cache[key]?.let { return@withContext it }
 
         coroutineScope {
+            val appleDeferred = async { fetchAppleMusicTtml(cleanTitle, cleanArtist, album, durationMs) }
             val plusDeferred = async { fetchLyricsPlusRace(cleanTitle, cleanArtist, album, durationMs) }
             val lrcDeferred = async { fetchLrcLib(cleanTitle, cleanArtist, durationMs) }
 
-            // Give syllable-synced LyricsPlus up to 2.2s to win; otherwise use synced LRCLIB immediately
-            val plusResult = withTimeoutOrNull(2_200L) { plusDeferred.await() }
+            // Priority 1: Give genuine Apple Music TTML up to 2.8s to win!
+            val appleResult = withTimeoutOrNull(2_800L) { appleDeferred.await() }
+            if (appleResult != null) {
+                plusDeferred.cancel()
+                lrcDeferred.cancel()
+                cache[key] = appleResult
+                return@coroutineScope appleResult
+            }
+
+            // Priority 2: LyricsPlus (preferring Apple Music source) up to 2.0s
+            val plusResult = withTimeoutOrNull(2_000L) { plusDeferred.await() }
             if (plusResult != null) {
+                appleDeferred.cancel()
                 lrcDeferred.cancel()
                 cache[key] = plusResult
                 return@coroutineScope plusResult
             }
 
+            // Priority 3: LRCLIB synced fallback
             val lrcResult = lrcDeferred.await()
             if (lrcResult != null) {
+                appleDeferred.cancel()
                 plusDeferred.cancel()
                 cache[key] = lrcResult
                 return@coroutineScope lrcResult
             }
 
-            // If LRCLIB had nothing, allow LyricsPlus remaining time up to 3.5s
-            val latePlus = withTimeoutOrNull(3_500L) { plusDeferred.await() }
+            // Last chance: allow slow Apple Music / LyricsPlus response
+            val lateApple = withTimeoutOrNull(2_200L) { appleDeferred.await() }
+            if (lateApple != null) {
+                plusDeferred.cancel()
+                cache[key] = lateApple
+                return@coroutineScope lateApple
+            }
+            val latePlus = withTimeoutOrNull(2_000L) { plusDeferred.await() }
             if (latePlus != null) {
                 cache[key] = latePlus
                 return@coroutineScope latePlus
             }
+            appleDeferred.cancel()
             plusDeferred.cancel()
             null
         }
+    }
+
+    private suspend fun fetchAppleMusicTtml(
+        title: String,
+        artist: String,
+        album: String?,
+        durationMs: Long,
+    ): LyricsFetchResult? {
+        val appleId = AppleMotionPosterClient.findAppleSongId(title, artist, album) ?: return null
+        val url = PAXSENIX_APPLE_LYRICS.toHttpUrl().newBuilder()
+            .addQueryParameter("id", appleId)
+            .addQueryParameter("ttml", "true")
+            .build()
+            .toString()
+        val body = httpGetCancellable(url) ?: return null
+        val rawLines = parsePaxSenixApplePayload(body)
+        val cleaned = stripCreditHeaderLines(rawLines, title, artist)
+        if (!isValidLyricsMatch(cleaned, durationMs)) return null
+        val isWord = cleaned.any { it.isWordSynced }
+        return LyricsFetchResult(cleaned, "Apple Music", isWord)
+    }
+
+    private fun parsePaxSenixApplePayload(body: String): List<LyricLine> {
+        val trimmed = body.trim()
+        if (trimmed.isEmpty()) return emptyList()
+        if (TtmlParser.looksLikeTtml(trimmed)) {
+            return TtmlParser.parse(trimmed)
+        }
+        return runCatching {
+            val root = JSONObject(trimmed)
+            val ttmlField = listOf("ttmlContent", "ttml", "elrc")
+                .firstNotNullOfOrNull { key ->
+                    root.optString(key, "").takeIf { it.isNotBlank() && TtmlParser.looksLikeTtml(it) }
+                }
+            if (ttmlField != null) {
+                return@runCatching TtmlParser.parse(ttmlField)
+            }
+            val content = root.optJSONArray("content") ?: return@runCatching emptyList()
+            val parsed = mutableListOf<LyricLine>()
+            for (i in 0 until content.length()) {
+                val item = content.optJSONObject(i) ?: continue
+                val start = item.optLong("timestamp", item.optLong("time", -1L))
+                if (start < 0L) continue
+                val endTime = item.optLong("endtime", -1L)
+                val alignEnd = item.optBoolean("oppositeTurn", false)
+                val textArr = item.optJSONArray("text")
+                if (textArr != null && textArr.length() > 0) {
+                    val words = mutableListOf<LyricWord>()
+                    for (j in 0 until textArr.length()) {
+                        val wObj = textArr.optJSONObject(j) ?: continue
+                        val wText = wObj.optString("text", "").trim()
+                        val wStart = wObj.optLong("timestamp", start)
+                        val wEnd = wObj.optLong("endtime", wStart + 250L).coerceAtLeast(wStart)
+                        if (wText.isNotEmpty()) {
+                            words.add(
+                                LyricWord(
+                                    startMs = wStart,
+                                    endMs = wEnd,
+                                    text = wText,
+                                    syllables = listOf(LyricSyllable(wStart, wEnd, 0, wText.length)),
+                                ),
+                            )
+                        }
+                    }
+                    if (words.isNotEmpty()) {
+                        val lStart = minOf(start, words.first().startMs)
+                        val lEnd = maxOf(endTime, words.last().endMs)
+                        parsed.add(
+                            LyricLine(
+                                timeMs = lStart,
+                                endMs = lEnd,
+                                text = words.joinToString(" ") { it.text },
+                                words = words,
+                                alignEnd = alignEnd,
+                            ),
+                        )
+                    }
+                } else {
+                    val plain = item.optString("text", "").trim()
+                    if (plain.isNotEmpty()) {
+                        parsed.add(
+                            LyricLine(
+                                timeMs = start,
+                                endMs = if (endTime > start) endTime else start + 4_000L,
+                                text = plain,
+                                words = emptyList(),
+                                alignEnd = alignEnd,
+                            ),
+                        )
+                    }
+                }
+            }
+            parsed.sortBy { it.timeMs }
+            parsed.mapIndexed { idx, line ->
+                val nextStart = parsed.getOrNull(idx + 1)?.timeMs
+                val resolvedEnd = when {
+                    line.endMs > line.timeMs -> line.endMs
+                    nextStart != null && nextStart > line.timeMs -> nextStart
+                    else -> line.timeMs + 4_500L
+                }
+                line.copy(endMs = resolvedEnd)
+            }
+        }.getOrDefault(emptyList())
     }
 
     private suspend fun fetchLyricsPlusRace(
@@ -147,6 +280,7 @@ object LyricsRepository {
         val url = "$host/v2/lyrics/get".toHttpUrl().newBuilder()
             .addQueryParameter("title", title)
             .addQueryParameter("artist", artist)
+            .addQueryParameter("source", "apple,lyricsplus,musixmatch,spotify")
             .apply {
                 val sec = durationMs / 1000L
                 if (sec > 0) addQueryParameter("duration", sec.toString())
@@ -154,10 +288,19 @@ object LyricsRepository {
             }
             .build()
         val body = httpGetCancellable(url.toString()) ?: return null
-        val lines = parseLyricsPlusV2(body)
+        val rawLines = parseLyricsPlusV2(body)
+        val lines = stripCreditHeaderLines(rawLines, title, artist)
         if (!isValidLyricsMatch(lines, durationMs)) return null
         val isWord = lines.any { it.isWordSynced }
-        return LyricsFetchResult(lines, if (isWord) "Apple Music" else "LyricsPlus", isWord)
+        val sourceLabel = runCatching {
+            val src = JSONObject(body).optJSONObject("metadata")?.optString("source", "").orEmpty()
+            when {
+                src.contains("apple", ignoreCase = true) -> "Apple Music"
+                isWord -> "Apple Music"
+                else -> "LyricsPlus"
+            }
+        }.getOrElse { if (isWord) "Apple Music" else "LyricsPlus" }
+        return LyricsFetchResult(lines, sourceLabel, isWord)
     }
 
     private fun parseLyricsPlusV2(body: String): List<LyricLine> = runCatching {
@@ -303,7 +446,7 @@ object LyricsRepository {
             bestLrc
         } ?: return null
 
-        val lines = parseLrc(syncedLrc)
+        val lines = stripCreditHeaderLines(parseLrc(syncedLrc), title, artist)
         return if (lines.isEmpty()) null else LyricsFetchResult(lines, "LRCLIB", false)
     }
 
@@ -330,6 +473,44 @@ object LyricsRepository {
         }
     }
 
+    /**
+     * Strips QQ Music / NetEase songwriter credit headers that sometimes appear as line 1-3
+     * (e.g. "Max Martin/Shellback/Taylor Swift", "Written by ...", "The Fate of Ophelia - Taylor Swift").
+     */
+    internal fun stripCreditHeaderLines(
+        lines: List<LyricLine>,
+        title: String,
+        artist: String,
+    ): List<LyricLine> {
+        if (lines.size <= 2) return lines
+        val normTitle = title.trim().lowercase(Locale.ROOT)
+        val normArtist = artist.trim().lowercase(Locale.ROOT)
+        var dropCount = 0
+        for (i in 0 until minOf(4, lines.size - 1)) {
+            val line = lines[i]
+            if (line.timeMs > 18_000L) break
+            val txt = line.text.trim()
+            val lower = txt.lowercase(Locale.ROOT)
+            val isExplicitCredit = creditPrefixRegex.containsMatchIn(txt)
+            val isSlashCredits = txt.contains("/") &&
+                txt.split("/").map { it.trim() }.filter { it.isNotEmpty() }.let { parts ->
+                    parts.size >= 2 && parts.all { p -> p.split(" ").size <= 4 }
+                } &&
+                (normArtist.isNotBlank() && lower.contains(normArtist.substringBefore(",").trim()) ||
+                    txt.split("/").count { it.trim().firstOrNull()?.isUpperCase() == true } >= 2)
+            val isTitleArtistEcho = line.timeMs <= 5_000L &&
+                normTitle.length >= 3 && normArtist.length >= 3 &&
+                lower.contains(normTitle) && lower.contains(normArtist) &&
+                txt.length <= normTitle.length + normArtist.length + 12
+
+            if (isExplicitCredit || isSlashCredits || isTitleArtistEcho) {
+                dropCount = i + 1
+            } else {
+                break
+            }
+        }
+        return if (dropCount > 0) lines.drop(dropCount) else lines
+    }
 
     /**
      * Rejects truncated, stub, or corrupted lyric matches (e.g. a 5-line repetitive stub
@@ -337,7 +518,7 @@ object LyricsRepository {
      */
     internal fun isValidLyricsMatch(lines: List<LyricLine>, durationMs: Long): Boolean {
         if (lines.isEmpty()) return false
-        val normalizedTexts = lines.map { it.text.trim().lowercase() }.filter { it.isNotEmpty() }
+        val normalizedTexts = lines.map { it.text.trim().lowercase(Locale.ROOT) }.filter { it.isNotEmpty() }
         if (normalizedTexts.isEmpty()) return false
 
         // Reject corrupt repetitive stubs where >= 60% of all lines are the exact same phrase

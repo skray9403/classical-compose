@@ -42,6 +42,7 @@ object AppleMotionPosterClient {
         .build()
 
     private val cache = ConcurrentHashMap<String, MotionPosterResult>()
+    private val songIdCache = ConcurrentHashMap<String, String>()
     private val tokenLock = Any()
     private val rejectedTokens = mutableSetOf<String>()
 
@@ -86,6 +87,58 @@ object AppleMotionPosterClient {
 
         cache[key] = resolved
         resolved.takeIf { it.hasAny }
+    }
+
+    /**
+     * Resolves the canonical Apple Music catalog song ID (e.g. for PaxSenix Apple Music TTML lyrics).
+     */
+    suspend fun findAppleSongId(
+        title: String,
+        artist: String,
+        album: String? = null,
+    ): String? = withContext(Dispatchers.IO) {
+        val cleanTitle = title.trim()
+        val cleanArtist = artist.trim()
+        if (cleanTitle.isBlank()) return@withContext null
+
+        val key = "${cleanTitle.lowercase(Locale.ROOT)}|${cleanArtist.lowercase(Locale.ROOT)}"
+        songIdCache[key]?.let { return@withContext it.ifBlank { null } }
+
+        val found = runCatching {
+            val bearer = getWebPlayerToken() ?: return@runCatching null
+            val storefront = Locale.getDefault().country.lowercase(Locale.ROOT)
+                .takeIf { it.length == 2 } ?: "us"
+            val term = buildString {
+                if (cleanArtist.isNotBlank() && !cleanTitle.contains(cleanArtist, ignoreCase = true)) {
+                    append(cleanArtist).append(' ')
+                }
+                append(cleanTitle)
+            }.trim()
+            val searchUrl = "$AMP_BASE/$storefront/search".toHttpUrl().newBuilder()
+                .addQueryParameter("term", term)
+                .addQueryParameter("types", "songs")
+                .addQueryParameter("limit", "10")
+                .addQueryParameter("l", "en-US")
+                .build()
+                .toString()
+            val body = ampGet(searchUrl, bearer) ?: return@runCatching null
+            val hits = JSONObject(body)
+                .optJSONObject("results")
+                ?.optJSONObject("songs")
+                ?.optJSONArray("data") ?: return@runCatching null
+
+            val ranked = mutableListOf<Pair<Int, String>>()
+            for (i in 0 until hits.length()) {
+                val song = hits.optJSONObject(i) ?: continue
+                val id = song.optString("id", "").takeIf { it.isNotBlank() } ?: continue
+                val sc = scoreHit(song, cleanTitle, cleanArtist, album?.trim()) ?: continue
+                if (sc >= 10) ranked.add(sc to id)
+            }
+            ranked.maxByOrNull { it.first }?.second
+        }.getOrNull().orEmpty()
+
+        songIdCache[key] = found
+        found.ifBlank { null }
     }
 
     private fun fetchMotionPoster(
