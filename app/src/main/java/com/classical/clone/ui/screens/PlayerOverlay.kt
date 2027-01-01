@@ -332,8 +332,27 @@ fun ExpandedNowPlayingOverlay(
             }
         }
 
-        // Apple Music-grade real bitmap color extraction (cached per artwork URI, crossfaded smoothly)
-        val extractedPalette = rememberExtractedBackdropPalette(track.artwork)
+        var motionPoster by remember(track.id) { mutableStateOf<MotionPosterResult?>(null) }
+        LaunchedEffect(track.id, animatedArtEnabled) {
+            motionPoster = if (animatedArtEnabled && !track.isLocal) {
+                AppleMotionPosterClient.resolve(
+                    title = track.title,
+                    artist = track.artists.ifBlank { track.composerName },
+                    album = track.workTitle,
+                )
+            } else {
+                null
+            }
+        }
+        val activeHeroVideoUrl = motionPoster?.tallMp4Url ?: motionPoster?.squareMp4Url
+
+        // Extract backdrop colors from the LIVE motion poster's preview frame when available,
+        // so the background always matches the currently visible artwork (never stuck on an old cover).
+        val effectiveBackdropArtwork = remember(track.artwork, motionPoster?.previewFrameUrl) {
+            val preview = motionPoster?.previewFrameUrl
+            if (!preview.isNullOrBlank()) track.artwork.copy(uri = preview) else track.artwork
+        }
+        val extractedPalette = rememberExtractedBackdropPalette(effectiveBackdropArtwork)
         val dominantBgColor by animateColorAsState(
             targetValue = extractedPalette.dominantDeep,
             animationSpec = tween(durationMillis = 550),
@@ -354,20 +373,6 @@ fun ExpandedNowPlayingOverlay(
             animationSpec = tween(durationMillis = 550),
             label = "scrimBottomColor",
         )
-
-        var motionPoster by remember(track.id) { mutableStateOf<MotionPosterResult?>(null) }
-        LaunchedEffect(track.id, animatedArtEnabled) {
-            motionPoster = if (animatedArtEnabled && !track.isLocal) {
-                AppleMotionPosterClient.resolve(
-                    title = track.title,
-                    artist = track.artists.ifBlank { track.composerName },
-                    album = track.workTitle,
-                )
-            } else {
-                null
-            }
-        }
-        val activeHeroVideoUrl = motionPoster?.tallMp4Url ?: motionPoster?.squareMp4Url
 
         // Apple Music adaptive presentation: full-bleed top hero for streamed/editorial tracks when
         // Animated Art is enabled (or when a tall motion poster exists); 1:1 square for classical/local tracks.

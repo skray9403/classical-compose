@@ -187,8 +187,8 @@ private fun AppleMusicArtistDetailScreen(
     val listState = rememberLazyListState()
     val overscrollPx = remember { Animatable(0f) }
     val maxOverscrollPx = with(density) { 170.dp.toPx() }
-    val heroBaseHeightDp = 540.dp
-    val collapseRangePx = with(density) { 390.dp.toPx() }
+    val heroBaseHeightDp = 580.dp
+    val collapseRangePx = with(density) { 430.dp.toPx() }
 
     var artistMotionUrl by remember(composer.id, composer.name) { mutableStateOf<String?>(null) }
     var artistMotionReady by remember(artistMotionUrl) { mutableStateOf(false) }
@@ -376,16 +376,16 @@ private fun AppleMusicArtistDetailScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 315.dp + spacerExtraDp, bottom = 18.dp, start = 20.dp, end = 20.dp),
+                        .padding(top = 350.dp + spacerExtraDp, bottom = 16.dp, start = 20.dp, end = 20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
                         text = composer.name.uppercase(),
                         style = typo.largeTitle.copy(
-                            fontSize = 40.sp,
-                            lineHeight = 42.sp,
+                            fontSize = 46.sp,
+                            lineHeight = 46.sp,
                             fontWeight = FontWeight.Black,
-                            letterSpacing = (-1.0).sp,
+                            letterSpacing = (-1.4).sp,
                         ),
                         color = Color(0xFFDCE1E7),
                         textAlign = TextAlign.Center,
@@ -1469,12 +1469,18 @@ fun RecordingDetailScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .classicalRowPress { onPlayTrackIndex(idx) }
-                        .padding(start = 16.dp, end = 4.dp, top = 11.dp, bottom = 11.dp),
+                        .padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(modifier = Modifier.width(19.dp), contentAlignment = Alignment.CenterStart) {
+                    Box(modifier = Modifier.width(26.dp), contentAlignment = Alignment.CenterStart) {
                         if (isActive) {
                             DancingEqualizerBars(isPlaying = isPlaying, tint = colors.accentPink)
+                        } else {
+                            Text(
+                                text = "${idx + 1}",
+                                style = typo.footnote,
+                                color = colors.labelTertiary,
+                            )
                         }
                     }
                     Column(modifier = Modifier.weight(1f)) {
@@ -1482,10 +1488,10 @@ fun RecordingDetailScreen(
                             text = track.title,
                             style = typo.callout,
                             color = if (isActive) colors.accentPink else colors.labelPrimary,
-                            maxLines = 3,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        Spacer(Modifier.height(2.dp))
+                        Spacer(Modifier.height(1.dp))
                         Text(
                             text = track.artists,
                             style = typo.footnote,
@@ -1501,7 +1507,7 @@ fun RecordingDetailScreen(
                         color = colors.labelSecondary,
                     )
                     Box {
-                        ClassicalPressIconButton(onClick = { showTrackMenu = true }, modifier = Modifier.size(48.dp)) {
+                        ClassicalPressIconButton(onClick = { showTrackMenu = true }, modifier = Modifier.size(40.dp)) {
                             Icon(painterResource(R.drawable.ic_more), contentDescription = "Track options", tint = colors.labelSecondary)
                         }
                         DropdownMenu(

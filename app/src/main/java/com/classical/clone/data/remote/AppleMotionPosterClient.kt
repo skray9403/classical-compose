@@ -15,6 +15,7 @@ import java.util.concurrent.TimeUnit
 data class MotionPosterResult(
     val tallMp4Url: String? = null,
     val squareMp4Url: String? = null,
+    val previewFrameUrl: String? = null,
 ) {
     val hasAny: Boolean get() = !tallMp4Url.isNullOrBlank() || !squareMp4Url.isNullOrBlank()
 }
@@ -365,12 +366,22 @@ object AppleMotionPosterClient {
                 .firstNotNullOfOrNull { k -> asset.optString(k, "").takeIf { it.isNotBlank() } }
         }
 
+        fun previewUrl(key: String): String? {
+            val raw = video.optJSONObject(key)?.optJSONObject("previewFrame")?.optString("url", "")
+                ?.takeIf { it.isNotBlank() } ?: return null
+            return raw.replace("{w}", "600").replace("{h}", "600").replace("{f}", "jpg")
+        }
+
         val tallRaw = link("motionDetailTall") ?: link("motionTallVideo3x4")
         val squareRaw = link("motionDetailSquare") ?: link("motionSquareVideo1x1") ?: link("motionDetailRaw")
         val tallMp4 = tallRaw?.let { flattenHlsToMp4(it) }
         val squareMp4 = squareRaw?.let { flattenHlsToMp4(it) }
         if (tallMp4 == null && squareMp4 == null) return null
-        return MotionPosterResult(tallMp4Url = tallMp4, squareMp4Url = squareMp4)
+        val preview = previewUrl("motionDetailTall")
+            ?: previewUrl("motionTallVideo3x4")
+            ?: previewUrl("motionDetailSquare")
+            ?: previewUrl("motionSquareVideo1x1")
+        return MotionPosterResult(tallMp4Url = tallMp4, squareMp4Url = squareMp4, previewFrameUrl = preview)
     }
 
     private fun flattenHlsToMp4(url: String): String? {

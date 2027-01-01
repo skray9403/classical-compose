@@ -284,7 +284,7 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
             val updatedComposer = composer.copy(
                 name = detail.name.ifBlank { composer.name },
                 eraYears = detail.genre.ifBlank { composer.eraYears },
-                artwork = if (composer.artwork.uri.isNullOrBlank() && !detail.artworkUrl.isNullOrBlank()) {
+                artwork = if (!detail.artworkUrl.isNullOrBlank()) {
                     composer.artwork.copy(uri = detail.artworkUrl)
                 } else composer.artwork,
             )
