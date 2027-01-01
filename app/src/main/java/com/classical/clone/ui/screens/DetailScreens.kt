@@ -205,8 +205,9 @@ private fun AppleMusicArtistDetailScreen(
     val overscrollPx = remember { Animatable(0f) }
     val maxOverscrollPx = with(density) { 170.dp.toPx() }
     val config = LocalConfiguration.current
-    val heroBaseHeightDp = AppleMusicTokens.artistHeroHeight(config.screenHeightDp)
-    val wordmarkTopDp = AppleMusicTokens.artistWordmarkTopPadding(heroBaseHeightDp)
+    // 1:1 Apple Music artist hero: matches 1:1 square editorial portrait width so arms/shoulders are never cropped
+    val heroBaseHeightDp = (config.screenWidthDp * 1.04f).dp.coerceIn(370.dp, 460.dp)
+    val wordmarkTopDp = (heroBaseHeightDp * 0.72f).coerceAtLeast(265.dp)
     val collapseRangePx = with(density) { (heroBaseHeightDp * 0.74f).toPx() }
 
     var artistMotionUrl by remember(composer.id, composer.name) { mutableStateOf<String?>(null) }
@@ -1491,7 +1492,36 @@ private fun AppleMusicAlbumDetailScreen(
     val density = LocalDensity.current
     val config = LocalConfiguration.current
     val posterSize = AppleMusicTokens.albumPosterSize(config.screenWidthDp)
-    val extracted = rememberExtractedBackdropPalette(recording.artwork)
+    var albumMotionPoster by remember(recording.id, uiState.animatedArtEnabled) {
+        mutableStateOf(
+            if (uiState.animatedArtEnabled) {
+                AppleMotionPosterClient.peekCached(
+                    title = recording.tracks.firstOrNull()?.title ?: recording.title,
+                    artist = recording.artists,
+                    album = recording.title,
+                    albumId = recording.id,
+                )
+            } else null,
+        )
+    }
+    LaunchedEffect(recording.id, recording.tracks.size, uiState.animatedArtEnabled) {
+        albumMotionPoster = if (uiState.animatedArtEnabled) {
+            AppleMotionPosterClient.resolve(
+                title = recording.tracks.firstOrNull()?.title ?: recording.title,
+                artist = recording.artists,
+                album = recording.title,
+                albumId = recording.id,
+            )
+        } else null
+    }
+    val albumMotionUrl = albumMotionPoster?.tallMp4Url ?: albumMotionPoster?.squareMp4Url
+    val useFullBleedAlbumMotion = uiState.animatedArtEnabled && !albumMotionUrl.isNullOrBlank()
+    val albumMotionHeroHeightDp = (config.screenWidthDp * 1.32f).dp.coerceIn(480.dp, 580.dp)
+    val effectiveAlbumArt = remember(recording.artwork, albumMotionPoster?.canonicalArtworkUrl) {
+        val canonical = albumMotionPoster?.canonicalArtworkUrl
+        if (!canonical.isNullOrBlank()) recording.artwork.copy(uri = canonical) else recording.artwork
+    }
+    val extracted = rememberExtractedBackdropPalette(effectiveAlbumArt)
     val coverPastPx = with(density) { (AppleMusicTokens.AlbumHeaderTopPadding + posterSize + 36.dp).toPx() }
     val actionRowPastPx = with(density) { (AppleMusicTokens.AlbumHeaderTopPadding + posterSize + 185.dp).toPx() }
 
@@ -1542,6 +1572,58 @@ private fun AppleMusicAlbumDetailScreen(
                 ),
             ),
     ) {
+        // 1:1 Apple Music full-bleed motion hero for albums with editorialVideo (e.g. folklore)
+        if (useFullBleedAlbumMotion) {
+            val heroCollapsePx = with(density) { (albumMotionHeroHeightDp * 0.78f).toPx() }
+            val heroFade = (1f - (scrollPx / heroCollapsePx)).coerceIn(0f, 1f)
+            var albumVideoReady by remember(albumMotionUrl) { mutableStateOf(false) }
+            val albumVeilAlpha by animateFloatAsState(
+                targetValue = if (albumVideoReady) 0f else 1f,
+                animationSpec = tween(durationMillis = AppleMusicTokens.MotionVideoFadeInMs),
+                label = "albumMotionVeilAlpha",
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(albumMotionHeroHeightDp)
+                    .graphicsLayer {
+                        translationY = -scrollPx * 0.30f
+                        alpha = heroFade
+                    },
+            ) {
+                MotionPosterVideo(
+                    videoUrl = albumMotionUrl!!,
+                    isActive = heroFade > 0.12f,
+                    onFirstFrameRendered = { albumVideoReady = it },
+                    modifier = Modifier.fillMaxSize(),
+                )
+                if (albumVeilAlpha > 0.005f) {
+                    ClassicalArtwork(
+                        palette = effectiveAlbumArt,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer { alpha = albumVeilAlpha },
+                        shape = RoundedCornerShape(0.dp),
+                        monogramSizeSp = 64,
+                    )
+                }
+                // Seamless bottom dissolve right behind title, metadata & Shuffle/Play/+ row
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                0.00f to Color.Black.copy(alpha = 0.22f),
+                                0.42f to Color.Transparent,
+                                0.68f to extracted.scrimBottom.copy(alpha = 0.72f),
+                                0.88f to extracted.scrimBottom.copy(alpha = 0.96f),
+                                1.00f to extracted.scrimBottom,
+                            ),
+                        ),
+                )
+            }
+        }
+
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
@@ -1552,18 +1634,25 @@ private fun AppleMusicAlbumDetailScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .statusBarsPadding()
-                        .padding(top = AppleMusicTokens.AlbumHeaderTopPadding, start = 20.dp, end = 20.dp, bottom = 14.dp),
+                        .padding(
+                            top = if (useFullBleedAlbumMotion) (albumMotionHeroHeightDp * 0.56f) else AppleMusicTokens.AlbumHeaderTopPadding,
+                            start = 20.dp,
+                            end = 20.dp,
+                            bottom = 14.dp,
+                        ),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    ClassicalArtwork(
-                        palette = recording.artwork,
-                        modifier = Modifier
-                            .size(posterSize)
-                            .shadow(AppleMusicTokens.AlbumPosterElevation, RoundedCornerShape(AppleMusicTokens.AlbumPosterCornerRadius)),
-                        shape = RoundedCornerShape(AppleMusicTokens.AlbumPosterCornerRadius),
-                        monogramSizeSp = 52,
-                    )
-                    Spacer(Modifier.height(16.dp))
+                    if (!useFullBleedAlbumMotion) {
+                        ClassicalArtwork(
+                            palette = effectiveAlbumArt,
+                            modifier = Modifier
+                                .size(posterSize)
+                                .shadow(AppleMusicTokens.AlbumPosterElevation, RoundedCornerShape(AppleMusicTokens.AlbumPosterCornerRadius)),
+                            shape = RoundedCornerShape(AppleMusicTokens.AlbumPosterCornerRadius),
+                            monogramSizeSp = 52,
+                        )
+                        Spacer(Modifier.height(16.dp))
+                    }
                     Text(
                         text = recording.title,
                         style = typo.title2BoldSerif.copy(
