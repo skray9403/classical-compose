@@ -272,6 +272,7 @@ fun ExpandedNowPlayingOverlay(
     onOpenAlbum: (MovementTrack) -> Unit = {},
     onToggleDownload: (MovementTrack) -> Unit = {},
     onNavigateFromPlayer: (ClassicalRoute) -> Unit,
+    onCanonicalArtworkResolved: (String, String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     val track = playback.currentTrack ?: return
