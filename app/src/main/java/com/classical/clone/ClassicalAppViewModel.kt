@@ -1228,7 +1228,7 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
                     ),
                 )
             }
-            showMessage(if (initialTrack != null) "Added to "$trimmed"" else "Created "$trimmed"")
+            showMessage(if (initialTrack != null) "Added to '$trimmed'" else "Created '$trimmed'")
         }
     }
 
@@ -1237,7 +1237,7 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
         if (trimmed.isEmpty()) return
         viewModelScope.launch(Dispatchers.IO) {
             dao.renameUserPlaylist(playlistId, trimmed)
-            showMessage("Renamed to "$trimmed"")
+            showMessage("Renamed to '$trimmed'")
         }
     }
 
@@ -1268,7 +1268,7 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
                 ),
             )
             dao.touchUserPlaylist(playlistId, artworkUri = track.artwork.uri)
-            showMessage("Added to "$plName"")
+            showMessage("Added to '$plName'")
         }
     }
 

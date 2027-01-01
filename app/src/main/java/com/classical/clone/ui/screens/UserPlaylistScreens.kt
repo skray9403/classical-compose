@@ -273,7 +273,7 @@ fun UserPlaylistDetailScreen(
             onDismissRequest = { showDeleteConfirm = false },
             containerColor = colors.surfaceElevated,
             title = { Text("Delete playlist?", style = typo.headlineBold, color = colors.labelPrimary) },
-            text = { Text(""${playlist.name}" will be removed from your library.", style = typo.body, color = colors.labelSecondary) },
+            text = { Text("'${playlist.name}' will be removed from your library.", style = typo.body, color = colors.labelSecondary) },
             confirmButton = {
                 TextButton(onClick = {
                     showDeleteConfirm = false
