@@ -80,6 +80,12 @@ fun MotionPosterVideo(
     LaunchedEffect(isActive) {
         player.playWhenReady = isActive
         if (isActive) {
+            textureViewRef?.let { tv ->
+                player.setVideoTextureView(tv)
+                if (videoWidth > 0 && videoHeight > 0) {
+                    applyCenterCrop(tv, videoWidth, videoHeight)
+                }
+            }
             if (player.playbackState == Player.STATE_IDLE) {
                 player.prepare()
             } else if (player.playbackState == Player.STATE_ENDED) {

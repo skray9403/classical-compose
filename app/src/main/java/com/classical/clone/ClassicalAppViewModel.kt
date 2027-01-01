@@ -795,7 +795,8 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
                     )
                 }.getOrNull()
                 val canonicalArt = poster?.canonicalArtworkUrl
-                if (!canonicalArt.isNullOrBlank()) {
+                val hasAppleCover = t.artwork.uri?.contains("mzstatic.com", ignoreCase = true) == true
+                if (!canonicalArt.isNullOrBlank() && !hasAppleCover) {
                     playbackController.updateTrackArtwork(t.id, canonicalArt)
                 }
             }

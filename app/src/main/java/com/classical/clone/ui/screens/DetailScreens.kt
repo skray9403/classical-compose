@@ -353,7 +353,14 @@ private fun AppleMusicArtistDetailScreen(
                 animationSpec = tween(durationMillis = AppleMusicTokens.MotionVideoFadeInMs),
                 label = "artistHeroVeilAlpha",
             )
-            // MotionPosterVideo at alpha=1f underneath (zero HWUI deadlock); static portrait veil on top fades cleanly once frame 1 is live
+            // Permanent static portrait base underneath so TextureView scroll/pause/detach can NEVER expose a black void
+            ClassicalArtwork(
+                palette = composer.artwork,
+                modifier = Modifier.fillMaxSize(),
+                shape = RoundedCornerShape(0.dp),
+                monogramSizeSp = 84,
+            )
+            // MotionPosterVideo on top at alpha=1f (zero HWUI deadlock); top veil fades cleanly once frame 1 is live
             if (artistMotionUrl != null) {
                 MotionPosterVideo(
                     videoUrl = artistMotionUrl!!,
@@ -361,16 +368,16 @@ private fun AppleMusicArtistDetailScreen(
                     onFirstFrameRendered = { artistVideoReady = it },
                     modifier = Modifier.fillMaxSize(),
                 )
-            }
-            if (artistVeilAlpha > 0.005f) {
-                ClassicalArtwork(
-                    palette = composer.artwork,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer { alpha = artistVeilAlpha },
-                    shape = RoundedCornerShape(0.dp),
-                    monogramSizeSp = 84,
-                )
+                if (artistVeilAlpha > 0.005f) {
+                    ClassicalArtwork(
+                        palette = composer.artwork,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer { alpha = artistVeilAlpha },
+                        shape = RoundedCornerShape(0.dp),
+                        monogramSizeSp = 84,
+                    )
+                }
             }
             val blendedCanvasTint = lerp(artistWarmTint, AppleMusicTokens.PageCanvasDark, 0.55f)
             // Seamless Apple Music warm-to-charcoal fade so hero melts into the canvas with zero cut-off
@@ -1609,6 +1616,13 @@ private fun AppleMusicAlbumDetailScreen(
                         alpha = heroFade
                     },
             ) {
+                // Permanent static cover base underneath so TextureView scroll/pause can never expose a black void
+                ClassicalArtwork(
+                    palette = effectiveAlbumArt,
+                    modifier = Modifier.fillMaxSize(),
+                    shape = RoundedCornerShape(0.dp),
+                    monogramSizeSp = 64,
+                )
                 MotionPosterVideo(
                     videoUrl = albumMotionUrl!!,
                     isActive = heroFade > 0.12f,

@@ -180,7 +180,8 @@ fun ClassicalMiniPlayer(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val miniCanonicalArt = remember(track.id, track.artwork) {
-                val cached = AppleMotionPosterClient.peekCached(
+                val hasAppleCover = track.artwork.uri?.contains("mzstatic.com", ignoreCase = true) == true
+                val cached = if (hasAppleCover) null else AppleMotionPosterClient.peekCached(
                     title = track.title,
                     artist = track.artists.ifBlank { track.composerName },
                     album = track.workTitle,
@@ -381,7 +382,8 @@ fun ExpandedNowPlayingOverlay(
             }
             motionPoster = resolved
             val canonicalArt = resolved?.canonicalArtworkUrl
-            if (!canonicalArt.isNullOrBlank() && canonicalArt != track.artwork.uri) {
+            val hasAppleCover = track.artwork.uri?.contains("mzstatic.com", ignoreCase = true) == true
+            if (!canonicalArt.isNullOrBlank() && !hasAppleCover && canonicalArt != track.artwork.uri) {
                 onCanonicalArtworkResolved(track.id, canonicalArt)
             }
         }

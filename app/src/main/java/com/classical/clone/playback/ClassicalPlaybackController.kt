@@ -405,8 +405,9 @@ class ClassicalPlaybackController(
                         InnerTubeClient.evictCachedStream(vid)
                     }
                     val skipSnapshot = failedClients.toSet()
-                    Log.w(TAG, "Retrying ${cur.title} (attempt=$retryCount, skipLossless=$failedLosslessForTrack, skipClients=$skipSnapshot)")
-                    loadAndPlay(cur, skipClients = skipSnapshot, skipLossless = failedLosslessForTrack)
+                    val resumePos = (controller?.currentPosition?.takeIf { it > 0L } ?: _state.value.positionMs).coerceAtLeast(0L)
+                    Log.w(TAG, "Retrying ${cur.title} (attempt=$retryCount, resumeAt=${resumePos}ms, skipLossless=$failedLosslessForTrack, skipClients=$skipSnapshot)")
+                    loadAndPlay(cur, skipClients = skipSnapshot, skipLossless = failedLosslessForTrack, initialPositionMs = resumePos)
                 }
             }
         }
