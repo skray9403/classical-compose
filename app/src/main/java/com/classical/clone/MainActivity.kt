@@ -63,7 +63,9 @@ import com.classical.clone.ui.components.ClassicalDivider
 import com.classical.clone.ui.components.EditorialNotesModalSheet
 import com.classical.clone.ui.screens.AlbumBookletScreen
 import com.classical.clone.ui.screens.AudioQualitySettingsScreen
+import com.classical.clone.ui.screens.AddToPlaylistDialog
 import com.classical.clone.ui.screens.EqualizerSettingsScreen
+import com.classical.clone.ui.screens.UserPlaylistDetailScreen
 import com.classical.clone.ui.screens.BrowseCategoryListScreen
 import com.classical.clone.ui.screens.ClassicalMiniPlayer
 import com.classical.clone.ui.screens.ComposerDetailScreen
@@ -323,6 +325,22 @@ private fun ClassicalCloneRoot(
                         )
                     }
                 }
+                is ClassicalRoute.UserPlaylistDetail -> {
+                    val upl = vm.findUserPlaylist(activeRoute.playlistId)
+                    if (upl != null) {
+                        UserPlaylistDetailScreen(
+                            playlist = upl,
+                            currentTrackId = playback.currentTrack?.id,
+                            onBack = { vm.popBack() },
+                            onPlayTracks = vm::playTracks,
+                            onShufflePlay = { vm.playUserPlaylist(upl.id, shuffled = true) },
+                            onRename = { vm.renameUserPlaylist(upl.id, it) },
+                            onDelete = { vm.deleteUserPlaylist(upl.id) },
+                            onRemoveTrack = { vm.removeTrackFromPlaylist(upl.id, it) },
+                            onMoveTrack = { from, to -> vm.moveTrackInPlaylist(upl.id, from, to) },
+                        )
+                    }
+                }
                 is ClassicalRoute.LibraryCategoryList -> {
                     LibrarySubListScreen(
                         category = activeRoute.category,
@@ -332,6 +350,7 @@ private fun ClassicalCloneRoot(
                         onSetSort = vm::setLibrarySort,
                         onNavigate = vm::navigate,
                         onBrowseCatalog = { vm.selectTab(RootTab.SEARCH) },
+                        onCreateUserPlaylist = { vm.createUserPlaylist(it) },
                     )
                 }
                 is ClassicalRoute.BrowseCategoryList -> {
@@ -675,6 +694,15 @@ private fun ClassicalCloneRoot(
         }
         uiState.audioTraitSheet?.let { trait ->
             AudioTraitInfoSheet(trait = trait, onDismiss = vm::dismissAudioTraitSheet)
+        }
+        uiState.addToPlaylistTarget?.let { targetTrack ->
+            AddToPlaylistDialog(
+                track = targetTrack,
+                playlists = uiState.userPlaylists,
+                onDismiss = vm::dismissAddToPlaylist,
+                onSelectPlaylist = { plId -> vm.addTrackToPlaylist(plId, targetTrack) },
+                onCreatePlaylist = { name -> vm.createUserPlaylist(name, initialTrack = targetTrack) },
+            )
         }
     }
 }

@@ -25,7 +25,9 @@ import com.classical.clone.data.ScrollTopBarMode
 import com.classical.clone.data.ArtistPageStyle
 import com.classical.clone.data.ThemeMode
 import com.classical.clone.data.db.FollowedArtistEntity
+import com.classical.clone.data.db.PlaylistTrackEntity
 import com.classical.clone.data.db.SavedAlbumEntity
+import com.classical.clone.data.db.UserPlaylistEntity
 import com.classical.clone.data.offline.OfflineDownloadManager
 import com.classical.clone.data.Work
 import com.classical.clone.data.db.ClassicalDatabase
@@ -51,6 +53,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -71,6 +74,7 @@ sealed interface ClassicalRoute {
     data class WorkDetail(val workId: String) : ClassicalRoute
     data class RecordingDetail(val recordingId: String) : ClassicalRoute
     data class PlaylistDetail(val playlistId: String) : ClassicalRoute
+    data class UserPlaylistDetail(val playlistId: String) : ClassicalRoute
     data class LibraryCategoryList(val category: LibraryCategory) : ClassicalRoute
     data class BrowseCategoryList(val categoryId: String, val title: String) : ClassicalRoute
     data class SeeAllRecordings(val title: String) : ClassicalRoute
@@ -82,6 +86,20 @@ sealed interface ClassicalRoute {
 
 data class EditorialSheetData(val title: String, val body: String)
 
+data class UserPlaylistUi(
+    val id: String,
+    val name: String,
+    val description: String = "",
+    val artworkUri: String? = null,
+    val tracks: List<MovementTrack> = emptyList(),
+    val updatedAtMs: Long = 0L,
+)
+
+data class MostPlayedTrackUi(
+    val track: MovementTrack,
+    val playCount: Int,
+)
+
 data class AppUiState(
     val activeTab: RootTab = RootTab.HOME,
     val homeStack: List<ClassicalRoute> = listOf(ClassicalRoute.Root),
@@ -92,6 +110,9 @@ data class AppUiState(
     val isLoadingHome: Boolean = true,
     val homeError: String? = null,
     val recentTracks: List<MovementTrack> = emptyList(),
+    val mostPlayedTracks: List<MostPlayedTrackUi> = emptyList(),
+    val userPlaylists: List<UserPlaylistUi> = emptyList(),
+    val addToPlaylistTarget: MovementTrack? = null,
     val loadedAlbumTracks: Map<String, List<MovementTrack>> = emptyMap(),
     val loadedAlbumMeta: Map<String, HomeFeedRepository.LoadedAlbumBundle> = emptyMap(),
     val hasAudioPermission: Boolean = false,
@@ -427,6 +448,78 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
                     restoredInitialPlayer = true
                     playbackController.restoreLastTracks(tracks)
                 }
+            }
+        }
+        viewModelScope.launch {
+            dao.observeMostPlayedTracks().collect { rows ->
+                val list = rows.map { r ->
+                    MostPlayedTrackUi(
+                        track = MovementTrack(
+                            id = r.trackId,
+                            recordingId = "rec_${r.trackId}",
+                            workId = "work_${r.trackId}",
+                            workTitle = r.album,
+                            composerName = r.artist,
+                            composerShort = r.artist.uppercase().take(18),
+                            catalogNumber = "",
+                            title = r.title,
+                            artists = r.artist,
+                            durationMs = r.durationMs,
+                            artwork = ArtworkPalette(
+                                primary = Color(0xFF282830),
+                                secondary = Color(0xFF42424E),
+                                accent = Color(0xFFFA2D48),
+                                monogram = r.title.take(2).uppercase(),
+                                uri = r.artworkUri,
+                            ),
+                            youtubeVideoId = r.videoId,
+                            recordLabel = if (!r.videoId.isNullOrBlank()) "Apple Music · YouTube" else "Music",
+                        ),
+                        playCount = r.playCount,
+                    )
+                }
+                _uiState.update { it.copy(mostPlayedTracks = list) }
+            }
+        }
+        viewModelScope.launch {
+            combine(dao.observeUserPlaylists(), dao.observeAllPlaylistTracks()) { playlists, allTracks ->
+                val grouped = allTracks.groupBy { it.playlistId }
+                playlists.map { pl ->
+                    val tracks = (grouped[pl.playlistId] ?: emptyList()).sortedBy { it.position }.map { pt ->
+                        MovementTrack(
+                            id = pt.trackId,
+                            recordingId = "pl_rec_${pt.trackId}",
+                            workId = "pl_work_${pt.trackId}",
+                            workTitle = pt.album,
+                            composerName = pt.artist,
+                            composerShort = pt.artist.uppercase().take(18),
+                            catalogNumber = "",
+                            title = pt.title,
+                            artists = pt.artist,
+                            durationMs = pt.durationMs,
+                            artwork = ArtworkPalette(
+                                primary = Color(0xFF282830),
+                                secondary = Color(0xFF42424E),
+                                accent = Color(0xFFFA2D48),
+                                monogram = pt.title.take(2).uppercase(),
+                                uri = pt.artworkUri,
+                            ),
+                            audioUri = pt.audioUri,
+                            youtubeVideoId = pt.youtubeVideoId,
+                            recordLabel = "Playlist",
+                        )
+                    }
+                    UserPlaylistUi(
+                        id = pl.playlistId,
+                        name = pl.name,
+                        description = pl.description,
+                        artworkUri = pl.artworkUri ?: tracks.firstOrNull()?.artwork?.uri,
+                        tracks = tracks,
+                        updatedAtMs = pl.updatedAtMs,
+                    )
+                }
+            }.collect { combined ->
+                _uiState.update { it.copy(userPlaylists = combined) }
             }
         }
         viewModelScope.launch {
@@ -1090,6 +1183,120 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
     fun setSleepTimerEndOfTrack() {
         playbackController.setSleepTimerEndOfTrack()
         showMessage("Playback will stop at end of track")
+    }
+
+
+    fun openAddToPlaylist(track: MovementTrack) {
+        _uiState.update { it.copy(addToPlaylistTarget = track) }
+    }
+
+    fun dismissAddToPlaylist() {
+        _uiState.update { it.copy(addToPlaylistTarget = null) }
+    }
+
+    fun findUserPlaylist(playlistId: String): UserPlaylistUi? =
+        _uiState.value.userPlaylists.firstOrNull { it.id == playlistId }
+
+    fun createUserPlaylist(name: String, initialTrack: MovementTrack? = null) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
+        val id = "upl_${System.currentTimeMillis()}_${(1000..9999).random()}"
+        viewModelScope.launch(Dispatchers.IO) {
+            val now = System.currentTimeMillis()
+            dao.upsertUserPlaylist(
+                UserPlaylistEntity(
+                    playlistId = id,
+                    name = trimmed,
+                    artworkUri = initialTrack?.artwork?.uri,
+                    createdAtMs = now,
+                    updatedAtMs = now,
+                ),
+            )
+            if (initialTrack != null) {
+                dao.upsertPlaylistTrack(
+                    PlaylistTrackEntity(
+                        playlistId = id,
+                        trackId = initialTrack.id,
+                        position = 0,
+                        title = initialTrack.title,
+                        artist = initialTrack.artists.ifBlank { initialTrack.composerName },
+                        album = initialTrack.workTitle,
+                        durationMs = initialTrack.durationMs,
+                        artworkUri = initialTrack.artwork.uri,
+                        youtubeVideoId = initialTrack.youtubeVideoId,
+                        audioUri = initialTrack.audioUri,
+                    ),
+                )
+            }
+            showMessage(if (initialTrack != null) "Added to "$trimmed"" else "Created "$trimmed"")
+        }
+    }
+
+    fun renameUserPlaylist(playlistId: String, newName: String) {
+        val trimmed = newName.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.renameUserPlaylist(playlistId, trimmed)
+            showMessage("Renamed to "$trimmed"")
+        }
+    }
+
+    fun deleteUserPlaylist(playlistId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.deleteTracksForPlaylist(playlistId)
+            dao.deleteUserPlaylist(playlistId)
+            showMessage("Playlist deleted")
+        }
+    }
+
+    fun addTrackToPlaylist(playlistId: String, track: MovementTrack) {
+        val plName = findUserPlaylist(playlistId)?.name ?: "Playlist"
+        viewModelScope.launch(Dispatchers.IO) {
+            val nextPos = dao.getMaxPlaylistPosition(playlistId) + 1
+            dao.upsertPlaylistTrack(
+                PlaylistTrackEntity(
+                    playlistId = playlistId,
+                    trackId = track.id,
+                    position = nextPos,
+                    title = track.title,
+                    artist = track.artists.ifBlank { track.composerName },
+                    album = track.workTitle,
+                    durationMs = track.durationMs,
+                    artworkUri = track.artwork.uri,
+                    youtubeVideoId = track.youtubeVideoId,
+                    audioUri = track.audioUri,
+                ),
+            )
+            dao.touchUserPlaylist(playlistId, artworkUri = track.artwork.uri)
+            showMessage("Added to "$plName"")
+        }
+    }
+
+    fun removeTrackFromPlaylist(playlistId: String, trackId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.deletePlaylistTrack(playlistId, trackId)
+            dao.touchUserPlaylist(playlistId)
+            showMessage("Removed from playlist")
+        }
+    }
+
+    fun moveTrackInPlaylist(playlistId: String, fromIndex: Int, toIndex: Int) {
+        val tracks = findUserPlaylist(playlistId)?.tracks ?: return
+        if (fromIndex !in tracks.indices || toIndex !in tracks.indices || fromIndex == toIndex) return
+        val reordered = tracks.toMutableList().apply { add(toIndex, removeAt(fromIndex)) }
+        viewModelScope.launch(Dispatchers.IO) {
+            reordered.forEachIndexed { idx, t ->
+                dao.updatePlaylistTrackPosition(playlistId, t.id, idx)
+            }
+            dao.touchUserPlaylist(playlistId)
+        }
+    }
+
+    fun playUserPlaylist(playlistId: String, shuffled: Boolean = false) {
+        val tracks = findUserPlaylist(playlistId)?.tracks ?: return
+        if (tracks.isEmpty()) return
+        val list = if (shuffled) tracks.shuffled() else tracks
+        playbackController.playQueue(list, 0)
     }
 
     fun cancelSleepTimer() {

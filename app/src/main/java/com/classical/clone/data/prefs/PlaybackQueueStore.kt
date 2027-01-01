@@ -20,6 +20,7 @@ data class PersistedPlaybackState(
     val positionMs: Long,
     val repeatMode: RepeatMode,
     val savedAtMs: Long,
+    val isShuffled: Boolean = false,
 )
 
 /**
@@ -43,6 +44,7 @@ class PlaybackQueueStore(context: Context) {
         currentIndex: Int,
         positionMs: Long,
         repeatMode: RepeatMode,
+        isShuffled: Boolean = false,
     ) = withContext(Dispatchers.IO) {
         if (queue.isEmpty() || currentIndex !in queue.indices) return@withContext
         ioMutex.withLock {
@@ -63,6 +65,7 @@ class PlaybackQueueStore(context: Context) {
                     put("currentIndex", adjustedIndex)
                     put("positionMs", positionMs.coerceAtLeast(0L))
                     put("repeatMode", repeatMode.name)
+                    put("isShuffled", isShuffled)
                     put("savedAtMs", System.currentTimeMillis())
                     put("queue", JSONArray().apply {
                         for (t in window) {
@@ -105,6 +108,7 @@ class PlaybackQueueStore(context: Context) {
                     positionMs = pos,
                     repeatMode = rep,
                     savedAtMs = savedAt,
+                    isShuffled = root.optBoolean("isShuffled", false),
                 )
             }.onFailure {
                 Log.w(TAG, "Failed to load persisted queue state: ${it.message}")

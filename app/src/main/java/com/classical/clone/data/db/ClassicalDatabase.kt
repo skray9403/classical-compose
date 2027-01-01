@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
@@ -50,6 +51,7 @@ data class RecentTrackEntity(
     val durationMs: Long,
     val artworkUri: String?,
     val playedAtMs: Long = System.currentTimeMillis(),
+    val playCount: Int = 1,
 )
 
 
@@ -86,6 +88,36 @@ data class SavedAlbumEntity(
     val year: Int,
     val artworkUri: String?,
     val savedAtMs: Long = System.currentTimeMillis(),
+)
+
+
+@Entity(tableName = "user_playlists")
+data class UserPlaylistEntity(
+    @PrimaryKey val playlistId: String,
+    val name: String,
+    val description: String = "",
+    val artworkUri: String? = null,
+    val createdAtMs: Long = System.currentTimeMillis(),
+    val updatedAtMs: Long = System.currentTimeMillis(),
+)
+
+@Entity(
+    tableName = "playlist_tracks",
+    primaryKeys = ["playlistId", "trackId"],
+    indices = [Index(value = ["playlistId", "position"])],
+)
+data class PlaylistTrackEntity(
+    val playlistId: String,
+    val trackId: String,
+    val position: Int,
+    val title: String,
+    val artist: String,
+    val album: String,
+    val durationMs: Long,
+    val artworkUri: String?,
+    val youtubeVideoId: String?,
+    val audioUri: String?,
+    val addedAtMs: Long = System.currentTimeMillis(),
 )
 
 @Dao
@@ -149,6 +181,44 @@ interface ClassicalDao {
 
     @Query("DELETE FROM saved_albums WHERE albumId = :albumId")
     suspend fun deleteSavedAlbum(albumId: String)
+    @Query("SELECT playCount FROM recent_tracks WHERE trackId = :trackId LIMIT 1")
+    suspend fun getRecentPlayCount(trackId: String): Int?
+
+    @Query("SELECT * FROM recent_tracks ORDER BY playCount DESC, playedAtMs DESC LIMIT 30")
+    fun observeMostPlayedTracks(): Flow<List<RecentTrackEntity>>
+
+    @Query("SELECT * FROM user_playlists ORDER BY updatedAtMs DESC")
+    fun observeUserPlaylists(): Flow<List<UserPlaylistEntity>>
+
+    @Query("SELECT * FROM playlist_tracks ORDER BY playlistId ASC, position ASC")
+    fun observeAllPlaylistTracks(): Flow<List<PlaylistTrackEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertUserPlaylist(entity: UserPlaylistEntity)
+
+    @Query("UPDATE user_playlists SET name = :name, updatedAtMs = :updatedAtMs WHERE playlistId = :playlistId")
+    suspend fun renameUserPlaylist(playlistId: String, name: String, updatedAtMs: Long = System.currentTimeMillis())
+
+    @Query("UPDATE user_playlists SET updatedAtMs = :updatedAtMs, artworkUri = COALESCE(:artworkUri, artworkUri) WHERE playlistId = :playlistId")
+    suspend fun touchUserPlaylist(playlistId: String, artworkUri: String? = null, updatedAtMs: Long = System.currentTimeMillis())
+
+    @Query("DELETE FROM user_playlists WHERE playlistId = :playlistId")
+    suspend fun deleteUserPlaylist(playlistId: String)
+
+    @Query("DELETE FROM playlist_tracks WHERE playlistId = :playlistId")
+    suspend fun deleteTracksForPlaylist(playlistId: String)
+
+    @Query("SELECT COALESCE(MAX(position), -1) FROM playlist_tracks WHERE playlistId = :playlistId")
+    suspend fun getMaxPlaylistPosition(playlistId: String): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertPlaylistTrack(entity: PlaylistTrackEntity)
+
+    @Query("DELETE FROM playlist_tracks WHERE playlistId = :playlistId AND trackId = :trackId")
+    suspend fun deletePlaylistTrack(playlistId: String, trackId: String)
+
+    @Query("UPDATE playlist_tracks SET position = :position WHERE playlistId = :playlistId AND trackId = :trackId")
+    suspend fun updatePlaylistTrackPosition(playlistId: String, trackId: String, position: Int)
 }
 
 @Database(
@@ -160,8 +230,10 @@ interface ClassicalDao {
         DownloadedTrackEntity::class,
         FollowedArtistEntity::class,
         SavedAlbumEntity::class,
+        UserPlaylistEntity::class,
+        PlaylistTrackEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 abstract class ClassicalDatabase : RoomDatabase() {
@@ -211,6 +283,42 @@ abstract class ClassicalDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `recent_tracks` ADD COLUMN `playCount` INTEGER NOT NULL DEFAULT 1")
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS `user_playlists` (
+                        `playlistId` TEXT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `description` TEXT NOT NULL,
+                        `artworkUri` TEXT,
+                        `createdAtMs` INTEGER NOT NULL,
+                        `updatedAtMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`playlistId`)
+                    )"""
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS `playlist_tracks` (
+                        `playlistId` TEXT NOT NULL,
+                        `trackId` TEXT NOT NULL,
+                        `position` INTEGER NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `artist` TEXT NOT NULL,
+                        `album` TEXT NOT NULL,
+                        `durationMs` INTEGER NOT NULL,
+                        `artworkUri` TEXT,
+                        `youtubeVideoId` TEXT,
+                        `audioUri` TEXT,
+                        `addedAtMs` INTEGER NOT NULL,
+                        PRIMARY KEY(`playlistId`, `trackId`)
+                    )"""
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_playlist_tracks_playlistId_position` ON `playlist_tracks` (`playlistId`, `position`)"
+                )
+            }
+        }
+
         @Volatile
         private var INSTANCE: ClassicalDatabase? = null
 
@@ -220,7 +328,7 @@ abstract class ClassicalDatabase : RoomDatabase() {
                     context.applicationContext,
                     ClassicalDatabase::class.java,
                     "classical_compose.db",
-                ).fallbackToDestructiveMigration().addMigrations(MIGRATION_1_2)
+                ).fallbackToDestructiveMigration().addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .build().also { INSTANCE = it }
             }
         }

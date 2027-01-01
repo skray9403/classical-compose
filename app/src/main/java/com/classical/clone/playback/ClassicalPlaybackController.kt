@@ -58,6 +58,7 @@ data class PlaybackUiState(
     val playbackSpeed: Float = 1.0f,
     val sleepTimerRemainingMs: Long? = null,
     val sleepTimerEndOfTrack: Boolean = false,
+    val isShuffled: Boolean = false,
 )
 
 class ClassicalPlaybackController(
@@ -98,6 +99,7 @@ class ClassicalPlaybackController(
     private var crossfadeFadeInStartMs: Long = 0L
     private var sleepTimerDeadlineMs: Long? = null
     private var sleepTimerFading: Boolean = false
+    private var unshuffledQueue: List<MovementTrack> = emptyList()
 
     private val _state = MutableStateFlow(PlaybackUiState())
     val state: StateFlow<PlaybackUiState> = _state.asStateFlow()
@@ -188,8 +190,9 @@ class ClassicalPlaybackController(
         val idx = cur.currentIndex
         val pos = cur.positionMs.coerceAtLeast(0L)
         val rep = cur.repeatMode
+        val shuf = cur.isShuffled
         scope.launch(Dispatchers.IO) {
-            store.save(queueCopy, idx, pos, rep)
+            store.save(queueCopy, idx, pos, rep, shuf)
         }
     }
 
@@ -210,6 +213,7 @@ class ClassicalPlaybackController(
                 positionMs = clampedPos,
                 durationMs = track.durationMs,
                 repeatMode = saved.repeatMode,
+                isShuffled = saved.isShuffled,
             )
         }
         Log.i(TAG, "Restored persisted queue (${saved.queue.size} tracks, index=${saved.currentIndex}, pos=${clampedPos}ms)")
@@ -701,6 +705,103 @@ class ClassicalPlaybackController(
         preBufferedNextTrackId = null
         persistQueueSnapshot(force = true)
     }
+    fun toggleShuffle() {
+        val cur = _state.value
+        if (cur.queue.size <= 1) {
+            _state.update { it.copy(isShuffled = !it.isShuffled) }
+            persistQueueSnapshot(force = true)
+            return
+        }
+        val active = cur.currentTrack ?: cur.queue.getOrNull(cur.currentIndex)
+        if (!cur.isShuffled) {
+            unshuffledQueue = cur.queue.toList()
+            val others = cur.queue.filterIndexed { i, _ -> i != cur.currentIndex }.shuffled()
+            val newQueue = if (active != null) listOf(active) + others else others
+            _state.update {
+                it.copy(
+                    queue = newQueue,
+                    currentIndex = 0,
+                    isShuffled = true,
+                )
+            }
+        } else {
+            val restored = if (unshuffledQueue.isNotEmpty()) unshuffledQueue else cur.queue
+            val newIdx = if (active != null) {
+                restored.indexOfFirst { it.id == active.id }.coerceAtLeast(0)
+            } else {
+                0
+            }
+            unshuffledQueue = emptyList()
+            _state.update {
+                it.copy(
+                    queue = restored,
+                    currentIndex = newIdx,
+                    isShuffled = false,
+                )
+            }
+        }
+        preBufferedNextTrackId = null
+        controller?.let { mc ->
+            val curIdx = mc.currentMediaItemIndex
+            while (mc.mediaItemCount > curIdx + 1) {
+                mc.removeMediaItem(curIdx + 1)
+            }
+        }
+        persistQueueSnapshot(force = true)
+        preResolveNext()
+    }
+
+    fun removeFromQueue(index: Int) {
+        val cur = _state.value
+        if (index !in cur.queue.indices) return
+        val mutable = cur.queue.toMutableList()
+        val removed = mutable.removeAt(index)
+        if (unshuffledQueue.isNotEmpty()) {
+            unshuffledQueue = unshuffledQueue.filterNot { it.id == removed.id }
+        }
+        if (mutable.isEmpty()) {
+            controller?.let {
+                it.stop()
+                it.clearMediaItems()
+            }
+            _state.update {
+                it.copy(
+                    currentTrack = null,
+                    queue = emptyList(),
+                    currentIndex = -1,
+                    isPlaying = false,
+                    isBuffering = false,
+                    positionMs = 0L,
+                )
+            }
+            return
+        }
+        if (index == cur.currentIndex) {
+            val nextIdx = index.coerceIn(0, mutable.lastIndex)
+            playQueue(mutable, nextIdx)
+        } else {
+            val newCurrentIdx = if (index < cur.currentIndex) cur.currentIndex - 1 else cur.currentIndex
+            _state.update { it.copy(queue = mutable, currentIndex = newCurrentIdx) }
+            preBufferedNextTrackId = null
+            persistQueueSnapshot(force = true)
+        }
+    }
+
+    fun clearUpcomingQueue() {
+        val cur = _state.value
+        if (cur.currentIndex !in cur.queue.indices) return
+        val trimmed = cur.queue.take(cur.currentIndex + 1)
+        unshuffledQueue = emptyList()
+        _state.update { it.copy(queue = trimmed, isShuffled = false) }
+        preBufferedNextTrackId = null
+        controller?.let { mc ->
+            val curIdx = mc.currentMediaItemIndex
+            while (mc.mediaItemCount > curIdx + 1) {
+                mc.removeMediaItem(curIdx + 1)
+            }
+        }
+        persistQueueSnapshot(force = true)
+    }
 
     fun togglePlayPause() {
         val track = _state.value.currentTrack ?: return
@@ -797,6 +898,7 @@ class ClassicalPlaybackController(
     private fun recordRecent(track: MovementTrack) {
         scope.launch(Dispatchers.IO) {
             runCatching {
+                val prevCount = dao.getRecentPlayCount(track.id) ?: 0
                 dao.upsertRecentTrack(
                     RecentTrackEntity(
                         trackId = track.id,
@@ -806,6 +908,7 @@ class ClassicalPlaybackController(
                         album = track.workTitle,
                         durationMs = track.durationMs,
                         artworkUri = track.artwork.uri,
+                        playCount = prevCount + 1,
                     ),
                 )
             }

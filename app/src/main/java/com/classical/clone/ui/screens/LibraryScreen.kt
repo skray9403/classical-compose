@@ -22,7 +22,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -46,7 +48,10 @@ import androidx.compose.ui.unit.dp
 import com.classical.clone.AppUiState
 import com.classical.clone.ClassicalRoute
 import com.classical.clone.R
+import androidx.compose.ui.graphics.Color
+import com.classical.clone.data.ArtworkPalette
 import com.classical.clone.data.LibraryCategory
+import com.classical.clone.data.MovementTrack
 import com.classical.clone.data.LibraryFilter
 import com.classical.clone.data.LibrarySort
 import com.classical.clone.ui.components.ClassicalArtwork
@@ -77,6 +82,7 @@ fun LibraryScreen(
     onNavigate: (ClassicalRoute) -> Unit,
     onRequestLocalScan: () -> Unit,
     onPlayTracks: (List<com.classical.clone.data.MovementTrack>, Int) -> Unit = { _, _ -> },
+    onAddToPlaylist: (MovementTrack) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalClassicalColors.current
@@ -194,6 +200,37 @@ fun LibraryScreen(
                 }
             }
 
+
+            // Most Played smart shelf (Wave 3A)
+            if (uiState.mostPlayedTracks.isNotEmpty()) {
+                item(key = "lib_most_played_hdr") {
+                    Spacer(Modifier.height(18.dp))
+                    ClassicalSectionHeading(title = "Most played", showChevron = false)
+                }
+                items(uiState.mostPlayedTracks.take(8), key = { "mp_${it.track.id}" }) { item ->
+                    val allMp = uiState.mostPlayedTracks.map { it.track }
+                    val idx = allMp.indexOfFirst { it.id == item.track.id }.coerceAtLeast(0)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .classicalRowPress { onPlayTracks(allMp, idx) }
+                            .padding(start = ClassicalDimens.ScreenSideMargin, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ClassicalArtwork(item.track.artwork, modifier = Modifier.size(46.dp), shape = RoundedCornerShape(6.dp), monogramSizeSp = 14)
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(item.track.title, style = typo.body, color = colors.labelPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            val plays = if (item.playCount == 1) "1 play" else "${item.playCount} plays"
+                            Text("${item.track.artists} · $plays", style = typo.footnote, color = colors.labelSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        IconButton(onClick = { onAddToPlaylist(item.track) }, modifier = Modifier.size(38.dp)) {
+                            Icon(Icons.Rounded.PlaylistAdd, contentDescription = "Add to playlist", tint = colors.labelSecondary, modifier = Modifier.size(20.dp))
+                        }
+                    }
+                    ClassicalDivider(startIndent = 74.dp)
+                }
+            }
 
             // Offline Downloaded Tracks
             if (uiState.downloadedTracks.isNotEmpty()) {
@@ -351,12 +388,14 @@ fun LibrarySubListScreen(
     onSetSort: (LibrarySort) -> Unit,
     onNavigate: (ClassicalRoute) -> Unit,
     onBrowseCatalog: () -> Unit,
+    onCreateUserPlaylist: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalClassicalColors.current
     val typo = LocalClassicalTypography.current
     var showFilterMenu by remember { mutableStateOf(false) }
     var showSortMenu by remember { mutableStateOf(false) }
+    var showNewPlaylistDialog by remember { mutableStateOf(false) }
 
     val baseRecordings = uiState.allRecordings.filter {
         it.isLocal || uiState.libraryRecordingIds.contains(it.id)
@@ -446,7 +485,7 @@ fun LibrarySubListScreen(
         }
         ClassicalDivider(startIndent = 0.dp)
 
-        if (baseRecordings.isEmpty()) {
+        if (baseRecordings.isEmpty() && category != LibraryCategory.PLAYLISTS) {
             // Exact emptyScreen spec from 1000149582 (100dp icon, New York Serif title, full-pill light-gray Browse the Catalog button)
             Box(
                 modifier = Modifier
@@ -527,6 +566,66 @@ fun LibrarySubListScreen(
                         }
                     }
                     LibraryCategory.PLAYLISTS -> {
+                        item(key = "new_user_playlist_btn") {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(64.dp)
+                                    .classicalRowPress { showNewPlaylistDialog = true }
+                                    .padding(horizontal = ClassicalDimens.ScreenSideMargin),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(colors.surfaceElevated),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(Icons.Rounded.Add, contentDescription = null, tint = colors.accentPink, modifier = Modifier.size(26.dp))
+                                }
+                                Spacer(Modifier.width(12.dp))
+                                Text("New playlist", style = typo.headline, color = colors.accentPink)
+                            }
+                            ClassicalDivider(startIndent = 76.dp)
+                        }
+                        if (uiState.userPlaylists.isNotEmpty()) {
+                            item(key = "your_playlists_hdr") {
+                                Spacer(Modifier.height(10.dp))
+                                ClassicalSectionHeading(title = "Your playlists", showChevron = false)
+                            }
+                            items(uiState.userPlaylists, key = { it.id }) { upl ->
+                                val art = ArtworkPalette(
+                                    primary = Color(0xFF282830),
+                                    secondary = Color(0xFF42424E),
+                                    accent = Color(0xFFFA2D48),
+                                    monogram = upl.name.take(2).uppercase(),
+                                    uri = upl.artworkUri,
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(76.dp)
+                                        .classicalRowPress { onNavigate(ClassicalRoute.UserPlaylistDetail(upl.id)) }
+                                        .padding(horizontal = ClassicalDimens.ScreenSideMargin),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    ClassicalArtwork(art, modifier = Modifier.size(54.dp), shape = RoundedCornerShape(8.dp), monogramSizeSp = 18)
+                                    Spacer(Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(upl.name, style = typo.headline, color = colors.labelPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        val cnt = if (upl.tracks.size == 1) "1 song" else "${upl.tracks.size} songs"
+                                        Text(cnt, style = typo.footnote, color = colors.labelSecondary)
+                                    }
+                                    Icon(painterResource(R.drawable.ic_chevron_small), contentDescription = null, tint = colors.labelTertiary)
+                                }
+                                ClassicalDivider(startIndent = 82.dp)
+                            }
+                            item(key = "editorial_playlists_hdr") {
+                                Spacer(Modifier.height(14.dp))
+                                ClassicalSectionHeading(title = "Featured playlists", showChevron = false)
+                            }
+                        }
                         items(uiState.allPlaylists, key = { it.id }) { pl ->
                             Row(
                                 modifier = Modifier
@@ -571,5 +670,17 @@ fun LibrarySubListScreen(
                 }
             }
         }
+    }
+
+    if (showNewPlaylistDialog) {
+        CreateOrRenamePlaylistDialog(
+            title = "New playlist",
+            confirmLabel = "Create",
+            onDismiss = { showNewPlaylistDialog = false },
+            onConfirm = { name ->
+                onCreateUserPlaylist(name)
+                showNewPlaylistDialog = false
+            },
+        )
     }
 }
