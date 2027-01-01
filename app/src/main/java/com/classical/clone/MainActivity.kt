@@ -262,8 +262,6 @@ private fun ClassicalCloneRoot(
                             onToggleFavoriteTrack = vm::toggleFavoriteTrack,
                             onToggleFollowArtist = vm::toggleFollowArtist,
                             onSetArtistPageStyle = vm::setArtistPageStyle,
-                        onSetAlbumPageStyle = vm::setAlbumPageStyle,
-                        onSetPinnedScrollTopBar = vm::setPinnedScrollTopBar,
                             onSetPinnedScrollTopBar = vm::setPinnedScrollTopBar,
                             onShowEditorial = vm::showEditorialSheet,
                             onMessage = vm::showMessage,
@@ -362,6 +360,8 @@ private fun ClassicalCloneRoot(
                         onSetThemeMode = vm::setThemeMode,
                         onSetFontStyle = vm::setFontStyle,
                         onSetArtistPageStyle = vm::setArtistPageStyle,
+                        onSetAlbumPageStyle = vm::setAlbumPageStyle,
+                        onSetPinnedScrollTopBar = vm::setPinnedScrollTopBar,
                     )
                 }
                 ClassicalRoute.AudioQualitySettings -> {

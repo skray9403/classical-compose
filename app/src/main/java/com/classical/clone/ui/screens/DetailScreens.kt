@@ -66,6 +66,8 @@ import com.classical.clone.AppUiState
 import com.classical.clone.ClassicalRoute
 import com.classical.clone.R
 import com.classical.clone.data.ArtistPageStyle
+import com.classical.clone.ui.components.classicalPressScale
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.StrokeCap
