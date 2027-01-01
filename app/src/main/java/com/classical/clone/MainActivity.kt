@@ -262,7 +262,7 @@ private fun ClassicalCloneRoot(
                             onToggleFavoriteTrack = vm::toggleFavoriteTrack,
                             onToggleFollowArtist = vm::toggleFollowArtist,
                             onSetArtistPageStyle = vm::setArtistPageStyle,
-                            onSetPinnedScrollTopBar = vm::setPinnedScrollTopBar,
+                            onSetScrollTopBarMode = vm::setScrollTopBarMode,
                             onShowEditorial = vm::showEditorialSheet,
                             onMessage = vm::showMessage,
                         )
@@ -293,7 +293,7 @@ private fun ClassicalCloneRoot(
                             onPlayTrackIndex = { idx -> vm.playRecording(rec, idx) },
                             onPlayTracks = vm::playTracks,
                             onSetAlbumPageStyle = vm::setAlbumPageStyle,
-                            onSetPinnedScrollTopBar = vm::setPinnedScrollTopBar,
+                            onSetScrollTopBarMode = vm::setScrollTopBarMode,
                             onToggleLibrary = { vm.toggleLibraryRecording(rec.id) },
                             onToggleFavoriteTrack = vm::toggleFavoriteTrack,
                             onPlayNext = vm.playbackController::playNextInQueue,
@@ -361,7 +361,7 @@ private fun ClassicalCloneRoot(
                         onSetFontStyle = vm::setFontStyle,
                         onSetArtistPageStyle = vm::setArtistPageStyle,
                         onSetAlbumPageStyle = vm::setAlbumPageStyle,
-                        onSetPinnedScrollTopBar = vm::setPinnedScrollTopBar,
+                        onSetScrollTopBarMode = vm::setScrollTopBarMode,
                     )
                 }
                 ClassicalRoute.AudioQualitySettings -> {

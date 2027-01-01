@@ -19,6 +19,7 @@ import com.classical.clone.data.PlayerTabMode
 import com.classical.clone.data.Recording
 import com.classical.clone.data.AppFontStyle
 import com.classical.clone.data.AlbumPageStyle
+import com.classical.clone.data.ScrollTopBarMode
 import com.classical.clone.data.ArtistPageStyle
 import com.classical.clone.data.ThemeMode
 import com.classical.clone.data.db.FollowedArtistEntity
@@ -86,6 +87,7 @@ data class AppUiState(
     val homeError: String? = null,
     val recentTracks: List<MovementTrack> = emptyList(),
     val loadedAlbumTracks: Map<String, List<MovementTrack>> = emptyMap(),
+    val loadedAlbumMeta: Map<String, HomeFeedRepository.LoadedAlbumBundle> = emptyMap(),
     val hasAudioPermission: Boolean = false,
     val isScanningLocal: Boolean = false,
     val searchQuery: String = "",
@@ -113,7 +115,7 @@ data class AppUiState(
     val fontStyle: AppFontStyle = AppFontStyle.CLASSICAL_SERIF,
     val artistPageStyle: ArtistPageStyle = ArtistPageStyle.APPLE_MUSIC,
     val albumPageStyle: AlbumPageStyle = AlbumPageStyle.APPLE_MUSIC,
-    val pinnedScrollTopBar: Boolean = true,
+    val scrollTopBarMode: ScrollTopBarMode = ScrollTopBarMode.PINNED_CONTROLS,
     val downloadedTracks: List<MovementTrack> = emptyList(),
     val downloadingTrackIds: Set<String> = emptySet(),
     val favoriteTracks: List<MovementTrack> = emptyList(),
@@ -140,8 +142,17 @@ data class AppUiState(
         get() = (localLibrary.recordings + homeFeed.topAlbums + savedAlbums + onlineSearchAlbums + cachedAlbums.values + loadedArtistAlbums.values.flatten())
             .distinctBy { it.id }
             .map { rec ->
-                val fetched = loadedAlbumTracks[rec.id]
-                if (!fetched.isNullOrEmpty() && rec.tracks.isEmpty()) rec.copy(tracks = fetched) else rec
+                val meta = loadedAlbumMeta[rec.id]
+                val fetched = meta?.tracks?.takeIf { it.isNotEmpty() } ?: loadedAlbumTracks[rec.id]
+                if (meta != null || (!fetched.isNullOrEmpty() && rec.tracks.isEmpty())) {
+                    rec.copy(
+                        tracks = if (!fetched.isNullOrEmpty()) fetched else rec.tracks,
+                        artwork = if (!meta?.canonicalArtworkUrl.isNullOrBlank()) rec.artwork.copy(uri = meta!!.canonicalArtworkUrl) else rec.artwork,
+                        catalogNumber = meta?.genre?.takeIf { it.isNotBlank() } ?: rec.catalogNumber,
+                        recordLabel = meta?.copyright?.takeIf { it.isNotBlank() } ?: rec.recordLabel,
+                        releaseDateLabel = meta?.releaseDateLabel?.takeIf { it.isNotBlank() } ?: rec.releaseDateLabel,
+                    )
+                } else rec
             }
 
     val allTracks: List<MovementTrack>
@@ -218,11 +229,13 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
         if (_uiState.value.loadingRecordingIds.contains(recording.id)) return
         _uiState.update { it.copy(loadingRecordingIds = it.loadingRecordingIds + recording.id) }
         viewModelScope.launch(Dispatchers.IO) {
-            val tracks = runCatching { homeRepo.loadAlbumTracks(recording) }.getOrElse { emptyList() }
+            val bundle = runCatching { homeRepo.loadAlbumBundle(recording) }.getOrElse { HomeFeedRepository.LoadedAlbumBundle() }
+            val tracks = bundle.tracks
             _uiState.update { cur ->
                 cur.copy(
                     loadingRecordingIds = cur.loadingRecordingIds - recording.id,
                     loadedAlbumTracks = if (tracks.isNotEmpty()) cur.loadedAlbumTracks + (recording.id to tracks) else cur.loadedAlbumTracks,
+                    loadedAlbumMeta = if (tracks.isNotEmpty() || !bundle.canonicalArtworkUrl.isNullOrBlank()) cur.loadedAlbumMeta + (recording.id to bundle) else cur.loadedAlbumMeta,
                 )
             }
         }
@@ -300,6 +313,10 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
                     loadedArtistAlbums = cur.loadedArtistAlbums + (composer.id to albums),
                 )
             }
+            // Automatically upgrade the Latest Release card with canonical Apple Music artwork, release date & full track count
+            albums.maxByOrNull { it.year }?.let { latest ->
+                ensureAlbumTracksLoaded(latest)
+            }
         }
     }
 
@@ -344,7 +361,7 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
                         fontStyle = snap.fontStyle,
                         artistPageStyle = snap.artistPageStyle,
                         albumPageStyle = snap.albumPageStyle,
-                        pinnedScrollTopBar = snap.pinnedScrollTopBar,
+                        scrollTopBarMode = snap.scrollTopBarMode,
                     )
                 }
             }
@@ -836,9 +853,9 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
         viewModelScope.launch { prefs.setAlbumPageStyle(style) }
     }
 
-    fun setPinnedScrollTopBar(enabled: Boolean) {
-        _uiState.update { it.copy(pinnedScrollTopBar = enabled) }
-        viewModelScope.launch { prefs.setPinnedScrollTopBar(enabled) }
+    fun setScrollTopBarMode(mode: ScrollTopBarMode) {
+        _uiState.update { it.copy(scrollTopBarMode = mode) }
+        viewModelScope.launch { prefs.setScrollTopBarMode(mode) }
     }
 
     fun toggleDownloadTrack(track: MovementTrack) {

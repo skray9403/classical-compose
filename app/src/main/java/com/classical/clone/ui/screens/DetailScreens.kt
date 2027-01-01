@@ -75,6 +75,10 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.foundation.Canvas
 import com.classical.clone.ui.components.rememberExtractedBackdropPalette
 import com.classical.clone.data.AlbumPageStyle
+import com.classical.clone.ui.theme.AppleMusicTokens
+import com.classical.clone.data.ScrollTopBarMode
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.foundation.layout.defaultMinSize
 import com.classical.clone.data.AudioTrait
 import com.classical.clone.data.ClassicalPlaylist
 import com.classical.clone.data.Composer
@@ -114,7 +118,7 @@ fun ComposerDetailScreen(
     onToggleFavoriteTrack: (String) -> Unit = {},
     onToggleFollowArtist: (Composer) -> Unit = {},
     onSetArtistPageStyle: (ArtistPageStyle) -> Unit = {},
-    onSetPinnedScrollTopBar: (Boolean) -> Unit = {},
+    onSetScrollTopBarMode: (ScrollTopBarMode) -> Unit = {},
     onShowEditorial: (String, String) -> Unit,
     onMessage: (String) -> Unit = {},
     modifier: Modifier = Modifier,
@@ -133,7 +137,7 @@ fun ComposerDetailScreen(
             onToggleFavoriteTrack = onToggleFavoriteTrack,
             onToggleFollowArtist = onToggleFollowArtist,
             onSetArtistPageStyle = onSetArtistPageStyle,
-            onSetPinnedScrollTopBar = onSetPinnedScrollTopBar,
+            onSetScrollTopBarMode = onSetScrollTopBarMode,
             onShowEditorial = onShowEditorial,
             onMessage = onMessage,
             modifier = modifier,
@@ -173,7 +177,7 @@ private fun AppleMusicArtistDetailScreen(
     onToggleFavoriteTrack: (String) -> Unit,
     onToggleFollowArtist: (Composer) -> Unit,
     onSetArtistPageStyle: (ArtistPageStyle) -> Unit,
-    onSetPinnedScrollTopBar: (Boolean) -> Unit = {},
+    onSetScrollTopBarMode: (ScrollTopBarMode) -> Unit = {},
     onShowEditorial: (String, String) -> Unit,
     onMessage: (String) -> Unit,
     modifier: Modifier = Modifier,
@@ -199,8 +203,10 @@ private fun AppleMusicArtistDetailScreen(
     val listState = rememberLazyListState()
     val overscrollPx = remember { Animatable(0f) }
     val maxOverscrollPx = with(density) { 170.dp.toPx() }
-    val heroBaseHeightDp = 580.dp
-    val collapseRangePx = with(density) { 430.dp.toPx() }
+    val config = LocalConfiguration.current
+    val heroBaseHeightDp = AppleMusicTokens.artistHeroHeight(config.screenHeightDp)
+    val wordmarkTopDp = AppleMusicTokens.artistWordmarkTopPadding(heroBaseHeightDp)
+    val collapseRangePx = with(density) { (heroBaseHeightDp * 0.74f).toPx() }
 
     var artistMotionUrl by remember(composer.id, composer.name) { mutableStateOf<String?>(null) }
     var artistMotionReady by remember(artistMotionUrl) { mutableStateOf(false) }
@@ -388,16 +394,16 @@ private fun AppleMusicArtistDetailScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 350.dp + spacerExtraDp, bottom = 16.dp, start = 20.dp, end = 20.dp),
+                        .padding(top = wordmarkTopDp + spacerExtraDp, bottom = 16.dp, start = 20.dp, end = 20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
                         text = composer.name.uppercase(),
                         style = typo.largeTitle.copy(
-                            fontSize = 46.sp,
-                            lineHeight = 46.sp,
+                            fontSize = AppleMusicTokens.ArtistHeroWordmarkSize,
+                            lineHeight = AppleMusicTokens.ArtistHeroWordmarkLineHeight,
                             fontWeight = FontWeight.Black,
-                            letterSpacing = (-1.4).sp,
+                            letterSpacing = (-1.8).sp,
                         ),
                         color = Color(0xFFDCE1E7),
                         textAlign = TextAlign.Center,
@@ -465,15 +471,16 @@ private fun AppleMusicArtistDetailScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         ClassicalArtwork(
-                            palette = latestRelease.artwork,
+                            palette = (uiState.allRecordings.firstOrNull { it.id == latestRelease.id } ?: latestRelease).artwork,
                             modifier = Modifier.size(76.dp),
                             shape = RoundedCornerShape(10.dp),
                             monogramSizeSp = 22,
                         )
                         Spacer(Modifier.width(14.dp))
                         Column(modifier = Modifier.weight(1f)) {
+                            val enrichedLatest = uiState.allRecordings.firstOrNull { it.id == latestRelease.id } ?: latestRelease
                             Text(
-                                text = latestRelease.year.toString(),
+                                text = enrichedLatest.releaseDateLabel.ifBlank { enrichedLatest.year.toString() },
                                 style = typo.caption2Bold,
                                 color = colors.labelSecondary,
                             )
@@ -486,7 +493,7 @@ private fun AppleMusicArtistDetailScreen(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Spacer(Modifier.height(2.dp))
-                            val trackCount = latestRelease.tracks.size
+                            val trackCount = (uiState.allRecordings.firstOrNull { it.id == latestRelease.id } ?: latestRelease).tracks.size
                             Text(
                                 text = if (trackCount > 0) "$trackCount Songs Available" else "Latest Release",
                                 style = typo.footnote,
@@ -679,15 +686,20 @@ private fun AppleMusicArtistDetailScreen(
         // Floating / Pinned Apple Music Top Bar:
         // At rest: [ ← ] ... [ Share ] [ ⋮ ]
         // Collapsed: [ ← ]  [ (i) ] [ ▶ ] [ (☆) ]  [ Share ] [ ⋮ ] over solid black fade
-        val effectivePinnedAlpha = if (uiState.pinnedScrollTopBar) pinnedControlsAlpha else 0f
+        val effectivePinnedAlpha = if (uiState.scrollTopBarMode == ScrollTopBarMode.PINNED_CONTROLS) pinnedControlsAlpha else 0f
         val shareButtonAlpha = (1f - effectivePinnedAlpha * 1.4f).coerceIn(0f, 1f)
+        val artistTopBarBgColor = when (uiState.scrollTopBarMode) {
+            ScrollTopBarMode.FLOATING_ONLY -> Color.Transparent
+            ScrollTopBarMode.SOLID_BAR -> if (collapseProgress >= 0.72f) AppleMusicTokens.TopBarSolidBg else Color.Transparent
+            ScrollTopBarMode.PINNED_CONTROLS -> if (collapseProgress >= 0.72f) AppleMusicTokens.TopBarSolidBg else Color.Transparent
+        }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color.Black.copy(alpha = topBarBgAlpha))
+                .background(artistTopBarBgColor)
                 .statusBarsPadding()
-                .height(60.dp)
-                .padding(horizontal = 12.dp),
+                .height(AppleMusicTokens.TopBarHeight)
+                .padding(horizontal = AppleMusicTokens.TopBarHorizontalPadding),
         ) {
             // Left: Back button
             Box(modifier = Modifier.align(Alignment.CenterStart)) {
@@ -808,14 +820,16 @@ private fun AppleMusicArtistDetailScreen(
                             DropdownMenuItem(
                                 text = {
                                     Text(
-                                        if (uiState.pinnedScrollTopBar) "Skip Pinned Top Bar" else "Keep Pinned Top Bar",
+                                        "Top Bar: ${uiState.scrollTopBarMode.label} ⇄",
                                         style = typo.body,
                                         color = colors.labelPrimary,
                                     )
                                 },
                                 onClick = {
                                     showArtistMenu = false
-                                    onSetPinnedScrollTopBar(!uiState.pinnedScrollTopBar)
+                                    val modes = ScrollTopBarMode.entries
+                                    val next = modes[(modes.indexOf(uiState.scrollTopBarMode) + 1) % modes.size]
+                                    onSetScrollTopBarMode(next)
                                 },
                             )
                             DropdownMenuItem(
@@ -1326,7 +1340,7 @@ fun RecordingDetailScreen(
     onOpenBooklet: () -> Unit,
     onNavigate: (ClassicalRoute) -> Unit,
     onSetAlbumPageStyle: (AlbumPageStyle) -> Unit = {},
-    onSetPinnedScrollTopBar: (Boolean) -> Unit = {},
+    onSetScrollTopBarMode: (ScrollTopBarMode) -> Unit = {},
     onMessage: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -1346,7 +1360,7 @@ fun RecordingDetailScreen(
             onOpenBooklet = onOpenBooklet,
             onNavigate = onNavigate,
             onSetAlbumPageStyle = onSetAlbumPageStyle,
-            onSetPinnedScrollTopBar = onSetPinnedScrollTopBar,
+            onSetScrollTopBarMode = onSetScrollTopBarMode,
             onMessage = onMessage,
             modifier = modifier,
         )
@@ -1425,7 +1439,7 @@ private fun AppleMusicAlbumDetailScreen(
     onOpenBooklet: () -> Unit,
     onNavigate: (ClassicalRoute) -> Unit,
     onSetAlbumPageStyle: (AlbumPageStyle) -> Unit,
-    onSetPinnedScrollTopBar: (Boolean) -> Unit,
+    onSetScrollTopBarMode: (ScrollTopBarMode) -> Unit,
     onMessage: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -1435,21 +1449,34 @@ private fun AppleMusicAlbumDetailScreen(
     var showTopMore by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
+    val density = LocalDensity.current
+    val config = LocalConfiguration.current
+    val posterSize = AppleMusicTokens.albumPosterSize(config.screenWidthDp)
     val extracted = rememberExtractedBackdropPalette(recording.artwork)
-    val topBarBgAlpha by remember {
+    val coverPastPx = with(density) { (AppleMusicTokens.AlbumHeaderTopPadding + posterSize + 36.dp).toPx() }
+    val actionRowPastPx = with(density) { (AppleMusicTokens.AlbumHeaderTopPadding + posterSize + 185.dp).toPx() }
+
+    val scrollPx by remember {
         derivedStateOf {
-            if (listState.firstVisibleItemIndex > 0) 0.88f
-            else (listState.firstVisibleItemScrollOffset / 420f).coerceIn(0f, 0.88f)
+            if (listState.firstVisibleItemIndex > 0) actionRowPastPx * 1.5f
+            else listState.firstVisibleItemScrollOffset.toFloat()
         }
     }
+    val isPastCover by remember { derivedStateOf { scrollPx >= coverPastPx } }
+    val isPastActions by remember { derivedStateOf { scrollPx >= actionRowPastPx } }
     val pinnedControlsAlpha by remember {
         derivedStateOf {
-            if (!uiState.pinnedScrollTopBar) 0f
-            else if (listState.firstVisibleItemIndex > 0) 1f
-            else ((listState.firstVisibleItemScrollOffset - 460f) / 180f).coerceIn(0f, 1f)
+            if (uiState.scrollTopBarMode != ScrollTopBarMode.PINNED_CONTROLS) 0f
+            else if (isPastActions) 1f
+            else 0f
         }
     }
-    val shareAlpha = (1f - pinnedControlsAlpha * 1.4f).coerceIn(0f, 1f)
+    val shareAlpha = if (pinnedControlsAlpha > 0.5f) 0f else 1f
+    val albumTopBarBgColor = when (uiState.scrollTopBarMode) {
+        ScrollTopBarMode.FLOATING_ONLY -> Color.Transparent
+        ScrollTopBarMode.SOLID_BAR -> if (isPastCover) extracted.scrimBottom else Color.Transparent
+        ScrollTopBarMode.PINNED_CONTROLS -> if (isPastActions) extracted.scrimBottom else Color.Transparent
+    }
 
     val totalDurationMs = remember(recording.tracks) { recording.tracks.sumOf { it.durationMs } }
     val totalMinutes = ((totalDurationMs + 30_000L) / 60_000L).coerceAtLeast(1L)
@@ -1486,18 +1513,18 @@ private fun AppleMusicAlbumDetailScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .statusBarsPadding()
-                        .padding(top = 68.dp, start = 20.dp, end = 20.dp, bottom = 18.dp),
+                        .padding(top = AppleMusicTokens.AlbumHeaderTopPadding, start = 20.dp, end = 20.dp, bottom = 14.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     ClassicalArtwork(
                         palette = recording.artwork,
                         modifier = Modifier
-                            .size(236.dp)
-                            .shadow(18.dp, RoundedCornerShape(12.dp)),
-                        shape = RoundedCornerShape(12.dp),
-                        monogramSizeSp = 46,
+                            .size(posterSize)
+                            .shadow(AppleMusicTokens.AlbumPosterElevation, RoundedCornerShape(AppleMusicTokens.AlbumPosterCornerRadius)),
+                        shape = RoundedCornerShape(AppleMusicTokens.AlbumPosterCornerRadius),
+                        monogramSizeSp = 52,
                     )
-                    Spacer(Modifier.height(20.dp))
+                    Spacer(Modifier.height(16.dp))
                     Text(
                         text = recording.title,
                         style = typo.title2BoldSerif.copy(
@@ -1647,11 +1674,17 @@ private fun AppleMusicAlbumDetailScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .defaultMinSize(minHeight = AppleMusicTokens.TrackRowMinHeight)
                         .classicalRowPress { onPlayTrackIndex(idx) }
-                        .padding(start = 20.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
+                        .padding(
+                            start = AppleMusicTokens.TrackRowHorizontalStart,
+                            end = AppleMusicTokens.TrackRowHorizontalEnd,
+                            top = AppleMusicTokens.TrackRowVerticalPad,
+                            bottom = AppleMusicTokens.TrackRowVerticalPad,
+                        ),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(modifier = Modifier.width(26.dp), contentAlignment = Alignment.CenterStart) {
+                    Box(modifier = Modifier.width(AppleMusicTokens.TrackNumberWidth), contentAlignment = Alignment.CenterStart) {
                         if (isActive) {
                             DancingEqualizerBars(isPlaying = isPlaying, tint = colors.accentPink)
                         } else {
@@ -1682,7 +1715,7 @@ private fun AppleMusicAlbumDetailScreen(
                         }
                     }
                     Box {
-                        ClassicalPressIconButton(onClick = { showTrackMenu = true }, modifier = Modifier.size(40.dp)) {
+                        ClassicalPressIconButton(onClick = { showTrackMenu = true }, modifier = Modifier.size(AppleMusicTokens.TrackOverflowSize)) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_more),
                                 contentDescription = "Track options",
@@ -1738,8 +1771,12 @@ private fun AppleMusicAlbumDetailScreen(
                             )
                         }
                         Spacer(Modifier.height(14.dp))
+                        val copyrightLine = recording.recordLabel
+                            .takeIf { it.isNotBlank() && !it.equals("Apple Music", ignoreCase = true) }
+                            ?.let { if (it.startsWith("℗")) it else "℗ ${recording.year} $it" }
+                            ?: "℗ ${recording.year} ${recording.artists}"
                         Text(
-                            text = "${recording.year}",
+                            text = recording.releaseDateLabel.ifBlank { "${recording.year}" },
                             style = typo.footnote.copy(fontSize = 13.sp),
                             color = Color.White.copy(alpha = 0.58f),
                         )
@@ -1749,7 +1786,7 @@ private fun AppleMusicAlbumDetailScreen(
                             color = Color.White.copy(alpha = 0.58f),
                         )
                         Text(
-                            text = "℗ ${recording.year} ${recording.recordLabel.ifBlank { recording.artists }}",
+                            text = copyrightLine,
                             style = typo.footnote.copy(fontSize = 13.sp),
                             color = Color.White.copy(alpha = 0.58f),
                         )
@@ -1758,19 +1795,14 @@ private fun AppleMusicAlbumDetailScreen(
             }
         }
 
-        // Floating Top Bar (respects Pinned Scroll Top Bar toggle!)
+        // Top Bar (Pinned Controls / Solid Bar / Floating Only — zero muddy half-fade!)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(
-                    Brush.verticalGradient(
-                        0.0f to Color.Black.copy(alpha = topBarBgAlpha),
-                        1.0f to Color.Black.copy(alpha = topBarBgAlpha * 0.72f),
-                    ),
-                )
+                .background(albumTopBarBgColor)
                 .statusBarsPadding()
-                .height(60.dp)
-                .padding(horizontal = 12.dp),
+                .height(AppleMusicTokens.TopBarHeight)
+                .padding(horizontal = AppleMusicTokens.TopBarHorizontalPadding),
         ) {
             Box(modifier = Modifier.align(Alignment.CenterStart)) {
                 AppleArtistCircleButton(
@@ -1883,14 +1915,16 @@ private fun AppleMusicAlbumDetailScreen(
                         DropdownMenuItem(
                             text = {
                                 Text(
-                                    if (uiState.pinnedScrollTopBar) "Skip Pinned Top Bar" else "Keep Pinned Top Bar",
+                                    "Top Bar: ${uiState.scrollTopBarMode.label} ⇄",
                                     style = typo.body,
                                     color = colors.labelPrimary,
                                 )
                             },
                             onClick = {
                                 showTopMore = false
-                                onSetPinnedScrollTopBar(!uiState.pinnedScrollTopBar)
+                                val modes = ScrollTopBarMode.entries
+                                val next = modes[(modes.indexOf(uiState.scrollTopBarMode) + 1) % modes.size]
+                                onSetScrollTopBarMode(next)
                             },
                         )
                         DropdownMenuItem(

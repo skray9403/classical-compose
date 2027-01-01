@@ -184,27 +184,52 @@ class HomeFeedRepository(
         }
     }
 
-    suspend fun loadAlbumTracks(album: Recording): List<MovementTrack> = withContext(Dispatchers.IO) {
+    data class LoadedAlbumBundle(
+        val tracks: List<MovementTrack> = emptyList(),
+        val canonicalArtworkUrl: String? = null,
+        val genre: String? = null,
+        val releaseDateLabel: String? = null,
+        val copyright: String? = null,
+    )
+
+    suspend fun loadAlbumBundle(album: Recording): LoadedAlbumBundle = withContext(Dispatchers.IO) {
         val rawId = Regex("(\\d{5,})$").find(album.id)?.groupValues?.getOrNull(1)
-            ?: return@withContext album.tracks
-        val fetched = appleClient.fetchAlbumTracks(rawId, album.title, album.artists)
-        fetched.map { t ->
+            ?: return@withContext LoadedAlbumBundle(tracks = album.tracks)
+        val ampBundle = runCatching {
+            AppleMotionPosterClient.fetchAlbumBundleFromAmp(rawId, album.title, album.artists)
+        }.getOrNull()
+        val fetched = if (ampBundle != null && ampBundle.tracks.isNotEmpty()) {
+            ampBundle.tracks
+        } else {
+            appleClient.fetchAlbumTracks(rawId, album.title, album.artists)
+        }
+        val effectiveArt = ampBundle?.canonicalArtworkUrl ?: album.artwork.uri
+        val tracks = fetched.map { t ->
             MovementTrack(
                 id = "am_trk_${t.id}",
                 recordingId = album.id,
                 workId = album.id,
-                workTitle = t.album,
+                workTitle = album.title.ifBlank { t.album },
                 composerName = t.artist,
                 composerShort = t.artist.uppercase().take(18),
-                catalogNumber = "",
+                catalogNumber = ampBundle?.genre.orEmpty(),
                 title = t.title,
                 artists = t.artist,
                 durationMs = t.durationMs,
-                artwork = paletteFor(t.title, t.artworkUrl ?: album.artwork.uri),
+                artwork = paletteFor(t.title, t.artworkUrl ?: effectiveArt),
                 youtubeVideoId = null,
                 traits = listOf(AudioTrait.LOSSLESS),
-                recordLabel = album.recordLabel,
+                recordLabel = ampBundle?.copyright ?: album.recordLabel,
             )
         }
+        LoadedAlbumBundle(
+            tracks = tracks,
+            canonicalArtworkUrl = ampBundle?.canonicalArtworkUrl,
+            genre = ampBundle?.genre,
+            releaseDateLabel = ampBundle?.releaseDateLabel,
+            copyright = ampBundle?.copyright,
+        )
     }
+
+    suspend fun loadAlbumTracks(album: Recording): List<MovementTrack> = loadAlbumBundle(album).tracks
 }

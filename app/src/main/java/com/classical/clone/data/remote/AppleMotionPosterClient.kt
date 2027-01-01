@@ -12,6 +12,14 @@ import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
+data class AppleAlbumBundle(
+    val tracks: List<AppleAlbumTrack> = emptyList(),
+    val canonicalArtworkUrl: String? = null,
+    val genre: String? = null,
+    val releaseDateLabel: String? = null,
+    val copyright: String? = null,
+)
+
 data class MotionPosterResult(
     val tallMp4Url: String? = null,
     val squareMp4Url: String? = null,
@@ -76,20 +84,50 @@ object AppleMotionPosterClient {
         title: String,
         artist: String,
         album: String? = null,
+        albumId: String? = null,
     ): MotionPosterResult? = withContext(Dispatchers.IO) {
         val cleanTitle = title.trim()
         val cleanArtist = artist.trim()
         if (cleanTitle.isBlank()) return@withContext null
 
-        val key = "${cleanTitle.lowercase(Locale.ROOT)}|${cleanArtist.lowercase(Locale.ROOT)}|${album?.trim().orEmpty().lowercase(Locale.ROOT)}"
+        val numericAlbumId = albumId?.let { Regex("(\\d{5,})$").find(it)?.groupValues?.getOrNull(1) }
+        val key = "${cleanTitle.lowercase(Locale.ROOT)}|${cleanArtist.lowercase(Locale.ROOT)}|${album?.trim().orEmpty().lowercase(Locale.ROOT)}|${numericAlbumId.orEmpty()}"
         cache[key]?.let { return@withContext it.takeIf { r -> r.hasAny } }
 
         val resolved = runCatching {
+            if (!numericAlbumId.isNullOrBlank()) {
+                val exact = fetchMotionPosterByExactAlbumId(numericAlbumId)
+                // If exact album exists in Apple Music catalog, honor its exact edition result (never swap to another edition!)
+                if (exact.first) return@runCatching exact.second
+            }
             fetchMotionPoster(cleanTitle, cleanArtist, album?.trim())
         }.getOrNull() ?: MotionPosterResult()
 
         cache[key] = resolved
         resolved.takeIf { it.hasAny }
+    }
+
+    /**
+     * Returns Pair(albumFoundInCatalog, MotionPosterResult?) so if the exact album edition exists
+     * in Apple Music but has NO editorialVideo, we keep that edition's real artwork instead of
+     * falling back to a different edition's motion poster (e.g. Track by Track vs Standard).
+     */
+    private fun fetchMotionPosterByExactAlbumId(numericAlbumId: String): Pair<Boolean, MotionPosterResult?> {
+        val bearer = getWebPlayerToken() ?: return false to null
+        val storefront = Locale.getDefault().country.lowercase(Locale.ROOT)
+            .takeIf { it.length == 2 } ?: "us"
+        val albumUrl = "$AMP_BASE/$storefront/albums/$numericAlbumId".toHttpUrl().newBuilder()
+            .addQueryParameter("extend", "editorialVideo")
+            .build()
+            .toString()
+        val body = ampGet(albumUrl, bearer) ?: return false to null
+        val albumObj = runCatching { JSONObject(body).optJSONArray("data")?.optJSONObject(0) }.getOrNull()
+            ?: return false to null
+        val attrs = albumObj.optJSONObject("attributes") ?: return false to null
+        val albumName = attrs.optString("name", "")
+        if (isCompilation(albumName)) return true to null
+        val video = attrs.optJSONObject("editorialVideo") ?: return true to null
+        return true to extractMotionResult(video)
     }
 
     /**
@@ -289,29 +327,54 @@ object AppleMotionPosterClient {
      * If a legacy iTunes single ID returns <= 1 track (e.g. split single releases), also checks amp-api
      * album search for the canonical multi-track edition with the same title & artist.
      */
-    suspend fun fetchAlbumTracksFromAmp(
+    private fun formatIsoReleaseDate(raw: String): String {
+        val trimmed = raw.trim()
+        val parts = trimmed.take(10).split("-")
+        if (parts.size != 3) return trimmed.take(4)
+        val y = parts[0]
+        val m = parts[1].toIntOrNull() ?: return y
+        val d = parts[2].toIntOrNull() ?: return y
+        val months = listOf(
+            "January", "February", "March", "April", "May", "June",
+            "July", "August", "September", "October", "November", "December",
+        )
+        val monthName = months.getOrNull(m - 1) ?: return y
+        return "$d $monthName $y"
+    }
+
+    suspend fun fetchAlbumBundleFromAmp(
         albumId: String,
         albumTitle: String = "",
         artistName: String = "",
-    ): List<AppleAlbumTrack> = withContext(Dispatchers.IO) {
+    ): AppleAlbumBundle = withContext(Dispatchers.IO) {
         val numericId = Regex("(\\d{5,})$").find(albumId)?.groupValues?.getOrNull(1)
-        if (numericId.isNullOrBlank() && albumTitle.isBlank()) return@withContext emptyList()
+        if (numericId.isNullOrBlank() && albumTitle.isBlank()) return@withContext AppleAlbumBundle()
         runCatching {
-            val bearer = getWebPlayerToken() ?: return@runCatching emptyList()
+            val bearer = getWebPlayerToken() ?: return@runCatching AppleAlbumBundle()
             val storefront = Locale.getDefault().country.lowercase(Locale.ROOT)
                 .takeIf { it.length == 2 } ?: "us"
 
-            fun parseAmpTracks(albumObj: JSONObject?): List<AppleAlbumTrack> {
-                val attrs = albumObj?.optJSONObject("attributes")
+            fun parseAmpBundle(albumObj: JSONObject?): AppleAlbumBundle {
+                if (albumObj == null) return AppleAlbumBundle()
+                val attrs = albumObj.optJSONObject("attributes")
                 val fallbackAlbum = attrs?.optString("name", "").orEmpty().ifBlank { albumTitle }
-                val fallbackArt = attrs?.optJSONObject("artwork")?.optString("url", "")
+                val canonicalArt = attrs?.optJSONObject("artwork")?.optString("url", "")
                     ?.takeIf { it.isNotBlank() }
                     ?.replace("{w}", "1000")?.replace("{h}", "1000")?.replace("{f}", "jpg")
-                    .orEmpty()
-                val tracksArr = albumObj?.optJSONObject("relationships")
+                val genresArr = attrs?.optJSONArray("genreNames")
+                val genre = (0 until (genresArr?.length() ?: 0))
+                    .mapNotNull { idx -> genresArr?.optString(idx)?.takeIf { it.isNotBlank() && !it.equals("Music", ignoreCase = true) } }
+                    .firstOrNull()
+                    ?: genresArr?.optString(0)?.takeIf { it.isNotBlank() }
+                val relDateRaw = attrs?.optString("releaseDate", "").orEmpty()
+                val relDateFormatted = relDateRaw.takeIf { it.isNotBlank() }?.let(::formatIsoReleaseDate)
+                val copyright = attrs?.optString("copyright", "")?.takeIf { it.isNotBlank() }
+                    ?: attrs?.optString("recordLabel", "")?.takeIf { it.isNotBlank() }
+
+                val tracksArr = albumObj.optJSONObject("relationships")
                     ?.optJSONObject("tracks")
-                    ?.optJSONArray("data") ?: return emptyList()
-                return (0 until tracksArr.length()).mapNotNull { i ->
+                    ?.optJSONArray("data")
+                val tracks = if (tracksArr == null) emptyList() else (0 until tracksArr.length()).mapNotNull { i ->
                     val t = tracksArr.optJSONObject(i) ?: return@mapNotNull null
                     val tid = t.optString("id", "").takeIf { it.isNotBlank() } ?: return@mapNotNull null
                     val ta = t.optJSONObject("attributes") ?: return@mapNotNull null
@@ -322,7 +385,7 @@ object AppleMotionPosterClient {
                     val art = ta.optJSONObject("artwork")?.optString("url", "")
                         ?.takeIf { it.isNotBlank() }
                         ?.replace("{w}", "1000")?.replace("{h}", "1000")?.replace("{f}", "jpg")
-                        ?: fallbackArt
+                        ?: canonicalArt.orEmpty()
                     AppleAlbumTrack(
                         id = tid,
                         title = name,
@@ -332,6 +395,13 @@ object AppleMotionPosterClient {
                         artworkUrl = art,
                     )
                 }
+                return AppleAlbumBundle(
+                    tracks = tracks,
+                    canonicalArtworkUrl = canonicalArt,
+                    genre = genre,
+                    releaseDateLabel = relDateFormatted,
+                    copyright = copyright,
+                )
             }
 
             var best = if (!numericId.isNullOrBlank()) {
@@ -341,13 +411,12 @@ object AppleMotionPosterClient {
                     .toString()
                 val body = ampGet(url, bearer)
                 val albumObj = body?.let { JSONObject(it).optJSONArray("data")?.optJSONObject(0) }
-                parseAmpTracks(albumObj)
+                parseAmpBundle(albumObj)
             } else {
-                emptyList()
+                AppleAlbumBundle()
             }
 
-            // Upgrade legacy 1-track iTunes singles to Apple Music's canonical multi-track Single/EP bundle when available
-            if (best.size <= 1 && albumTitle.isNotBlank()) {
+            if (best.tracks.size <= 1 && albumTitle.isNotBlank()) {
                 val wantAlbumNorm = normalize(albumTitle.replace(" - Single", "", ignoreCase = true))
                 val wantArtistNorm = normalize(artistName)
                 val searchUrl = "$AMP_BASE/$storefront/search".toHttpUrl().newBuilder()
@@ -368,7 +437,7 @@ object AppleMotionPosterClient {
                         val hArtist = ha.optString("artistName", "")
                         val hCount = ha.optInt("trackCount", 0)
                         val hId = hit.optString("id", "").takeIf { it.isNotBlank() } ?: continue
-                        if (hCount <= best.size) continue
+                        if (hCount <= best.tracks.size) continue
                         val gotAlbumNorm = normalize(hName.replace(" - Single", "", ignoreCase = true))
                         val gotArtistNorm = normalize(hArtist)
                         val titleMatches = gotAlbumNorm == wantAlbumNorm
@@ -382,8 +451,8 @@ object AppleMotionPosterClient {
                                 .toString()
                             val dBody = ampGet(dUrl, bearer)
                             val dObj = dBody?.let { JSONObject(it).optJSONArray("data")?.optJSONObject(0) }
-                            val upgraded = parseAmpTracks(dObj)
-                            if (upgraded.size > best.size) {
+                            val upgraded = parseAmpBundle(dObj)
+                            if (upgraded.tracks.size > best.tracks.size) {
                                 best = upgraded
                                 break
                             }
@@ -392,8 +461,14 @@ object AppleMotionPosterClient {
                 }
             }
             best
-        }.getOrElse { emptyList() }
+        }.getOrElse { AppleAlbumBundle() }
     }
+
+    suspend fun fetchAlbumTracksFromAmp(
+        albumId: String,
+        albumTitle: String = "",
+        artistName: String = "",
+    ): List<AppleAlbumTrack> = fetchAlbumBundleFromAmp(albumId, albumTitle, artistName).tracks
 
     private fun fetchMotionPoster(
         title: String,

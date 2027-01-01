@@ -128,6 +128,7 @@ data class MovementTrack(
     val booklet: AlbumBooklet? = null,
     val recordLabel: String = "Deutsche Grammophon",
     val isLocal: Boolean = false,
+    val releaseDateLabel: String = "",
 )
 
 @Immutable
@@ -184,4 +185,10 @@ enum class ArtistPageStyle(val label: String, val subtitle: String) {
 enum class AlbumPageStyle(val label: String, val subtitle: String) {
     APPLE_MUSIC("Apple Music", "Tinted backdrop, Play/Shuffle/Add row & numbered tracks"),
     CLASSICAL("Classical", "Editorial serif header & movement tracklist"),
+}
+
+enum class ScrollTopBarMode(val label: String, val subtitle: String) {
+    PINNED_CONTROLS("Pinned Controls", "Solid bar with centered Play & quick actions on scroll"),
+    SOLID_BAR("Solid Bar", "Clean opaque bar with Back, Share & More on scroll"),
+    FLOATING_ONLY("Floating Only", "Transparent — only floating circular buttons, no bar"),
 }

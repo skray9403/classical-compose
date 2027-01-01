@@ -52,6 +52,7 @@ import com.classical.clone.R
 import com.classical.clone.data.AlbumBooklet
 import com.classical.clone.data.AppFontStyle
 import com.classical.clone.data.AlbumPageStyle
+import com.classical.clone.data.ScrollTopBarMode
 import com.classical.clone.data.ArtistPageStyle
 import com.classical.clone.data.ThemeMode
 import com.classical.clone.service.AudioOutputRouteState
@@ -74,7 +75,7 @@ fun SettingsScreen(
     onSetFontStyle: (AppFontStyle) -> Unit = {},
     onSetArtistPageStyle: (ArtistPageStyle) -> Unit = {},
     onSetAlbumPageStyle: (AlbumPageStyle) -> Unit = {},
-    onSetPinnedScrollTopBar: (Boolean) -> Unit = {},
+    onSetScrollTopBarMode: (ScrollTopBarMode) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalClassicalColors.current
@@ -83,6 +84,7 @@ fun SettingsScreen(
     var showFontDialog by remember { mutableStateOf(false) }
     var showArtistStyleDialog by remember { mutableStateOf(false) }
     var showAlbumStyleDialog by remember { mutableStateOf(false) }
+    var showTopBarModeDialog by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -222,23 +224,15 @@ fun SettingsScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(68.dp)
+                        .height(64.dp)
+                        .classicalRowPress { showTopBarModeDialog = true }
                         .padding(horizontal = ClassicalDimens.ScreenSideMargin),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Pinned Scroll Top Bar", style = typo.body, color = colors.labelPrimary)
-                        Text(
-                            if (uiState.pinnedScrollTopBar) "Keep centered controls on scroll" else "Skip pinned controls (minimal bar)",
-                            style = typo.footnote,
-                            color = colors.labelSecondary,
-                        )
+                        Text("Scroll Top Bar", style = typo.body, color = colors.labelPrimary)
+                        Text(uiState.scrollTopBarMode.label, style = typo.footnote, color = colors.labelSecondary)
                     }
-                    Switch(
-                        checked = uiState.pinnedScrollTopBar,
-                        onCheckedChange = onSetPinnedScrollTopBar,
-                        colors = SwitchDefaults.colors(checkedTrackColor = colors.systemBlue),
-                    )
                 }
                 ClassicalDivider(startIndent = 0.dp)
             }
@@ -396,6 +390,43 @@ fun SettingsScreen(
             },
             confirmButton = {
                 TextButton(onClick = { showAlbumStyleDialog = false }) {
+                    Text("Close", style = typo.headline, color = colors.systemBlue)
+                }
+            },
+        )
+    }
+
+    if (showTopBarModeDialog) {
+        AlertDialog(
+            onDismissRequest = { showTopBarModeDialog = false },
+            containerColor = colors.surfaceElevated,
+            title = { Text("Scroll Top Bar", style = typo.headlineBold, color = colors.labelPrimary) },
+            text = {
+                Column {
+                    ScrollTopBarMode.entries.forEach { mode ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .classicalRowPress {
+                                    onSetScrollTopBarMode(mode)
+                                    showTopBarModeDialog = false
+                                }
+                                .padding(vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(mode.label, style = typo.body, color = colors.labelPrimary)
+                                Text(mode.subtitle, style = typo.footnote, color = colors.labelSecondary)
+                            }
+                            if (uiState.scrollTopBarMode == mode) {
+                                Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.systemBlue)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showTopBarModeDialog = false }) {
                     Text("Close", style = typo.headline, color = colors.systemBlue)
                 }
             },

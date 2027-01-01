@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.classical.clone.data.AppFontStyle
 import com.classical.clone.data.AlbumPageStyle
+import com.classical.clone.data.ScrollTopBarMode
 import com.classical.clone.data.ArtistPageStyle
 import com.classical.clone.data.ThemeMode
 import kotlinx.coroutines.flow.Flow
@@ -23,7 +24,7 @@ data class ClassicalSettingsSnapshot(
     val fontStyle: AppFontStyle = AppFontStyle.CLASSICAL_SERIF,
     val artistPageStyle: ArtistPageStyle = ArtistPageStyle.APPLE_MUSIC,
     val albumPageStyle: AlbumPageStyle = AlbumPageStyle.APPLE_MUSIC,
-    val pinnedScrollTopBar: Boolean = true,
+    val scrollTopBarMode: ScrollTopBarMode = ScrollTopBarMode.PINNED_CONTROLS,
 )
 
 class ClassicalPreferences(private val context: Context) {
@@ -37,6 +38,7 @@ class ClassicalPreferences(private val context: Context) {
         val ARTIST_PAGE_STYLE = stringPreferencesKey("artist_page_style")
         val ALBUM_PAGE_STYLE = stringPreferencesKey("album_page_style")
         val PINNED_SCROLL_TOP_BAR = booleanPreferencesKey("pinned_scroll_top_bar")
+        val SCROLL_TOP_BAR_MODE = stringPreferencesKey("scroll_top_bar_mode")
     }
 
     val settingsFlow: Flow<ClassicalSettingsSnapshot> = context.classicalDataStore.data.map { prefs ->
@@ -51,7 +53,8 @@ class ClassicalPreferences(private val context: Context) {
             fontStyle = AppFontStyle.entries.firstOrNull { it.name == prefs[Keys.FONT_STYLE] } ?: AppFontStyle.CLASSICAL_SERIF,
             artistPageStyle = ArtistPageStyle.entries.firstOrNull { it.name == prefs[Keys.ARTIST_PAGE_STYLE] } ?: ArtistPageStyle.APPLE_MUSIC,
             albumPageStyle = AlbumPageStyle.entries.firstOrNull { it.name == prefs[Keys.ALBUM_PAGE_STYLE] } ?: AlbumPageStyle.APPLE_MUSIC,
-            pinnedScrollTopBar = prefs[Keys.PINNED_SCROLL_TOP_BAR] ?: true,
+            scrollTopBarMode = ScrollTopBarMode.entries.firstOrNull { it.name == prefs[Keys.SCROLL_TOP_BAR_MODE] }
+                ?: if (prefs[Keys.PINNED_SCROLL_TOP_BAR] == false) ScrollTopBarMode.FLOATING_ONLY else ScrollTopBarMode.PINNED_CONTROLS,
         )
     }
 
@@ -87,7 +90,10 @@ class ClassicalPreferences(private val context: Context) {
         context.classicalDataStore.edit { it[Keys.ALBUM_PAGE_STYLE] = style.name }
     }
 
-    suspend fun setPinnedScrollTopBar(enabled: Boolean) {
-        context.classicalDataStore.edit { it[Keys.PINNED_SCROLL_TOP_BAR] = enabled }
+    suspend fun setScrollTopBarMode(mode: ScrollTopBarMode) {
+        context.classicalDataStore.edit {
+            it[Keys.SCROLL_TOP_BAR_MODE] = mode.name
+            it[Keys.PINNED_SCROLL_TOP_BAR] = (mode == ScrollTopBarMode.PINNED_CONTROLS)
+        }
     }
 }

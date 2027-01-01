@@ -339,6 +339,7 @@ fun ExpandedNowPlayingOverlay(
                     title = track.title,
                     artist = track.artists.ifBlank { track.composerName },
                     album = track.workTitle,
+                    albumId = track.recordingId,
                 )
             } else {
                 null
@@ -463,19 +464,13 @@ fun ExpandedNowPlayingOverlay(
                         },
                 ) {
                     var motionVideoReady by remember(activeHeroVideoUrl) { mutableStateOf(false) }
-                    val staticCoverAlpha by animateFloatAsState(
-                        targetValue = if (activeHeroVideoUrl != null && motionVideoReady) 0f else 1f,
-                        animationSpec = tween(durationMillis = 420),
-                        label = "staticCoverCrossfade",
-                    )
-                    if (!track.artwork.uri.isNullOrBlank()) {
+                    val showVideo = activeHeroVideoUrl != null && motionVideoReady
+                    if (!track.artwork.uri.isNullOrBlank() && !showVideo) {
                         AsyncImage(
                             model = fullBleedRequest,
                             contentDescription = track.title,
                             contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .graphicsLayer { alpha = staticCoverAlpha },
+                            modifier = Modifier.fillMaxSize(),
                         )
                     }
                     if (activeHeroVideoUrl != null) {
@@ -483,7 +478,9 @@ fun ExpandedNowPlayingOverlay(
                             videoUrl = activeHeroVideoUrl,
                             isActive = tabMode == PlayerTabMode.ARTWORK,
                             onFirstFrameRendered = { motionVideoReady = it },
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer { alpha = if (motionVideoReady) 1f else 0f },
                         )
                     }
                     // Subtle top status-bar legibility veil
