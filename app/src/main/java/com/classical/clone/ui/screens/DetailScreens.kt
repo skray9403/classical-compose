@@ -274,8 +274,8 @@ private fun AppleMusicArtistDetailScreen(
     val playArtistAction: () -> Unit = {
         when {
             liveTopSongs.isNotEmpty() -> onPlayTracks(liveTopSongs, 0)
-            composerRecordings.firstOrNull()?.movements?.isNotEmpty() == true -> {
-                onPlayTracks(composerRecordings.first().movements, 0)
+            composerRecordings.firstOrNull()?.tracks?.isNotEmpty() == true -> {
+                onPlayTracks(composerRecordings.first().tracks, 0)
             }
             else -> onMessage("No playable tracks loaded yet")
         }
@@ -444,7 +444,7 @@ private fun AppleMusicArtistDetailScreen(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Spacer(Modifier.height(2.dp))
-                            val trackCount = latestRelease.movements.size
+                            val trackCount = latestRelease.tracks.size
                             Text(
                                 text = if (trackCount > 0) "$trackCount Songs Available" else "Latest Release",
                                 style = typo.footnote,
