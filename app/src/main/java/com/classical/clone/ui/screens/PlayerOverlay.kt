@@ -69,7 +69,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
@@ -435,8 +434,10 @@ fun ExpandedNowPlayingOverlay(
                         .graphicsLayer {
                             compositingStrategy = CompositingStrategy.Offscreen
                             val cpVal = compactProgressState.value
-                            val heroAlpha = ((0.65f - cpVal) / 0.65f).coerceIn(0f, 1f) * metaAlphaProvider()
-                            alpha = heroAlpha
+                            val cpRaw = (1f - expandFractionProvider()).coerceIn(0f, 1f)
+                            val tabFade = ((0.35f - cpVal) / 0.35f).coerceIn(0f, 1f)
+                            val dragFade = ((0.28f - cpRaw) / 0.28f).coerceIn(0f, 1f)
+                            alpha = tabFade * dragFade
                             val subtleScale = 1.0f + (1.0f - artworkScaleState.value) * 0.14f
                             scaleX = subtleScale
                             scaleY = subtleScale
@@ -499,7 +500,10 @@ fun ExpandedNowPlayingOverlay(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .graphicsLayer { alpha = 0.18f + 0.34f * compactProgressState.value }
+                .graphicsLayer {
+                    val cpRaw = (1f - expandFractionProvider()).coerceIn(0f, 1f)
+                    alpha = (0.18f + 0.34f * compactProgressState.value + 0.48f * cpRaw).coerceIn(0f, 0.92f)
+                }
                 .background(Color.Black),
         )
         // Smooth ambient-to-MiniPlayer (#1C1C1E) surface color morph over final 30% of collapse (1000150064 -> 1000150065)
@@ -1216,11 +1220,11 @@ fun ExpandedNowPlayingOverlay(
                     scaleX = finalScale
                     scaleY = finalScale
                     if (useFullBleedArt) {
-                        val compactOrMiniVis = maxOf(
-                            ((cpCompact - 0.30f) / 0.70f).coerceIn(0f, 1f),
-                            ((cp - 0.35f) / 0.65f).coerceIn(0f, 1f),
-                        )
-                        alpha = compactOrMiniVis
+                        // Strict non-overlapping handoff: full-bleed hero finishes fading out by 0.28f/0.35f;
+                        // mini-player or compact header artwork only fades in after 0.42f so 2 thumbnails NEVER coexist.
+                        val compactVis = ((cpCompact - 0.40f) / 0.45f).coerceIn(0f, 1f)
+                        val miniVis = ((cpRaw - 0.42f) / 0.38f).coerceIn(0f, 1f)
+                        alpha = maxOf(compactVis, miniVis)
                     }
                     val expElevPx = ClassicalDimens.SquareHeaderArtworkElevation.toPx()
                     val hdrElevPx = 4.dp.toPx()

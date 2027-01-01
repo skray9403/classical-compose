@@ -1,6 +1,23 @@
 package com.classical.clone.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -87,9 +104,732 @@ fun ComposerDetailScreen(
     onMessage: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    if (uiState.artistPageStyle == ArtistPageStyle.APPLE_MUSIC) {
+        AppleMusicArtistDetailScreen(
+            composer = composer,
+            uiState = uiState,
+            currentTrackId = currentTrackId,
+            isPlaying = isPlaying,
+            onBack = onBack,
+            onNavigate = onNavigate,
+            onPlayPlaylist = onPlayPlaylist,
+            onPlayTracks = onPlayTracks,
+            onPlayNext = onPlayNext,
+            onToggleFavoriteTrack = onToggleFavoriteTrack,
+            onToggleFollowArtist = onToggleFollowArtist,
+            onSetArtistPageStyle = onSetArtistPageStyle,
+            onShowEditorial = onShowEditorial,
+            onMessage = onMessage,
+            modifier = modifier,
+        )
+    } else {
+        ClassicalArtistDetailScreen(
+            composer = composer,
+            uiState = uiState,
+            currentTrackId = currentTrackId,
+            isPlaying = isPlaying,
+            onBack = onBack,
+            onNavigate = onNavigate,
+            onPlayPlaylist = onPlayPlaylist,
+            onPlayTracks = onPlayTracks,
+            onPlayNext = onPlayNext,
+            onToggleFavoriteTrack = onToggleFavoriteTrack,
+            onToggleFollowArtist = onToggleFollowArtist,
+            onSetArtistPageStyle = onSetArtistPageStyle,
+            onShowEditorial = onShowEditorial,
+            onMessage = onMessage,
+            modifier = modifier,
+        )
+    }
+}
+
+@Composable
+private fun AppleMusicArtistDetailScreen(
+    composer: Composer,
+    uiState: AppUiState,
+    currentTrackId: String?,
+    isPlaying: Boolean,
+    onBack: () -> Unit,
+    onNavigate: (ClassicalRoute) -> Unit,
+    onPlayPlaylist: (ClassicalPlaylist) -> Unit,
+    onPlayTracks: (List<MovementTrack>, Int) -> Unit,
+    onPlayNext: (MovementTrack) -> Unit,
+    onToggleFavoriteTrack: (String) -> Unit,
+    onToggleFollowArtist: (Composer) -> Unit,
+    onSetArtistPageStyle: (ArtistPageStyle) -> Unit,
+    onShowEditorial: (String, String) -> Unit,
+    onMessage: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val colors = LocalClassicalColors.current
     val typo = LocalClassicalTypography.current
-    val composerWorks = emptyList<com.classical.clone.data.Work>()
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+
+    val liveTopSongs = uiState.loadedArtistTopSongs[composer.id].orEmpty()
+    val liveAlbums = uiState.loadedArtistAlbums[composer.id].orEmpty()
+    val isLoadingArtist = uiState.loadingArtistIds.contains(composer.id)
+    val composerRecordings = (liveAlbums + uiState.allRecordings.filter {
+        it.composerId == composer.id || it.composerName.equals(composer.name, ignoreCase = true)
+    }).distinctBy { it.id }
+    val latestRelease = remember(composerRecordings) {
+        composerRecordings.maxByOrNull { it.year }
+    }
+    val isFollowing = uiState.followedArtists.any { it.id == composer.id }
+    var showAllTopSongs by remember(composer.id) { mutableStateOf(false) }
+    var showArtistMenu by remember { mutableStateOf(false) }
+
+    val listState = rememberLazyListState()
+    val overscrollPx = remember { Animatable(0f) }
+    val maxOverscrollPx = with(density) { 170.dp.toPx() }
+    val heroBaseHeightDp = 460.dp
+    val collapseRangePx = with(density) { 320.dp.toPx() }
+
+    val overscrollConnection = remember(listState, maxOverscrollPx) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                // If user is pushing back up while stretched, shrink overscroll first
+                if (available.y < 0f && overscrollPx.value > 0f) {
+                    val consumed = available.y.coerceAtLeast(-overscrollPx.value)
+                    scope.launch { overscrollPx.snapTo((overscrollPx.value + consumed).coerceAtLeast(0f)) }
+                    return Offset(0f, consumed)
+                }
+                return Offset.Zero
+            }
+
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource,
+            ): Offset {
+                val atTop = listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
+                if (source == NestedScrollSource.UserInput && atTop && available.y > 0f) {
+                    val resistance = 0.55f * (1f - (overscrollPx.value / maxOverscrollPx) * 0.45f)
+                    val delta = available.y * resistance
+                    val target = (overscrollPx.value + delta).coerceIn(0f, maxOverscrollPx)
+                    scope.launch { overscrollPx.snapTo(target) }
+                    return Offset(0f, available.y)
+                }
+                return Offset.Zero
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (overscrollPx.value > 0f) {
+                    overscrollPx.animateTo(
+                        targetValue = 0f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioNoBouncy,
+                            stiffness = Spring.StiffnessMediumLow,
+                        ),
+                    )
+                }
+                return Velocity.Zero
+            }
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                if (overscrollPx.value > 0f) {
+                    overscrollPx.animateTo(
+                        targetValue = 0f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioNoBouncy,
+                            stiffness = Spring.StiffnessMediumLow,
+                        ),
+                    )
+                }
+                return Velocity.Zero
+            }
+        }
+    }
+
+    val scrollPx by remember {
+        derivedStateOf {
+            if (listState.firstVisibleItemIndex > 0) {
+                collapseRangePx * 1.4f
+            } else {
+                listState.firstVisibleItemScrollOffset.toFloat()
+            }
+        }
+    }
+    val collapseProgress by remember {
+        derivedStateOf {
+            (scrollPx / collapseRangePx).coerceIn(0f, 1f)
+        }
+    }
+    val pinnedControlsAlpha by remember {
+        derivedStateOf {
+            ((collapseProgress - 0.68f) / 0.28f).coerceIn(0f, 1f)
+        }
+    }
+    val inlineTrioAlpha by remember {
+        derivedStateOf {
+            ((0.76f - collapseProgress) / 0.22f).coerceIn(0f, 1f)
+        }
+    }
+    val topBarBgAlpha by remember {
+        derivedStateOf {
+            ((collapseProgress - 0.60f) / 0.35f).coerceIn(0f, 1f)
+        }
+    }
+
+    val playArtistAction: () -> Unit = {
+        when {
+            liveTopSongs.isNotEmpty() -> onPlayTracks(liveTopSongs, 0)
+            composerRecordings.firstOrNull()?.movements?.isNotEmpty() == true -> {
+                onPlayTracks(composerRecordings.first().movements, 0)
+            }
+            else -> onMessage("No playable tracks loaded yet")
+        }
+    }
+
+    val showArtistBioAction: () -> Unit = {
+        val bio = composer.bio.ifBlank {
+            "${composer.name} — ${composer.eraYears.ifBlank { "Featured Artist" }}. ${liveTopSongs.size} top songs and ${composerRecordings.size} albums available."
+        }
+        onShowEditorial(composer.name, bio)
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .nestedScroll(overscrollConnection),
+    ) {
+        // Full-bleed elastic portrait backdrop: stretches on pull-down & hold, darkens & fades smoothly on scroll (ZERO blur!)
+        val extraStretchDp = with(density) { overscrollPx.value.toDp() }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(heroBaseHeightDp + extraStretchDp)
+                .graphicsLayer {
+                    translationY = -scrollPx * 0.28f
+                    alpha = (1f - collapseProgress * 0.92f).coerceIn(0.08f, 1f)
+                },
+        ) {
+            ClassicalArtwork(
+                palette = composer.artwork,
+                modifier = Modifier.fillMaxSize(),
+                shape = RoundedCornerShape(0.dp),
+                monogramSizeSp = 84,
+            )
+            // Bottom editorial fade-to-black scrim
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0.00f to Color.Black.copy(alpha = 0.24f),
+                            0.42f to Color.Transparent,
+                            0.68f to Color.Black.copy(alpha = 0.58f),
+                            0.88f to Color.Black.copy(alpha = 0.92f),
+                            1.00f to Color.Black,
+                        ),
+                    ),
+            )
+            // Progressive darken veil as user scrolls up (replaces blur cleanly)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = (collapseProgress * 0.92f).coerceIn(0f, 0.95f) }
+                    .background(Color.Black),
+            )
+        }
+
+        // Main scrolling content
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 160.dp),
+        ) {
+            // Hero foreground spacer + centered wordmark + centered [ (i) ] [ 64dp ▶ ] [ (☆) ] trio
+            item(key = "am_hero_foreground") {
+                val spacerExtraDp = with(density) { (overscrollPx.value * 0.72f).toDp() }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 248.dp + spacerExtraDp, bottom = 18.dp, start = 20.dp, end = 20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        text = composer.name.uppercase(),
+                        style = typo.largeTitle.copy(
+                            fontSize = 40.sp,
+                            lineHeight = 42.sp,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = (-1.0).sp,
+                        ),
+                        color = Color(0xFFDCE1E7),
+                        textAlign = TextAlign.Center,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(18.dp))
+                    Row(
+                        modifier = Modifier.graphicsLayer { alpha = inlineTrioAlpha },
+                        horizontalArrangement = Arrangement.spacedBy(20.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AppleArtistCircleButton(
+                            size = 44.dp,
+                            containerColor = Color(0xFF28282D).copy(alpha = 0.85f),
+                            onClick = showArtistBioAction,
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_player_info),
+                                contentDescription = "Artist Info",
+                                tint = Color(0xFFDCE1E7),
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        AppleArtistCircleButton(
+                            size = 64.dp,
+                            containerColor = Color(0xFFB5BAC2),
+                            onClick = playArtistAction,
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_play),
+                                contentDescription = "Play Artist",
+                                tint = Color(0xFF0A0A0C),
+                                modifier = Modifier.size(28.dp),
+                            )
+                        }
+                        AppleArtistCircleButton(
+                            size = 44.dp,
+                            containerColor = Color(0xFF28282D).copy(alpha = 0.85f),
+                            onClick = { onToggleFollowArtist(composer) },
+                        ) {
+                            Icon(
+                                painter = painterResource(if (isFollowing) R.drawable.ic_favorite_fill else R.drawable.ic_favorite_empty),
+                                contentDescription = if (isFollowing) "Unfollow Artist" else "Follow Artist",
+                                tint = if (isFollowing) colors.accentPink else Color(0xFFDCE1E7),
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Latest Release glass card (matches Apple Music reference)
+            if (latestRelease != null) {
+                item(key = "am_latest_release") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 6.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(Color(0xFF141417))
+                            .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)), RoundedCornerShape(18.dp))
+                            .clickable { onNavigate(ClassicalRoute.RecordingDetail(latestRelease.id)) }
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ClassicalArtwork(
+                            palette = latestRelease.artwork,
+                            modifier = Modifier.size(76.dp),
+                            shape = RoundedCornerShape(10.dp),
+                            monogramSizeSp = 22,
+                        )
+                        Spacer(Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = latestRelease.year.toString(),
+                                style = typo.caption2Bold,
+                                color = colors.labelSecondary,
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = latestRelease.title,
+                                style = typo.callout.copy(fontWeight = FontWeight.SemiBold),
+                                color = Color.White,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            val trackCount = latestRelease.movements.size
+                            Text(
+                                text = if (trackCount > 0) "$trackCount Songs Available" else "Latest Release",
+                                style = typo.footnote,
+                                color = colors.labelSecondary,
+                                maxLines = 1,
+                            )
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        AppleArtistCircleButton(
+                            size = 36.dp,
+                            containerColor = Color(0xFF26262B),
+                            onClick = { onNavigate(ClassicalRoute.RecordingDetail(latestRelease.id)) },
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_add),
+                                contentDescription = "Open Release",
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                }
+            }
+
+            if (isLoadingArtist && liveTopSongs.isEmpty()) {
+                item(key = "am_loading") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 20.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        androidx.compose.material3.CircularProgressIndicator(
+                            modifier = Modifier.size(22.dp),
+                            strokeWidth = 2.dp,
+                            color = colors.accentPink,
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text("Loading artist catalog…", style = typo.subhead, color = colors.labelSecondary)
+                    }
+                }
+            }
+
+            // Top Songs >
+            if (liveTopSongs.isNotEmpty()) {
+                item(key = "am_top_songs_hdr") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showAllTopSongs = !showAllTopSongs }
+                            .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "Top Songs",
+                            style = typo.title2.copy(fontWeight = FontWeight.Bold),
+                            color = Color.White,
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Icon(
+                            painter = painterResource(R.drawable.ic_chevron_small),
+                            contentDescription = null,
+                            tint = colors.labelSecondary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        if (liveTopSongs.size > 5) {
+                            Spacer(Modifier.weight(1f))
+                            Text(
+                                text = if (showAllTopSongs) "Show Less" else "See All (${liveTopSongs.size})",
+                                style = typo.footnote,
+                                color = colors.accentPink,
+                            )
+                        }
+                    }
+                }
+                val visibleSongs = if (showAllTopSongs) liveTopSongs else liveTopSongs.take(5)
+                itemsIndexed(visibleSongs, key = { _, t -> "am_song_${t.id}" }) { idx, track ->
+                    val isActive = track.id == currentTrackId
+                    var showTrackMenu by remember { mutableStateOf(false) }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .classicalRowPress { onPlayTracks(liveTopSongs, idx) }
+                            .padding(start = ClassicalDimens.ScreenSideMargin, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ClassicalArtwork(
+                            palette = track.artwork,
+                            modifier = Modifier.size(48.dp),
+                            shape = RoundedCornerShape(7.dp),
+                            monogramSizeSp = 15,
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = track.title,
+                                style = typo.callout,
+                                color = if (isActive) colors.accentPink else Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = track.workTitle.ifBlank { track.artists },
+                                style = typo.footnote,
+                                color = colors.labelSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (isActive) {
+                            Spacer(Modifier.width(6.dp))
+                            DancingEqualizerBars(isPlaying = isPlaying, tint = colors.accentPink)
+                        }
+                        Box {
+                            ClassicalPressIconButton(onClick = { showTrackMenu = true }, modifier = Modifier.size(44.dp)) {
+                                Icon(painterResource(R.drawable.ic_more), contentDescription = "Options", tint = colors.labelSecondary)
+                            }
+                            DropdownMenu(
+                                expanded = showTrackMenu,
+                                onDismissRequest = { showTrackMenu = false },
+                                containerColor = colors.surfaceElevated,
+                            ) {
+                                val isFav = uiState.favoriteTrackIds.contains(track.id)
+                                DropdownMenuItem(
+                                    text = { Text(if (isFav) "Undo Favorite" else "Favorite", style = typo.body, color = colors.labelPrimary) },
+                                    trailingIcon = { ClassicalMenuIcon(if (isFav) R.drawable.ic_favorite_fill else R.drawable.ic_favorite_empty, tint = if (isFav) colors.accentPink else colors.labelPrimary) },
+                                    onClick = { showTrackMenu = false; onToggleFavoriteTrack(track.id) },
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Play Next", style = typo.body, color = colors.labelPrimary) },
+                                    trailingIcon = { ClassicalMenuIcon(R.drawable.ic_play_next) },
+                                    onClick = { showTrackMenu = false; onPlayNext(track); onMessage("Playing next") },
+                                )
+                            }
+                        }
+                    }
+                    ClassicalDivider(startIndent = 76.dp)
+                }
+            }
+
+            // Essential Albums
+            if (composerRecordings.isNotEmpty()) {
+                item(key = "am_essential_albums_hdr") {
+                    Spacer(Modifier.height(18.dp))
+                    Text(
+                        text = "Essential Albums",
+                        style = typo.title2.copy(fontWeight = FontWeight.Bold),
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 8.dp),
+                    )
+                }
+                items(composerRecordings, key = { "am_ess_alb_${it.id}" }) { rec ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .classicalRowPress { onNavigate(ClassicalRoute.RecordingDetail(rec.id)) }
+                            .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ClassicalArtwork(
+                            palette = rec.artwork,
+                            modifier = Modifier.size(96.dp),
+                            shape = RoundedCornerShape(10.dp),
+                            monogramSizeSp = 22,
+                        )
+                        Spacer(Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = rec.title,
+                                style = typo.callout.copy(fontWeight = FontWeight.Medium),
+                                color = Color.White,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                text = "${rec.year}",
+                                style = typo.footnote,
+                                color = colors.labelSecondary,
+                            )
+                        }
+                        Icon(
+                            painter = painterResource(R.drawable.ic_chevron_small),
+                            contentDescription = null,
+                            tint = colors.labelTertiary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    ClassicalDivider(startIndent = 126.dp)
+                }
+            }
+        }
+
+        // Floating / Pinned Apple Music Top Bar:
+        // At rest: [ ← ] ... [ Share ] [ ⋮ ]
+        // Collapsed: [ ← ]  [ (i) ] [ ▶ ] [ (☆) ]  [ Share ] [ ⋮ ] over solid black fade
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Color.Black.copy(alpha = topBarBgAlpha))
+                .statusBarsPadding()
+                .height(60.dp)
+                .padding(horizontal = 12.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                AppleArtistCircleButton(
+                    size = 40.dp,
+                    containerColor = Color(0xFF222226).copy(alpha = 0.78f),
+                    onClick = onBack,
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_arrow_back),
+                        contentDescription = "Back",
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+
+                // Pinned compact action trio (fades in smoothly when scrolled past hero)
+                Row(
+                    modifier = Modifier.graphicsLayer {
+                        alpha = pinnedControlsAlpha
+                        val s = 0.88f + 0.12f * pinnedControlsAlpha
+                        scaleX = s
+                        scaleY = s
+                    },
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    AppleArtistCircleButton(
+                        size = 36.dp,
+                        containerColor = Color(0xFF28282D).copy(alpha = 0.90f),
+                        onClick = showArtistBioAction,
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_player_info),
+                            contentDescription = "Artist Info",
+                            tint = Color(0xFFDCE1E7),
+                            modifier = Modifier.size(17.dp),
+                        )
+                    }
+                    AppleArtistCircleButton(
+                        size = 46.dp,
+                        containerColor = Color(0xFFB5BAC2),
+                        onClick = playArtistAction,
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_play),
+                            contentDescription = "Play Artist",
+                            tint = Color(0xFF0A0A0C),
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                    AppleArtistCircleButton(
+                        size = 36.dp,
+                        containerColor = Color(0xFF28282D).copy(alpha = 0.90f),
+                        onClick = { onToggleFollowArtist(composer) },
+                    ) {
+                        Icon(
+                            painter = painterResource(if (isFollowing) R.drawable.ic_favorite_fill else R.drawable.ic_favorite_empty),
+                            contentDescription = if (isFollowing) "Unfollow Artist" else "Follow Artist",
+                            tint = if (isFollowing) colors.accentPink else Color(0xFFDCE1E7),
+                            modifier = Modifier.size(17.dp),
+                        )
+                    }
+                }
+
+                // Right circular Share + ⋮ buttons (⋮ includes Switch to Classical Style ⇄)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    AppleArtistCircleButton(
+                        size = 40.dp,
+                        containerColor = Color(0xFF222226).copy(alpha = 0.78f),
+                        onClick = { onMessage("Shared ${composer.name}") },
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_share),
+                            contentDescription = "Share Artist",
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    Box {
+                        AppleArtistCircleButton(
+                            size = 40.dp,
+                            containerColor = Color(0xFF222226).copy(alpha = 0.78f),
+                            onClick = { showArtistMenu = true },
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_more),
+                                contentDescription = "Artist Options",
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = showArtistMenu,
+                            onDismissRequest = { showArtistMenu = false },
+                            containerColor = colors.surfaceElevated,
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("Switch to Classical Style ⇄", style = typo.body, color = colors.labelPrimary) },
+                                onClick = {
+                                    showArtistMenu = false
+                                    onSetArtistPageStyle(ArtistPageStyle.CLASSICAL)
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(if (isFollowing) "Unfollow Artist" else "Follow Artist", style = typo.body, color = colors.labelPrimary) },
+                                trailingIcon = {
+                                    ClassicalMenuIcon(
+                                        if (isFollowing) R.drawable.ic_favorite_fill else R.drawable.ic_favorite_empty,
+                                        tint = if (isFollowing) colors.accentPink else colors.labelPrimary,
+                                    )
+                                },
+                                onClick = {
+                                    showArtistMenu = false
+                                    onToggleFollowArtist(composer)
+                                },
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Artist Info", style = typo.body, color = colors.labelPrimary) },
+                                trailingIcon = { ClassicalMenuIcon(R.drawable.ic_player_info) },
+                                onClick = {
+                                    showArtistMenu = false
+                                    showArtistBioAction()
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppleArtistCircleButton(
+    size: androidx.compose.ui.unit.Dp,
+    containerColor: Color,
+    onClick: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(containerColor)
+            .border(BorderStroke(0.75.dp, Color.White.copy(alpha = 0.14f)), CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun ClassicalArtistDetailScreen(
+    composer: Composer,
+    uiState: AppUiState,
+    currentTrackId: String?,
+    isPlaying: Boolean,
+    onBack: () -> Unit,
+    onNavigate: (ClassicalRoute) -> Unit,
+    onPlayPlaylist: (ClassicalPlaylist) -> Unit,
+    onPlayTracks: (List<MovementTrack>, Int) -> Unit,
+    onPlayNext: (MovementTrack) -> Unit,
+    onToggleFavoriteTrack: (String) -> Unit,
+    onToggleFollowArtist: (Composer) -> Unit,
+    onSetArtistPageStyle: (ArtistPageStyle) -> Unit,
+    onShowEditorial: (String, String) -> Unit,
+    onMessage: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalClassicalColors.current
+    val typo = LocalClassicalTypography.current
     val liveTopSongs = uiState.loadedArtistTopSongs[composer.id].orEmpty()
     val liveAlbums = uiState.loadedArtistAlbums[composer.id].orEmpty()
     val isLoadingArtist = uiState.loadingArtistIds.contains(composer.id)
@@ -97,6 +837,7 @@ fun ComposerDetailScreen(
         it.composerId == composer.id || it.composerName.equals(composer.name, ignoreCase = true)
     }).distinctBy { it.id }
     val featuredPl = composer.featuredPlaylistId?.let { id -> uiState.allPlaylists.find { it.id == id } }
+    val isFollowing = uiState.followedArtists.any { it.id == composer.id }
 
     Box(
         modifier = modifier
@@ -107,13 +848,11 @@ fun ComposerDetailScreen(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 160.dp),
         ) {
-            val isAppleStyle = uiState.artistPageStyle == ArtistPageStyle.APPLE_MUSIC
-            val isFollowing = uiState.followedArtists.any { it.id == composer.id }
-            item(key = if (isAppleStyle) "am_comp_header" else "cl_comp_header") {
+            item(key = "cl_comp_header") {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(if (isAppleStyle) 390.dp else ClassicalDimens.ComposerHeaderHeight + 70.dp),
+                        .height(390.dp),
                 ) {
                     ClassicalArtwork(
                         palette = composer.artwork,
@@ -148,7 +887,7 @@ fun ComposerDetailScreen(
                             Spacer(Modifier.height(4.dp))
                             Text(
                                 text = composer.name,
-                                style = if (isAppleStyle) typo.largeTitle else typo.largeTitleSerif,
+                                style = typo.largeTitleSerif,
                                 color = Color.White,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
@@ -169,7 +908,7 @@ fun ComposerDetailScreen(
                                 )
                             }
                         }
-                        if (isAppleStyle && liveTopSongs.isNotEmpty()) {
+                        if (liveTopSongs.isNotEmpty()) {
                             Spacer(Modifier.width(12.dp))
                             Box(
                                 modifier = Modifier
@@ -192,7 +931,7 @@ fun ComposerDetailScreen(
             }
 
             if (liveTopSongs.isNotEmpty()) {
-                item(key = "comp_play_bar") {
+                item(key = "cl_play_bar") {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -210,7 +949,7 @@ fun ComposerDetailScreen(
                     ClassicalDivider()
                 }
             } else if (isLoadingArtist) {
-                item(key = "comp_loading") {
+                item(key = "cl_loading") {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -230,11 +969,11 @@ fun ComposerDetailScreen(
             }
 
             if (liveTopSongs.isNotEmpty()) {
-                item(key = "comp_top_songs_hdr") {
+                item(key = "cl_top_songs_hdr") {
                     Spacer(Modifier.height(8.dp))
                     ClassicalSectionHeading("Top Songs", showChevron = false)
                 }
-                itemsIndexed(liveTopSongs, key = { _, t -> t.id }) { idx, track ->
+                itemsIndexed(liveTopSongs, key = { _, t -> "cl_song_${t.id}" }) { idx, track ->
                     val isActive = track.id == currentTrackId
                     var showTrackMenu by remember { mutableStateOf(false) }
                     Row(
@@ -300,7 +1039,7 @@ fun ComposerDetailScreen(
             }
 
             if (featuredPl != null) {
-                item(key = "comp_editors_choice") {
+                item(key = "cl_editors_choice") {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -327,102 +1066,34 @@ fun ComposerDetailScreen(
                 }
             }
 
-            if (composerWorks.isNotEmpty()) {
-                item(key = "comp_works_hdr") {
-                    Spacer(Modifier.height(8.dp))
-                    ClassicalSectionHeading("Well-Known Works", showChevron = false)
+            if (composerRecordings.isNotEmpty()) {
+                item(key = "cl_recs_hdr") {
+                    Spacer(Modifier.height(12.dp))
+                    ClassicalSectionHeading(title = "Recordings", showChevron = false)
                 }
-                items(composerWorks, key = { it.id }) { work ->
+                items(composerRecordings, key = { "cl_alb_${it.id}" }) { rec ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(75.dp)
-                            .classicalRowPress { onNavigate(ClassicalRoute.WorkDetail(work.id)) }
+                            .height(80.dp)
+                            .classicalRowPress { onNavigate(ClassicalRoute.RecordingDetail(rec.id)) }
                             .padding(horizontal = ClassicalDimens.ScreenSideMargin),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        ClassicalArtwork(rec.artwork, modifier = Modifier.size(56.dp), shape = RoundedCornerShape(7.dp), monogramSizeSp = 18)
+                        Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(work.composerShort, style = typo.caption2Bold, color = colors.labelSecondary)
-                            Text(work.title, style = typo.headline, color = colors.labelPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(work.catalogNumber, style = typo.footnote, color = colors.labelSecondary)
+                            Text(rec.title, style = typo.headline, color = colors.labelPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("${rec.artists} · ${rec.year}", style = typo.footnote, color = colors.labelSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
-                        Text(work.recordingsCount.toString(), style = typo.subhead, color = colors.labelSecondary)
-                        Spacer(Modifier.width(6.dp))
-                        Icon(painterResource(R.drawable.ic_chevron_small), contentDescription = null, tint = colors.labelTertiary, modifier = Modifier.size(18.dp))
+                        Icon(painterResource(R.drawable.ic_chevron_small), contentDescription = null, tint = colors.labelTertiary)
                     }
-                    ClassicalDivider()
-                }
-            }
-
-            if (composerRecordings.isNotEmpty()) {
-                item(key = "comp_recs_hdr") {
-                    Spacer(Modifier.height(12.dp))
-                    ClassicalSectionHeading(
-                        title = if (uiState.artistPageStyle == ArtistPageStyle.APPLE_MUSIC) "Albums" else "Recordings",
-                        showChevron = false,
-                    )
-                }
-                if (uiState.artistPageStyle == ArtistPageStyle.APPLE_MUSIC) {
-                    item(key = "am_albums_carousel") {
-                        LazyRow(
-                            contentPadding = PaddingValues(horizontal = ClassicalDimens.ScreenSideMargin),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            items(composerRecordings, key = { "am_alb_${it.id}" }) { rec ->
-                                Column(
-                                    modifier = Modifier
-                                        .width(156.dp)
-                                        .classicalRowPress { onNavigate(ClassicalRoute.RecordingDetail(rec.id)) },
-                                ) {
-                                    ClassicalArtwork(
-                                        palette = rec.artwork,
-                                        modifier = Modifier.size(156.dp),
-                                        shape = RoundedCornerShape(10.dp),
-                                        monogramSizeSp = 26,
-                                    )
-                                    Spacer(Modifier.height(6.dp))
-                                    Text(
-                                        text = rec.title,
-                                        style = typo.subhead.copy(fontWeight = FontWeight.SemiBold),
-                                        color = colors.labelPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        text = "${rec.year}",
-                                        style = typo.footnote,
-                                        color = colors.labelSecondary,
-                                        maxLines = 1,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    items(composerRecordings, key = { "cl_alb_${it.id}" }) { rec ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(80.dp)
-                                .classicalRowPress { onNavigate(ClassicalRoute.RecordingDetail(rec.id)) }
-                                .padding(horizontal = ClassicalDimens.ScreenSideMargin),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            ClassicalArtwork(rec.artwork, modifier = Modifier.size(56.dp), shape = RoundedCornerShape(7.dp), monogramSizeSp = 18)
-                            Spacer(Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(rec.title, style = typo.headline, color = colors.labelPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text("${rec.artists} · ${rec.year}", style = typo.footnote, color = colors.labelSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
-                            Icon(painterResource(R.drawable.ic_chevron_small), contentDescription = null, tint = colors.labelTertiary)
-                        }
-                        ClassicalDivider(startIndent = 84.dp)
-                    }
+                    ClassicalDivider(startIndent = 84.dp)
                 }
             }
         }
 
-        // Translucent overlay top bar (Back + Share)
+        // Translucent overlay top bar (Back + Style Switcher pill)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -439,20 +1110,13 @@ fun ComposerDetailScreen(
                 modifier = Modifier
                     .padding(end = 10.dp)
                     .clip(RoundedCornerShape(18.dp))
-                    .background(Color.Black.copy(alpha = 0.48f))
-                    .clickable {
-                        val next = if (uiState.artistPageStyle == ArtistPageStyle.APPLE_MUSIC) {
-                            ArtistPageStyle.CLASSICAL
-                        } else {
-                            ArtistPageStyle.APPLE_MUSIC
-                        }
-                        onSetArtistPageStyle(next)
-                    }
+                    .background(Color.Black.copy(alpha = 0.52f))
+                    .clickable { onSetArtistPageStyle(ArtistPageStyle.APPLE_MUSIC) }
                     .padding(horizontal = 12.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = if (uiState.artistPageStyle == ArtistPageStyle.APPLE_MUSIC) "Apple Style ⇄" else "Classical Style ⇄",
+                    text = "Classical Style ⇄",
                     style = typo.caption2Bold,
                     color = Color.White,
                 )
