@@ -17,7 +17,16 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.basicMarquee
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.zIndex
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.animation.fadeIn
@@ -268,6 +277,8 @@ fun ExpandedNowPlayingOverlay(
     onCycleRepeat: () -> Unit,
     onPlayQueueIndex: (Int) -> Unit,
     onMoveQueueItem: (Int, Int) -> Unit,
+    onRemoveQueueItem: (Int) -> Unit = {},
+    onClearUpcomingQueue: () -> Unit = {},
     isTrackDownloaded: Boolean = false,
     isTrackDownloading: Boolean = false,
     offlineLyricsResolver: (String) -> com.classical.clone.data.lyrics.LyricsFetchResult? = { null },
@@ -442,17 +453,22 @@ fun ExpandedNowPlayingOverlay(
         )
 
         val infiniteTransition = rememberInfiniteTransition(label = "ambientBackdrop")
-        val bgPulseState = infiniteTransition.animateFloat(
-            initialValue = 0.10f,
-            targetValue = 0.24f,
+        val meshPhaseState = infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = (Math.PI * 2.0).toFloat(),
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 12000, easing = LinearEasing),
-                repeatMode = AnimRepeatMode.Reverse,
+                animation = tween(durationMillis = 24000, easing = LinearEasing),
+                repeatMode = AnimRepeatMode.Restart,
             ),
-            label = "bgPulse",
+            label = "meshPhase",
+        )
+        val meshIntensityState = animateFloatAsState(
+            targetValue = if (tabMode == PlayerTabMode.INFO || tabMode == PlayerTabMode.QUEUE) 0.56f else 0.36f,
+            animationSpec = tween(durationMillis = 600),
+            label = "meshIntensity",
         )
 
-        // Apple Music extracted multi-lobe color backdrop
+        // Apple Music extracted 3-lobe drifting ambient color-mesh backdrop (GPU-only, 0 recompositions)
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -463,23 +479,61 @@ fun ExpandedNowPlayingOverlay(
                         0.48f to dominantBgColor,
                         1.0f to scrimBottomColor,
                     ),
-                ),
-        ) {
-            if (animatedArtEnabled) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer { alpha = bgPulseState.value }
-                        .background(
-                            Brush.radialGradient(
+                )
+                .drawBehind {
+                    if (animatedArtEnabled) {
+                        val phase = meshPhaseState.value
+                        val intensity = meshIntensityState.value
+                        val w = size.width
+                        val h = size.height
+                        val r1 = maxOf(w, h) * 0.72f
+                        val c1 = Offset(
+                            x = w * (0.28f + 0.24f * cos(phase)),
+                            y = h * (0.24f + 0.16f * sin(phase)),
+                        )
+                        drawRect(
+                            brush = Brush.radialGradient(
                                 colors = listOf(
-                                    secondaryGlowColor.copy(alpha = 0.85f),
+                                    vibrantTopColor.copy(alpha = intensity),
                                     Color.Transparent,
                                 ),
+                                center = c1,
+                                radius = r1,
                             ),
-                        ),
-                )
-            }
+                        )
+                        val r2 = maxOf(w, h) * 0.68f
+                        val c2 = Offset(
+                            x = w * (0.76f + 0.20f * sin(phase + 2.1f)),
+                            y = h * (0.62f + 0.20f * cos(phase + 1.3f)),
+                        )
+                        drawRect(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    secondaryGlowColor.copy(alpha = intensity * 0.92f),
+                                    Color.Transparent,
+                                ),
+                                center = c2,
+                                radius = r2,
+                            ),
+                        )
+                        val r3 = maxOf(w, h) * 0.58f
+                        val c3 = Offset(
+                            x = w * (0.35f + 0.28f * cos(phase * 0.5f + 4.0f)),
+                            y = h * (0.86f + 0.10f * sin(phase + 3.2f)),
+                        )
+                        drawRect(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    dominantBgColor.copy(alpha = intensity * 0.85f),
+                                    Color.Transparent,
+                                ),
+                                center = c3,
+                                radius = r3,
+                            ),
+                        )
+                    }
+                },
+        ) {
 
             // Full-bleed edge-to-edge top hero (Apple Music Motion Poster + static fallback)
             // Uses BlendMode.DstIn alpha feathering so the bottom dissolves to 0% alpha with ZERO seam!
@@ -963,6 +1017,22 @@ fun ExpandedNowPlayingOverlay(
                                         }
                                         Text(queueSubtitle, style = typo.footnote, color = Color.White.copy(alpha = 0.62f))
                                     }
+                                    if (upcomingItems.isNotEmpty()) {
+                                        Box(
+                                            modifier = Modifier
+                                                .padding(end = 6.dp)
+                                                .clip(RoundedCornerShape(16.dp))
+                                                .background(Color.White.copy(alpha = 0.14f))
+                                                .clickable { onClearUpcomingQueue() }
+                                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                                        ) {
+                                            Text(
+                                                text = "Clear",
+                                                style = typo.caption1.copy(fontWeight = FontWeight.SemiBold),
+                                                color = Color.White.copy(alpha = 0.90f),
+                                            )
+                                        }
+                                    }
                                     ClassicalPressIconButton(onClick = onCycleRepeat, modifier = Modifier.size(44.dp)) {
                                         val tint = if (playback.repeatMode == RepeatMode.OFF) Color.White.copy(alpha = 0.65f) else Color.White
                                         Icon(
@@ -1049,50 +1119,149 @@ fun ExpandedNowPlayingOverlay(
                                             )
                                         }
                                     }
-                                    Row(
+                                    val rowHaptic = LocalHapticFeedback.current
+                                    val rowDensity = LocalDensity.current
+                                    val rowStepPx = with(rowDensity) { 64.dp.toPx() }
+                                    val swipeRemoveThresholdPx = with(rowDensity) { 96.dp.toPx() }
+                                    var dragOffsetY by remember(queueIdx, qTrack.id) { mutableFloatStateOf(0f) }
+                                    var isDraggingRow by remember(queueIdx, qTrack.id) { mutableStateOf(false) }
+                                    var swipeOffsetX by remember(queueIdx, qTrack.id) { mutableFloatStateOf(0f) }
+                                    val minTargetIdx = (playback.currentIndex + 1).coerceAtLeast(0)
+                                    val maxTargetIdx = playback.queue.lastIndex.coerceAtLeast(minTargetIdx)
+                                    val rowScale by animateFloatAsState(
+                                        targetValue = if (isDraggingRow) 1.03f else 1.0f,
+                                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                                        label = "queueRowScale",
+                                    )
+                                    Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .classicalRowPress(targetScale = 0.985f, highlightColor = Color.White, haptic = true, onClick = { onPlayQueueIndex(queueIdx) })
-                                            .padding(vertical = 7.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
+                                            .zIndex(if (isDraggingRow) 2f else 0f)
+                                            .clip(RoundedCornerShape(10.dp)),
                                     ) {
-                                        ClassicalArtwork(
-                                            palette = qTrack.artwork,
-                                            modifier = Modifier.size(48.dp),
-                                            shape = RoundedCornerShape(7.dp),
-                                            monogramSizeSp = 14,
-                                        )
-                                        Spacer(Modifier.width(12.dp))
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = qTrack.title,
-                                                style = typo.subhead.copy(fontWeight = FontWeight.Medium),
-                                                color = Color.White,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                            Text(
-                                                text = qTrack.artists.ifBlank { qTrack.composerName },
-                                                style = typo.footnote,
-                                                color = Color.White.copy(alpha = 0.64f),
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
+                                        if (swipeOffsetX < -6f) {
+                                            val revealAlpha = (-swipeOffsetX / swipeRemoveThresholdPx).coerceIn(0f, 1f)
+                                            Box(
+                                                modifier = Modifier
+                                                    .matchParentSize()
+                                                    .background(Color(0xFFD93025).copy(alpha = 0.25f + 0.65f * revealAlpha)),
+                                                contentAlignment = Alignment.CenterEnd,
+                                            ) {
+                                                Text(
+                                                    text = "Remove",
+                                                    style = typo.caption1.copy(fontWeight = FontWeight.SemiBold),
+                                                    color = Color.White.copy(alpha = revealAlpha),
+                                                    modifier = Modifier.padding(end = 18.dp),
+                                                )
+                                            }
                                         }
-                                        ClassicalPressIconButton(
-                                            onClick = {
-                                                val minTarget = (playback.currentIndex + 1).coerceAtLeast(0)
-                                                if (queueIdx > minTarget) onMoveQueueItem(queueIdx, queueIdx - 1)
-                                            },
-                                            modifier = Modifier.size(40.dp),
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .graphicsLayer {
+                                                    translationY = dragOffsetY
+                                                    translationX = swipeOffsetX
+                                                    scaleX = rowScale
+                                                    scaleY = rowScale
+                                                }
+                                                .background(
+                                                    if (isDraggingRow) Color.White.copy(alpha = 0.14f) else Color.Transparent,
+                                                )
+                                                .pointerInput(queueIdx, qTrack.id) {
+                                                    detectHorizontalDragGestures(
+                                                        onHorizontalDrag = { change, dragAmount ->
+                                                            val next = (swipeOffsetX + dragAmount).coerceIn(-swipeRemoveThresholdPx * 1.4f, 0f)
+                                                            if (next < 0f || swipeOffsetX < 0f) {
+                                                                change.consume()
+                                                                swipeOffsetX = next
+                                                            }
+                                                        },
+                                                        onDragEnd = {
+                                                            if (swipeOffsetX <= -swipeRemoveThresholdPx) {
+                                                                rowHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                                onRemoveQueueItem(queueIdx)
+                                                            }
+                                                            swipeOffsetX = 0f
+                                                        },
+                                                        onDragCancel = { swipeOffsetX = 0f },
+                                                    )
+                                                }
+                                                .classicalRowPress(
+                                                    targetScale = 0.985f,
+                                                    highlightColor = Color.White,
+                                                    haptic = true,
+                                                    onClick = { onPlayQueueIndex(queueIdx) },
+                                                )
+                                                .padding(vertical = 7.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
                                         ) {
-                                            Icon(
-                                                painter = painterResource(R.drawable.ic_edit_drag),
-                                                contentDescription = "Move up",
-                                                tint = Color.White.copy(alpha = 0.48f),
-                                                modifier = Modifier.size(20.dp),
+                                            ClassicalArtwork(
+                                                palette = qTrack.artwork,
+                                                modifier = Modifier.size(48.dp),
+                                                shape = RoundedCornerShape(7.dp),
+                                                monogramSizeSp = 14,
                                             )
+                                            Spacer(Modifier.width(12.dp))
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = qTrack.title,
+                                                    style = typo.subhead.copy(fontWeight = FontWeight.Medium),
+                                                    color = Color.White,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                                Text(
+                                                    text = qTrack.artists.ifBlank { qTrack.composerName },
+                                                    style = typo.footnote,
+                                                    color = Color.White.copy(alpha = 0.64f),
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(40.dp)
+                                                    .pointerInput(queueIdx, qTrack.id, minTargetIdx, maxTargetIdx) {
+                                                        var currentIdx = queueIdx
+                                                        detectVerticalDragGestures(
+                                                            onDragStart = {
+                                                                currentIdx = queueIdx
+                                                                isDraggingRow = true
+                                                                rowHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                            },
+                                                            onVerticalDrag = { change, dragAmount ->
+                                                                change.consume()
+                                                                dragOffsetY += dragAmount
+                                                                val steps = (dragOffsetY / rowStepPx).roundToInt()
+                                                                if (steps != 0) {
+                                                                    val target = (currentIdx + steps).coerceIn(minTargetIdx, maxTargetIdx)
+                                                                    if (target != currentIdx) {
+                                                                        onMoveQueueItem(currentIdx, target)
+                                                                        dragOffsetY -= (target - currentIdx) * rowStepPx
+                                                                        currentIdx = target
+                                                                        rowHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                                    }
+                                                                }
+                                                            },
+                                                            onDragEnd = {
+                                                                isDraggingRow = false
+                                                                dragOffsetY = 0f
+                                                            },
+                                                            onDragCancel = {
+                                                                isDraggingRow = false
+                                                                dragOffsetY = 0f
+                                                            },
+                                                        )
+                                                    },
+                                                contentAlignment = Alignment.Center,
+                                            ) {
+                                                Icon(
+                                                    painter = painterResource(R.drawable.ic_edit_drag),
+                                                    contentDescription = "Reorder track",
+                                                    tint = Color.White.copy(alpha = if (isDraggingRow) 0.92f else 0.50f),
+                                                    modifier = Modifier.size(20.dp),
+                                                )
+                                            }
                                         }
                                     }
                                     if (pos < upcomingItems.lastIndex) {

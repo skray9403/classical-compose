@@ -619,6 +619,8 @@ private fun ClassicalCloneRoot(
                     onCycleRepeat = vm.playbackController::cycleRepeatMode,
                     onPlayQueueIndex = { idx -> vm.playTracks(playback.queue, idx) },
                     onMoveQueueItem = vm.playbackController::moveQueueItem,
+                    onRemoveQueueItem = vm.playbackController::removeFromQueue,
+                    onClearUpcomingQueue = vm.playbackController::clearUpcomingQueue,
                     isTrackDownloaded = curId != null && uiState.downloadedTracks.any { it.id == curId },
                     isTrackDownloading = curId != null && uiState.downloadingTrackIds.contains(curId),
                     offlineLyricsResolver = vm::loadOfflineLyrics,
