@@ -9,6 +9,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
@@ -219,6 +220,33 @@ interface ClassicalDao {
 
     @Query("UPDATE playlist_tracks SET position = :position WHERE playlistId = :playlistId AND trackId = :trackId")
     suspend fun updatePlaylistTrackPosition(playlistId: String, trackId: String, position: Int)
+
+    @Transaction
+    suspend fun commitPlaylistOrder(
+        playlistId: String,
+        orderedTrackIds: List<String>,
+        updatedAtMs: Long = System.currentTimeMillis(),
+    ) {
+        val currentIds = getTracksForPlaylist(playlistId).map { it.trackId }
+        val currentSet = currentIds.toHashSet()
+        val surviving = orderedTrackIds.filter { it in currentSet }.distinct()
+        val survivingSet = surviving.toHashSet()
+        val added = currentIds.filterNot { it in survivingSet }
+        val finalOrder = surviving + added
+        finalOrder.forEachIndexed { idx, trackId ->
+            updatePlaylistTrackPosition(playlistId, trackId, idx)
+        }
+        touchUserPlaylist(playlistId, updatedAtMs = updatedAtMs)
+    }
+
+    @Transaction
+    suspend fun createPlaylistWithTracks(
+        playlist: UserPlaylistEntity,
+        tracks: List<PlaylistTrackEntity>,
+    ) {
+        upsertUserPlaylist(playlist)
+        tracks.forEach { upsertPlaylistTrack(it) }
+    }
 
     // Wave 4: one-shot read/clear helpers for JSON Library Backup & MediaLibrarySession browse tree
     @Query("SELECT * FROM favorite_tracks ORDER BY addedAtMs DESC")

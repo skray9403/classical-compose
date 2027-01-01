@@ -1325,16 +1325,52 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
         }
     }
 
+    fun reorderPlaylistTracks(playlistId: String, orderedTrackIds: List<String>) {
+        if (orderedTrackIds.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            dao.commitPlaylistOrder(playlistId, orderedTrackIds)
+        }
+    }
+
+    fun createUserPlaylistWithTracks(name: String, tracks: List<MovementTrack>) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
+        val unique = tracks.distinctBy { it.id }
+        val id = "upl_${System.currentTimeMillis()}_${(1000..9999).random()}"
+        viewModelScope.launch(Dispatchers.IO) {
+            val now = System.currentTimeMillis()
+            val plEntity = UserPlaylistEntity(
+                playlistId = id,
+                name = trimmed,
+                artworkUri = unique.firstOrNull { !it.artwork.uri.isNullOrBlank() }?.artwork?.uri,
+                createdAtMs = now,
+                updatedAtMs = now,
+            )
+            val trackEntities = unique.mapIndexed { idx, track ->
+                PlaylistTrackEntity(
+                    playlistId = id,
+                    trackId = track.id,
+                    position = idx,
+                    title = track.title,
+                    artist = track.artists.ifBlank { track.composerName },
+                    album = track.workTitle,
+                    durationMs = track.durationMs,
+                    artworkUri = track.artwork.uri,
+                    youtubeVideoId = track.youtubeVideoId,
+                    audioUri = track.audioUri,
+                )
+            }
+            dao.createPlaylistWithTracks(plEntity, trackEntities)
+            val countLabel = if (unique.size == 1) "1 song" else "${unique.size} songs"
+            showMessage("Saved '$trimmed' ($countLabel)")
+        }
+    }
+
     fun moveTrackInPlaylist(playlistId: String, fromIndex: Int, toIndex: Int) {
         val tracks = findUserPlaylist(playlistId)?.tracks ?: return
         if (fromIndex !in tracks.indices || toIndex !in tracks.indices || fromIndex == toIndex) return
-        val reordered = tracks.toMutableList().apply { add(toIndex, removeAt(fromIndex)) }
-        viewModelScope.launch(Dispatchers.IO) {
-            reordered.forEachIndexed { idx, t ->
-                dao.updatePlaylistTrackPosition(playlistId, t.id, idx)
-            }
-            dao.touchUserPlaylist(playlistId)
-        }
+        val reorderedIds = tracks.map { it.id }.toMutableList().apply { add(toIndex, removeAt(fromIndex)) }
+        reorderPlaylistTracks(playlistId, reorderedIds)
     }
 
     fun playUserPlaylist(playlistId: String, shuffled: Boolean = false) {

@@ -290,6 +290,8 @@ fun ExpandedNowPlayingOverlay(
     onMoveQueueItem: (Int, Int) -> Unit,
     onRemoveQueueItem: (Int) -> Unit = {},
     onClearUpcomingQueue: () -> Unit = {},
+    onAddToPlaylist: (MovementTrack) -> Unit = {},
+    onSaveQueueAsPlaylist: (String, List<MovementTrack>) -> Unit = { _, _ -> },
     isTrackDownloaded: Boolean = false,
     isTrackDownloading: Boolean = false,
     offlineLyricsResolver: (String) -> com.classical.clone.data.lyrics.LyricsFetchResult? = { null },
@@ -304,6 +306,20 @@ fun ExpandedNowPlayingOverlay(
     val colors = LocalClassicalColors.current
     val typo = LocalClassicalTypography.current
     var showMoreMenu by remember { mutableStateOf(false) }
+    var showSaveQueueDialog by remember { mutableStateOf(false) }
+    if (showSaveQueueDialog) {
+        CreateOrRenamePlaylistDialog(
+            title = "Save queue as playlist",
+            confirmLabel = "Save",
+            onDismiss = { showSaveQueueDialog = false },
+            onConfirm = { name ->
+                showSaveQueueDialog = false
+                if (playback.queue.isNotEmpty()) {
+                    onSaveQueueAsPlaylist(name, playback.queue)
+                }
+            },
+        )
+    }
 
     // Exact DEX artwork_scale_animation (Lsu2;->b): State<Float> read ONLY in GPU graphicsLayer (0 recompositions)
     val artworkScaleState = animateFloatAsState(
@@ -784,8 +800,16 @@ fun ExpandedNowPlayingOverlay(
                             isFavorite = isFavorite,
                             canOpenAlbum = canOpenAlbum,
                             track = track,
+                            isTrackDownloaded = isTrackDownloaded,
+                            isTrackDownloading = isTrackDownloading,
+                            canSaveQueue = playback.queue.isNotEmpty(),
                             onDismiss = { showMoreMenu = false },
                             onToggleFavorite = onToggleFavorite,
+                            onAddToPlaylist = onAddToPlaylist,
+                            onRequestSaveQueue = { showSaveQueueDialog = true },
+                            onOpenArtist = onOpenArtist,
+                            onOpenAlbum = onOpenAlbum,
+                            onToggleDownload = onToggleDownload,
                             onNavigateFromPlayer = onNavigateFromPlayer,
                         )
                     }
@@ -876,6 +900,9 @@ fun ExpandedNowPlayingOverlay(
                                         onToggleFavorite = onToggleFavorite,
                                         isTrackDownloaded = isTrackDownloaded,
                                         isTrackDownloading = isTrackDownloading,
+                                        canSaveQueue = playback.queue.isNotEmpty(),
+                                        onAddToPlaylist = onAddToPlaylist,
+                                        onRequestSaveQueue = { showSaveQueueDialog = true },
                                         onOpenArtist = onOpenArtist,
                                         onOpenAlbum = onOpenAlbum,
                                         onToggleDownload = onToggleDownload,
@@ -1833,8 +1860,11 @@ private fun PlayerOverflowMenu(
     track: MovementTrack,
     isTrackDownloaded: Boolean = false,
     isTrackDownloading: Boolean = false,
+    canSaveQueue: Boolean = false,
     onDismiss: () -> Unit,
     onToggleFavorite: () -> Unit,
+    onAddToPlaylist: (MovementTrack) -> Unit = {},
+    onRequestSaveQueue: () -> Unit = {},
     onOpenArtist: (MovementTrack) -> Unit = {},
     onOpenAlbum: (MovementTrack) -> Unit = {},
     onToggleDownload: (MovementTrack) -> Unit = {},
@@ -1863,6 +1893,32 @@ private fun PlayerOverflowMenu(
         )
         HorizontalDivider(color = colors.darkMenuDivider, thickness = 1.dp)
         val snapshot = track
+        DropdownMenuItem(
+            text = { Text("Add to playlist", style = typo.body, color = Color.White) },
+            trailingIcon = {
+                Icon(
+                    painter = painterResource(R.drawable.ic_playlists_small),
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp),
+                )
+            },
+            onClick = { onDismiss(); onAddToPlaylist(snapshot) },
+        )
+        if (canSaveQueue) {
+            DropdownMenuItem(
+                text = { Text("Save queue as playlist", style = typo.body, color = Color.White) },
+                trailingIcon = {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_add),
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp),
+                    )
+                },
+                onClick = { onDismiss(); onRequestSaveQueue() },
+            )
+        }
         DropdownMenuItem(
             text = {
                 val dlLabel = when {

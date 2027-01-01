@@ -353,6 +353,7 @@ private fun ClassicalCloneRoot(
                             onDelete = { vm.deleteUserPlaylist(upl.id) },
                             onRemoveTrack = { vm.removeTrackFromPlaylist(upl.id, it) },
                             onMoveTrack = { from, to -> vm.moveTrackInPlaylist(upl.id, from, to) },
+                            onReorderTracks = { ids -> vm.reorderPlaylistTracks(upl.id, ids) },
                             onDownloadPlaylist = { vm.downloadTrackList(upl.tracks, upl.name) },
                         )
                     }
@@ -621,6 +622,8 @@ private fun ClassicalCloneRoot(
                     onMoveQueueItem = vm.playbackController::moveQueueItem,
                     onRemoveQueueItem = vm.playbackController::removeFromQueue,
                     onClearUpcomingQueue = vm.playbackController::clearUpcomingQueue,
+                    onAddToPlaylist = vm::openAddToPlaylist,
+                    onSaveQueueAsPlaylist = vm::createUserPlaylistWithTracks,
                     isTrackDownloaded = curId != null && uiState.downloadedTracks.any { it.id == curId },
                     isTrackDownloading = curId != null && uiState.downloadingTrackIds.contains(curId),
                     offlineLyricsResolver = vm::loadOfflineLyrics,

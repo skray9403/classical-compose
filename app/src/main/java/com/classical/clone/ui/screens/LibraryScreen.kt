@@ -595,13 +595,6 @@ fun LibrarySubListScreen(
                                 ClassicalSectionHeading(title = "Your playlists", showChevron = false)
                             }
                             items(uiState.userPlaylists, key = { it.id }) { upl ->
-                                val art = ArtworkPalette(
-                                    primary = Color(0xFF282830),
-                                    secondary = Color(0xFF42424E),
-                                    accent = Color(0xFFFA2D48),
-                                    monogram = upl.name.take(2).uppercase(),
-                                    uri = upl.artworkUri,
-                                )
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -610,7 +603,7 @@ fun LibrarySubListScreen(
                                         .padding(horizontal = ClassicalDimens.ScreenSideMargin),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    ClassicalArtwork(art, modifier = Modifier.size(54.dp), shape = RoundedCornerShape(8.dp), monogramSizeSp = 18)
+                                    PlaylistMosaicArtwork(playlist = upl, modifier = Modifier.size(54.dp), shape = RoundedCornerShape(8.dp), monogramSizeSp = 18)
                                     Spacer(Modifier.width(12.dp))
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(upl.name, style = typo.headline, color = colors.labelPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
