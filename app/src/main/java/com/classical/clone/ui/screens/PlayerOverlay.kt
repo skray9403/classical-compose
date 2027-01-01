@@ -332,7 +332,20 @@ fun ExpandedNowPlayingOverlay(
             }
         }
 
-        var motionPoster by remember(track.id) { mutableStateOf<MotionPosterResult?>(null) }
+        var motionPoster by remember(track.id, animatedArtEnabled) {
+            mutableStateOf(
+                if (animatedArtEnabled && !track.isLocal) {
+                    AppleMotionPosterClient.peekCached(
+                        title = track.title,
+                        artist = track.artists.ifBlank { track.composerName },
+                        album = track.workTitle,
+                        albumId = track.recordingId,
+                    )
+                } else {
+                    null
+                },
+            )
+        }
         LaunchedEffect(track.id, animatedArtEnabled) {
             motionPoster = if (animatedArtEnabled && !track.isLocal) {
                 AppleMotionPosterClient.resolve(
@@ -375,12 +388,17 @@ fun ExpandedNowPlayingOverlay(
             label = "scrimBottomColor",
         )
 
-        // Apple Music adaptive presentation: full-bleed top hero for streamed/editorial tracks when
-        // Animated Art is enabled (or when a tall motion poster exists); 1:1 square for classical/local tracks.
+        // Exact Apple Music presentation: full-bleed top hero ONLY when a live motion poster exists;
+        // tracks without a motion poster stay in the crisp 1:1 rounded-square artwork card so there is
+        // NEVER a static-cropped-to-motion framing jump!
         val useFullBleedArt = animatedArtEnabled &&
             !track.isLocal &&
-            (!track.artwork.uri.isNullOrBlank() || activeHeroVideoUrl != null) &&
-            (track.listeningGuide.isEmpty() || motionPoster?.tallMp4Url != null)
+            activeHeroVideoUrl != null
+        val fullBleedAlphaState = animateFloatAsState(
+            targetValue = if (useFullBleedArt) 1f else 0f,
+            animationSpec = tween(durationMillis = 320),
+            label = "fullBleedHeroAlpha",
+        )
 
         val infiniteTransition = rememberInfiniteTransition(label = "ambientBackdrop")
         val bgPulseState = infiniteTransition.animateFloat(
@@ -424,12 +442,13 @@ fun ExpandedNowPlayingOverlay(
 
             // Full-bleed edge-to-edge top hero (Apple Music Motion Poster + static fallback)
             // Uses BlendMode.DstIn alpha feathering so the bottom dissolves to 0% alpha with ZERO seam!
-            if (useFullBleedArt) {
+            if (activeHeroVideoUrl != null) {
                 val heroHeight = overlayMaxHeight * 0.62f
-                val fullBleedRequest = remember(track.artwork.uri) {
+                val heroStaticUrl = motionPoster?.previewFrameUrl ?: track.artwork.uri
+                val fullBleedRequest = remember(heroStaticUrl) {
                     ImageRequest.Builder(context)
-                        .data(track.artwork.uri)
-                        .crossfade(320)
+                        .data(heroStaticUrl)
+                        .crossfade(220)
                         .build()
                 }
                 Box(
@@ -443,10 +462,7 @@ fun ExpandedNowPlayingOverlay(
                             val cpRaw = (1f - expandFractionProvider()).coerceIn(0f, 1f)
                             val tabFade = ((0.35f - cpVal) / 0.35f).coerceIn(0f, 1f)
                             val dragFade = ((0.28f - cpRaw) / 0.28f).coerceIn(0f, 1f)
-                            alpha = tabFade * dragFade
-                            val subtleScale = 1.0f + (1.0f - artworkScaleState.value) * 0.14f
-                            scaleX = subtleScale
-                            scaleY = subtleScale
+                            alpha = tabFade * dragFade * fullBleedAlphaState.value
                         }
                         .drawWithContent {
                             drawContent()
@@ -463,9 +479,8 @@ fun ExpandedNowPlayingOverlay(
                             )
                         },
                 ) {
-                    var motionVideoReady by remember(activeHeroVideoUrl) { mutableStateOf(false) }
-                    val showVideo = activeHeroVideoUrl != null && motionVideoReady
-                    if (!track.artwork.uri.isNullOrBlank() && !showVideo) {
+                    // Permanent 1:1-framed preview base underneath the looping video: NEVER disappears or flashes!
+                    if (!heroStaticUrl.isNullOrBlank()) {
                         AsyncImage(
                             model = fullBleedRequest,
                             contentDescription = track.title,
@@ -473,16 +488,11 @@ fun ExpandedNowPlayingOverlay(
                             modifier = Modifier.fillMaxSize(),
                         )
                     }
-                    if (activeHeroVideoUrl != null) {
-                        MotionPosterVideo(
-                            videoUrl = activeHeroVideoUrl,
-                            isActive = tabMode == PlayerTabMode.ARTWORK,
-                            onFirstFrameRendered = { motionVideoReady = it },
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .graphicsLayer { alpha = if (motionVideoReady) 1f else 0f },
-                        )
-                    }
+                    MotionPosterVideo(
+                        videoUrl = activeHeroVideoUrl,
+                        isActive = tabMode == PlayerTabMode.ARTWORK && expandFractionProvider() > 0.05f,
+                        modifier = Modifier.fillMaxSize(),
+                    )
                     // Subtle top status-bar legibility veil
                     Box(
                         modifier = Modifier
@@ -1180,7 +1190,7 @@ fun ExpandedNowPlayingOverlay(
         val artExpandedY = statusBarTopDp + 61.dp
 
         ClassicalArtwork(
-            palette = effectiveBackdropArtwork,
+            palette = track.artwork,
             modifier = Modifier
                 .size(artExpandedSize)
                 .graphicsLayer {
@@ -1221,12 +1231,14 @@ fun ExpandedNowPlayingOverlay(
                     translationY = finalCy - halfBase
                     scaleX = finalScale
                     scaleY = finalScale
-                    if (useFullBleedArt) {
-                        // Strict non-overlapping handoff: full-bleed hero finishes fading out by 0.28f/0.35f;
-                        // mini-player or compact header artwork only fades in after 0.42f so 2 thumbnails NEVER coexist.
+                    val fbAlpha = fullBleedAlphaState.value
+                    if (fbAlpha > 0.001f) {
+                        // Smooth handoff between full-bleed motion hero and compact/mini square thumbnail:
+                        // full-bleed hero fades out by 0.28f/0.35f; square art fades in after 0.42f so 2 thumbnails NEVER coexist.
                         val compactVis = ((cpCompact - 0.40f) / 0.45f).coerceIn(0f, 1f)
                         val miniVis = ((cpRaw - 0.42f) / 0.38f).coerceIn(0f, 1f)
-                        alpha = maxOf(compactVis, miniVis)
+                        val fbHiddenAlpha = maxOf(compactVis, miniVis)
+                        alpha = (1f - fbAlpha) + fbAlpha * fbHiddenAlpha
                     }
                     val expElevPx = ClassicalDimens.SquareHeaderArtworkElevation.toPx()
                     val hdrElevPx = 4.dp.toPx()

@@ -49,7 +49,7 @@ fun MotionPosterVideo(
 
     val videoAlpha by animateFloatAsState(
         targetValue = if (firstFrameRendered) 1f else 0f,
-        animationSpec = tween(durationMillis = 420),
+        animationSpec = tween(durationMillis = 220),
         label = "motionPosterAlpha",
     )
 
@@ -75,7 +75,9 @@ fun MotionPosterVideo(
     LaunchedEffect(isActive) {
         player.playWhenReady = isActive
         if (isActive) {
-            if (player.playbackState == Player.STATE_ENDED) {
+            if (player.playbackState == Player.STATE_IDLE) {
+                player.prepare()
+            } else if (player.playbackState == Player.STATE_ENDED) {
                 player.seekTo(0L)
             }
             player.play()

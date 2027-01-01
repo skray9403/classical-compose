@@ -80,6 +80,31 @@ object AppleMotionPosterClient {
         "apple music", "today's hits", "session",
     )
 
+    private fun extractCatalogAlbumId(albumId: String?): String? {
+        if (albumId.isNullOrBlank()) return null
+        if (albumId.startsWith("am_art_rec_") || albumId.startsWith("am_artist_")) return null
+        val validPrefix = albumId.all(Char::isDigit) ||
+            albumId.startsWith("am_album_") ||
+            albumId.startsWith("am_chart_album_") ||
+            albumId.startsWith("am_rec_")
+        if (!validPrefix) return null
+        return Regex("(\\d{5,})$").find(albumId)?.groupValues?.getOrNull(1)
+    }
+
+    fun peekCached(
+        title: String,
+        artist: String,
+        album: String? = null,
+        albumId: String? = null,
+    ): MotionPosterResult? {
+        val cleanTitle = title.trim()
+        val cleanArtist = artist.trim()
+        if (cleanTitle.isBlank()) return null
+        val numericAlbumId = extractCatalogAlbumId(albumId)
+        val key = "${cleanTitle.lowercase(Locale.ROOT)}|${cleanArtist.lowercase(Locale.ROOT)}|${album?.trim().orEmpty().lowercase(Locale.ROOT)}|${numericAlbumId.orEmpty()}"
+        return cache[key]?.takeIf { it.hasAny }
+    }
+
     suspend fun resolve(
         title: String,
         artist: String,
@@ -90,7 +115,7 @@ object AppleMotionPosterClient {
         val cleanArtist = artist.trim()
         if (cleanTitle.isBlank()) return@withContext null
 
-        val numericAlbumId = albumId?.let { Regex("(\\d{5,})$").find(it)?.groupValues?.getOrNull(1) }
+        val numericAlbumId = extractCatalogAlbumId(albumId)
         val key = "${cleanTitle.lowercase(Locale.ROOT)}|${cleanArtist.lowercase(Locale.ROOT)}|${album?.trim().orEmpty().lowercase(Locale.ROOT)}|${numericAlbumId.orEmpty()}"
         cache[key]?.let { return@withContext it.takeIf { r -> r.hasAny } }
 
@@ -299,13 +324,13 @@ object AppleMotionPosterClient {
             }
 
             val preferredKeys = listOf(
-                "motionArtistFullscreen16x9",
-                "motionArtistWide16x9",
-                "motionArtistSquare1x1",
                 "motionDetailTall",
                 "motionTallVideo3x4",
+                "motionArtistSquare1x1",
                 "motionDetailSquare",
                 "motionSquareVideo1x1",
+                "motionArtistFullscreen16x9",
+                "motionArtistWide16x9",
             )
             var rawVideoUrl = preferredKeys.firstNotNullOfOrNull { link(it) }
             if (rawVideoUrl == null) {
@@ -335,8 +360,8 @@ object AppleMotionPosterClient {
         val m = parts[1].toIntOrNull() ?: return y
         val d = parts[2].toIntOrNull() ?: return y
         val months = listOf(
-            "January", "February", "March", "April", "May", "June",
-            "July", "August", "September", "October", "November", "December",
+            "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+            "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
         )
         val monthName = months.getOrNull(m - 1) ?: return y
         return "$d $monthName $y"
@@ -479,16 +504,18 @@ object AppleMotionPosterClient {
         val storefront = Locale.getDefault().country.lowercase(Locale.ROOT)
             .takeIf { it.length == 2 } ?: "us"
 
+        val cleanAlbumForSearch = album?.takeIf {
+            !title.contains(it, ignoreCase = true) &&
+                !it.equals("Single", ignoreCase = true) &&
+                normalize(it).length >= 2
+        }
         val term = buildString {
             if (artist.isNotBlank() && !title.contains(artist, ignoreCase = true)) {
                 append(artist).append(' ')
             }
             append(title)
-            if (!album.isNullOrBlank() &&
-                !title.contains(album, ignoreCase = true) &&
-                !album.equals("Single", ignoreCase = true)
-            ) {
-                append(' ').append(album)
+            if (!cleanAlbumForSearch.isNullOrBlank()) {
+                append(' ').append(cleanAlbumForSearch)
             }
         }.trim()
 
@@ -639,19 +666,24 @@ object AppleMotionPosterClient {
         if (!album.isNullOrBlank() && hitAlbum.isNotBlank()) {
             val wantLower = album.lowercase(Locale.ROOT)
             val gotLower = hitAlbum.lowercase(Locale.ROOT)
-            val editionMarkers = listOf(
-                "track by track", "deluxe", "anthology", "til dawn", "acoustic",
-                "piano", "live", "instrumental", "remix", "encore", "platinum",
-                "special", "expanded", "commentary", "taylor's version",
+            val strictMarkers = listOf(
+                "track by track", "anthology", "til dawn", "acoustic",
+                "piano", "live", "instrumental", "remix", "commentary", "taylor's version",
             )
-            for (marker in editionMarkers) {
+            for (marker in strictMarkers) {
                 val wantHas = wantLower.contains(marker)
                 val gotHas = gotLower.contains(marker)
                 if (wantHas != gotHas) return null
             }
+            val softMarkers = listOf("deluxe", "expanded", "special", "encore", "platinum")
+            for (marker in softMarkers) {
+                if (wantLower.contains(marker) != gotLower.contains(marker)) score -= 3
+            }
             val wa = normalize(album)
             val ga = normalize(hitAlbum)
-            if (ga == wa) score += 15 else if (ga.contains(wa) || wa.contains(ga)) score += 7
+            if (wa.isNotBlank() && ga.isNotBlank()) {
+                if (ga == wa) score += 15 else if (ga.contains(wa) || wa.contains(ga)) score += 7
+            }
         }
         return score
     }

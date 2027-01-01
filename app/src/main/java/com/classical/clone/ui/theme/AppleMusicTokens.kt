@@ -31,9 +31,9 @@ object AppleMusicTokens {
     val AlbumPosterCornerRadius: Dp = 14.dp
     val AlbumPosterElevation: Dp = 20.dp
     val AlbumHeaderTopPadding: Dp = 56.dp
-    val ArtistHeroWordmarkSize = 48.sp
-    val ArtistHeroWordmarkLineHeight = 46.sp
-    val ArtistHeroPlayCircleSize: Dp = 68.dp
+    val ArtistHeroWordmarkSize = 36.sp
+    val ArtistHeroWordmarkLineHeight = 40.sp
+    val ArtistHeroPlayCircleSize: Dp = 64.dp
     val ArtistHeroSideCircleSize: Dp = 44.dp
 
     // Compact Apple Music album tracklist rhythm (matches 1000150797)
@@ -52,8 +52,8 @@ object AppleMusicTokens {
         (screenWidthDp * 0.68f).dp.coerceIn(264.dp, 296.dp)
 
     fun artistHeroHeight(screenHeightDp: Int): Dp =
-        (screenHeightDp * 0.72f).dp.coerceIn(590.dp, 690.dp)
+        (screenHeightDp * 0.56f).dp.coerceIn(460.dp, 540.dp)
 
     fun artistWordmarkTopPadding(heroHeightDp: Dp): Dp =
-        (heroHeightDp * 0.62f).coerceAtLeast(365.dp)
+        (heroHeightDp * 0.58f).coerceAtLeast(270.dp)
 }

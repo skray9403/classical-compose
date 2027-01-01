@@ -209,7 +209,6 @@ private fun AppleMusicArtistDetailScreen(
     val collapseRangePx = with(density) { (heroBaseHeightDp * 0.74f).toPx() }
 
     var artistMotionUrl by remember(composer.id, composer.name) { mutableStateOf<String?>(null) }
-    var artistMotionReady by remember(artistMotionUrl) { mutableStateOf(false) }
     LaunchedEffect(composer.id, composer.name, uiState.animatedArtEnabled) {
         artistMotionUrl = if (uiState.animatedArtEnabled) {
             AppleMotionPosterClient.fetchArtistMotionVideo(composer.id, composer.name)
@@ -217,11 +216,8 @@ private fun AppleMusicArtistDetailScreen(
             null
         }
     }
-    val staticPortraitAlpha by animateFloatAsState(
-        targetValue = if (artistMotionUrl != null && artistMotionReady) 0f else 1f,
-        animationSpec = tween(durationMillis = 420),
-        label = "artistPortraitCrossfade",
-    )
+    val artistHeroPalette = rememberExtractedBackdropPalette(composer.artwork)
+    val artistWarmTint = artistHeroPalette.dominantDeep
 
     val overscrollConnection = remember(listState, maxOverscrollPx) {
         object : NestedScrollConnection {
@@ -343,11 +339,10 @@ private fun AppleMusicArtistDetailScreen(
                     alpha = (1f - collapseProgress * 0.92f).coerceIn(0.08f, 1f)
                 },
         ) {
+            // Permanent alpha=1f static portrait base: NEVER fades out, so scrolling up/down NEVER flashes black!
             ClassicalArtwork(
                 palette = composer.artwork,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer { alpha = staticPortraitAlpha },
+                modifier = Modifier.fillMaxSize(),
                 shape = RoundedCornerShape(0.dp),
                 monogramSizeSp = 84,
             )
@@ -355,20 +350,19 @@ private fun AppleMusicArtistDetailScreen(
                 MotionPosterVideo(
                     videoUrl = artistMotionUrl!!,
                     isActive = collapseProgress < 0.85f,
-                    onFirstFrameRendered = { artistMotionReady = it },
                     modifier = Modifier.fillMaxSize(),
                 )
             }
-            // Rich bottom editorial fade-to-black scrim so wordmark & trio pop cleanly over any portrait
+            // Warm Apple Music extracted backdrop scrim into black so title & white Play button pop naturally
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
-                            0.00f to Color.Black.copy(alpha = 0.22f),
-                            0.38f to Color.Transparent,
-                            0.62f to Color.Black.copy(alpha = 0.54f),
-                            0.82f to Color.Black.copy(alpha = 0.90f),
+                            0.00f to Color.Black.copy(alpha = 0.20f),
+                            0.35f to Color.Transparent,
+                            0.60f to artistWarmTint.copy(alpha = 0.58f),
+                            0.82f to artistWarmTint.copy(alpha = 0.92f),
                             1.00f to Color.Black,
                         ),
                     ),
@@ -398,57 +392,58 @@ private fun AppleMusicArtistDetailScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
-                        text = composer.name.uppercase(),
+                        text = composer.name,
                         style = typo.largeTitle.copy(
+                            fontFamily = androidx.compose.ui.text.font.FontFamily.SansSerif,
                             fontSize = AppleMusicTokens.ArtistHeroWordmarkSize,
                             lineHeight = AppleMusicTokens.ArtistHeroWordmarkLineHeight,
-                            fontWeight = FontWeight.Black,
-                            letterSpacing = (-1.8).sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.6).sp,
                         ),
-                        color = Color(0xFFDCE1E7),
+                        color = Color.White,
                         textAlign = TextAlign.Center,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Spacer(Modifier.height(18.dp))
+                    Spacer(Modifier.height(14.dp))
                     Row(
                         modifier = Modifier.graphicsLayer { alpha = inlineTrioAlpha },
                         horizontalArrangement = Arrangement.spacedBy(20.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         AppleArtistCircleButton(
-                            size = 44.dp,
-                            containerColor = Color(0xFF28282D).copy(alpha = 0.85f),
+                            size = AppleMusicTokens.ArtistHeroSideCircleSize,
+                            containerColor = Color.White.copy(alpha = 0.16f),
                             onClick = showArtistBioAction,
                         ) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_player_info),
                                 contentDescription = "Artist Info",
-                                tint = Color(0xFFDCE1E7),
+                                tint = Color.White,
                                 modifier = Modifier.size(20.dp),
                             )
                         }
                         AppleArtistCircleButton(
-                            size = 68.dp,
-                            containerColor = Color(0xFFB8BDC4),
+                            size = AppleMusicTokens.ArtistHeroPlayCircleSize,
+                            containerColor = Color.White,
                             onClick = playArtistAction,
                         ) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_play),
                                 contentDescription = "Play Artist",
                                 tint = Color(0xFF0A0A0C),
-                                modifier = Modifier.size(31.dp),
+                                modifier = Modifier.size(28.dp),
                             )
                         }
                         AppleArtistCircleButton(
-                            size = 44.dp,
-                            containerColor = Color(0xFF28282D).copy(alpha = 0.85f),
+                            size = AppleMusicTokens.ArtistHeroSideCircleSize,
+                            containerColor = Color.White.copy(alpha = 0.16f),
                             onClick = { onToggleFollowArtist(composer) },
                         ) {
                             Icon(
                                 painter = painterResource(if (isFollowing) R.drawable.ic_favorite_fill else R.drawable.ic_favorite_empty),
                                 contentDescription = if (isFollowing) "Unfollow Artist" else "Follow Artist",
-                                tint = if (isFollowing) colors.accentPink else Color(0xFFDCE1E7),
+                                tint = if (isFollowing) colors.accentPink else Color.White,
                                 modifier = Modifier.size(20.dp),
                             )
                         }
@@ -495,7 +490,11 @@ private fun AppleMusicArtistDetailScreen(
                             Spacer(Modifier.height(2.dp))
                             val trackCount = (uiState.allRecordings.firstOrNull { it.id == latestRelease.id } ?: latestRelease).tracks.size
                             Text(
-                                text = if (trackCount > 0) "$trackCount Songs Available" else "Latest Release",
+                                text = when {
+                                    trackCount == 1 -> "1 Song Available"
+                                    trackCount > 1 -> "$trackCount Songs Available"
+                                    else -> "Latest Release"
+                                },
                                 style = typo.footnote,
                                 color = colors.labelSecondary,
                                 maxLines = 1,
