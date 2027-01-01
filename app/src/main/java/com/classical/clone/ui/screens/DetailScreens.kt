@@ -569,9 +569,7 @@ private fun AppleMusicArtistDetailScreen(
 
                     }
                 }
-                val dedupedTopSongs = remember(liveTopSongs) {
-                    liveTopSongs.distinctBy { it.title.trim().lowercase() }
-                }
+                val dedupedTopSongs = liveTopSongs.distinctBy { it.title.trim().lowercase() }
                 val visibleSongs = if (showAllTopSongs) dedupedTopSongs else dedupedTopSongs.take(5)
                 itemsIndexed(visibleSongs, key = { _, t -> "am_song_${t.id}" }) { idx, track ->
                     val isActive = track.id == currentTrackId
