@@ -148,6 +148,7 @@ data class Recording(
     val tracks: List<MovementTrack>,
     val booklet: AlbumBooklet? = null,
     val isLocal: Boolean = false,
+    val releaseDateLabel: String = "",
 )
 
 @Immutable
