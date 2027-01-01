@@ -17,13 +17,24 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.basicMarquee
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.zIndex
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -463,12 +474,17 @@ fun ExpandedNowPlayingOverlay(
             label = "meshPhase",
         )
         val meshIntensityState = animateFloatAsState(
-            targetValue = if (tabMode == PlayerTabMode.INFO || tabMode == PlayerTabMode.QUEUE) 0.56f else 0.36f,
+            targetValue = if (tabMode == PlayerTabMode.INFO || tabMode == PlayerTabMode.QUEUE) 0.48f else 0.32f,
             animationSpec = tween(durationMillis = 600),
             label = "meshIntensity",
         )
+        val meshScrimAlphaState = animateFloatAsState(
+            targetValue = if (tabMode == PlayerTabMode.INFO || tabMode == PlayerTabMode.QUEUE) 0.28f else 0.10f,
+            animationSpec = tween(durationMillis = 400),
+            label = "meshScrimAlpha",
+        )
 
-        // Apple Music extracted 3-lobe drifting ambient color-mesh backdrop (GPU-only, 0 recompositions)
+        // Apple Music extracted 3-lobe drifting ambient color-mesh backdrop (cached brushes, 0 per-frame allocations)
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -480,57 +496,51 @@ fun ExpandedNowPlayingOverlay(
                         1.0f to scrimBottomColor,
                     ),
                 )
-                .drawBehind {
-                    if (animatedArtEnabled) {
-                        val phase = meshPhaseState.value
-                        val intensity = meshIntensityState.value
-                        val w = size.width
-                        val h = size.height
-                        val r1 = maxOf(w, h) * 0.72f
-                        val c1 = Offset(
-                            x = w * (0.28f + 0.24f * cos(phase)),
-                            y = h * (0.24f + 0.16f * sin(phase)),
-                        )
-                        drawRect(
-                            brush = Brush.radialGradient(
-                                colors = listOf(
-                                    vibrantTopColor.copy(alpha = intensity),
-                                    Color.Transparent,
-                                ),
-                                center = c1,
-                                radius = r1,
-                            ),
-                        )
-                        val r2 = maxOf(w, h) * 0.68f
-                        val c2 = Offset(
-                            x = w * (0.76f + 0.20f * sin(phase + 2.1f)),
-                            y = h * (0.62f + 0.20f * cos(phase + 1.3f)),
-                        )
-                        drawRect(
-                            brush = Brush.radialGradient(
-                                colors = listOf(
-                                    secondaryGlowColor.copy(alpha = intensity * 0.92f),
-                                    Color.Transparent,
-                                ),
-                                center = c2,
-                                radius = r2,
-                            ),
-                        )
-                        val r3 = maxOf(w, h) * 0.58f
-                        val c3 = Offset(
-                            x = w * (0.35f + 0.28f * cos(phase * 0.5f + 4.0f)),
-                            y = h * (0.86f + 0.10f * sin(phase + 3.2f)),
-                        )
-                        drawRect(
-                            brush = Brush.radialGradient(
-                                colors = listOf(
-                                    dominantBgColor.copy(alpha = intensity * 0.85f),
-                                    Color.Transparent,
-                                ),
-                                center = c3,
-                                radius = r3,
-                            ),
-                        )
+                .drawWithCache {
+                    val w = size.width
+                    val h = size.height
+                    val r1 = maxOf(w, h) * 0.72f
+                    val r2 = maxOf(w, h) * 0.68f
+                    val r3 = maxOf(w, h) * 0.58f
+                    val b1 = Brush.radialGradient(
+                        colors = listOf(vibrantTopColor, Color.Transparent),
+                        center = Offset.Zero,
+                        radius = r1,
+                    )
+                    val b2 = Brush.radialGradient(
+                        colors = listOf(secondaryGlowColor, Color.Transparent),
+                        center = Offset.Zero,
+                        radius = r2,
+                    )
+                    val b3 = Brush.radialGradient(
+                        colors = listOf(dominantBgColor, Color.Transparent),
+                        center = Offset.Zero,
+                        radius = r3,
+                    )
+                    onDrawBehind {
+                        if (animatedArtEnabled) {
+                            val phase = meshPhaseState.value
+                            val intensity = meshIntensityState.value
+                            translate(
+                                left = w * (0.28f + 0.24f * cos(phase)),
+                                top = h * (0.24f + 0.16f * sin(phase)),
+                            ) {
+                                drawCircle(brush = b1, radius = r1, center = Offset.Zero, alpha = intensity)
+                            }
+                            translate(
+                                left = w * (0.76f + 0.20f * sin(phase + 2.1f)),
+                                top = h * (0.62f + 0.20f * cos(phase + 1.3f)),
+                            ) {
+                                drawCircle(brush = b2, radius = r2, center = Offset.Zero, alpha = intensity * 0.92f)
+                            }
+                            translate(
+                                left = w * (0.35f + 0.28f * cos(phase * 0.5f + 4.0f)),
+                                top = h * (0.86f + 0.10f * sin(phase + 3.2f)),
+                            ) {
+                                drawCircle(brush = b3, radius = r3, center = Offset.Zero, alpha = intensity * 0.85f)
+                            }
+                        }
+                        drawRect(Color.Black.copy(alpha = meshScrimAlphaState.value))
                     }
                 },
         ) {
@@ -964,12 +974,47 @@ fun ExpandedNowPlayingOverlay(
                                 if (idx > playback.currentIndex) idx to t else null
                             }
                         }
+                        val upcomingKeyed = remember(upcomingItems) {
+                            val counts = HashMap<String, Int>(upcomingItems.size)
+                            upcomingItems.map { (idx, t) ->
+                                val occ = (counts[t.id] ?: 0) + 1
+                                counts[t.id] = occ
+                                Triple(idx, t, "${t.id}#$occ")
+                            }
+                        }
+                        val queueListState = rememberLazyListState()
+                        var showClearQueueDialog by remember { mutableStateOf(false) }
+                        var draggedItemKey by remember { mutableStateOf<String?>(null) }
+                        var draggedOffsetY by remember { mutableFloatStateOf(0f) }
+                        if (showClearQueueDialog) {
+                            AlertDialog(
+                                onDismissRequest = { showClearQueueDialog = false },
+                                title = { Text("Clear Up Next?") },
+                                text = { Text("Remove ${upcomingItems.size} upcoming track${if (upcomingItems.size == 1) "" else "s"} from your queue?") },
+                                confirmButton = {
+                                    TextButton(
+                                        onClick = {
+                                            showClearQueueDialog = false
+                                            onClearUpcomingQueue()
+                                        },
+                                    ) {
+                                        Text("Clear")
+                                    }
+                                },
+                                dismissButton = {
+                                    TextButton(onClick = { showClearQueueDialog = false }) {
+                                        Text("Cancel")
+                                    }
+                                },
+                            )
+                        }
                         val queueSubtitle = when (upcomingItems.size) {
                             0 -> "End of queue"
                             1 -> "1 song up next"
                             else -> "${upcomingItems.size} songs up next"
                         }
                         LazyColumn(
+                            state = queueListState,
                             modifier = Modifier
                                 .fillMaxSize()
                                 .graphicsLayer {
@@ -1020,17 +1065,23 @@ fun ExpandedNowPlayingOverlay(
                                     if (upcomingItems.isNotEmpty()) {
                                         Box(
                                             modifier = Modifier
-                                                .padding(end = 6.dp)
-                                                .clip(RoundedCornerShape(16.dp))
-                                                .background(Color.White.copy(alpha = 0.14f))
-                                                .clickable { onClearUpcomingQueue() }
-                                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                                                .padding(end = 4.dp)
+                                                .heightIn(min = 48.dp)
+                                                .clickable(role = Role.Button) { showClearQueueDialog = true },
+                                            contentAlignment = Alignment.Center,
                                         ) {
-                                            Text(
-                                                text = "Clear",
-                                                style = typo.caption1.copy(fontWeight = FontWeight.SemiBold),
-                                                color = Color.White.copy(alpha = 0.90f),
-                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(16.dp))
+                                                    .background(Color.White.copy(alpha = 0.16f))
+                                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                            ) {
+                                                Text(
+                                                    text = "Clear",
+                                                    style = typo.caption1.copy(fontWeight = FontWeight.SemiBold),
+                                                    color = Color.White.copy(alpha = 0.92f),
+                                                )
+                                            }
                                         }
                                     }
                                     ClassicalPressIconButton(onClick = onCycleRepeat, modifier = Modifier.size(44.dp)) {
@@ -1060,7 +1111,7 @@ fun ExpandedNowPlayingOverlay(
                                     )
                                 }
                             }
-                            itemsIndexed(upcomingItems, key = { _, pair -> "${pair.second.id}_${pair.first}" }) { pos, (queueIdx, qTrack) ->
+                            itemsIndexed(upcomingKeyed, key = { _, entry -> entry.third }) { pos, (queueIdx, qTrack, itemKey) ->
                                 val prevTrack = upcomingItems.getOrNull(pos - 1)?.second
                                 val nextTrack = upcomingItems.getOrNull(pos + 1)?.second
                                 // Show work group header ONLY when 2+ consecutive upcoming tracks share the same multi-track work
@@ -1074,7 +1125,7 @@ fun ExpandedNowPlayingOverlay(
                                     qTrack.workId == prevTrack.workId
                                 val showWorkHeader = sharesWorkWithNext && !sameWorkAsPrev
 
-                                Column(modifier = Modifier.fillMaxWidth()) {
+                                Column(modifier = Modifier.fillMaxWidth().animateItem()) {
                                     if (showWorkHeader) {
                                         Row(
                                             modifier = Modifier
@@ -1121,13 +1172,25 @@ fun ExpandedNowPlayingOverlay(
                                     }
                                     val rowHaptic = LocalHapticFeedback.current
                                     val rowDensity = LocalDensity.current
-                                    val rowStepPx = with(rowDensity) { 64.dp.toPx() }
+                                    val touchSlopPx = LocalViewConfiguration.current.touchSlop
+                                    val defaultRowStepPx = with(rowDensity) { 64.dp.toPx() }
                                     val swipeRemoveThresholdPx = with(rowDensity) { 96.dp.toPx() }
-                                    var dragOffsetY by remember(queueIdx, qTrack.id) { mutableFloatStateOf(0f) }
-                                    var isDraggingRow by remember(queueIdx, qTrack.id) { mutableStateOf(false) }
-                                    var swipeOffsetX by remember(queueIdx, qTrack.id) { mutableFloatStateOf(0f) }
                                     val minTargetIdx = (playback.currentIndex + 1).coerceAtLeast(0)
                                     val maxTargetIdx = playback.queue.lastIndex.coerceAtLeast(minTargetIdx)
+                                    val latestQueueIdx by rememberUpdatedState(queueIdx)
+                                    val latestMinTarget by rememberUpdatedState(minTargetIdx)
+                                    val latestMaxTarget by rememberUpdatedState(maxTargetIdx)
+                                    val latestCurrentIdx by rememberUpdatedState(playback.currentIndex)
+                                    val isDraggingRow = draggedItemKey == itemKey
+                                    val activeDragY = if (isDraggingRow) draggedOffsetY else 0f
+                                    var isSwipingRow by remember(itemKey) { mutableStateOf(false) }
+                                    var swipeOffsetX by remember(itemKey) { mutableFloatStateOf(0f) }
+                                    val animatedSwipeX by animateFloatAsState(
+                                        targetValue = swipeOffsetX,
+                                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                                        label = "queueSwipeSnap",
+                                    )
+                                    val visualSwipeX = if (isSwipingRow) swipeOffsetX else animatedSwipeX
                                     val rowScale by animateFloatAsState(
                                         targetValue = if (isDraggingRow) 1.03f else 1.0f,
                                         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
@@ -1136,14 +1199,14 @@ fun ExpandedNowPlayingOverlay(
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .zIndex(if (isDraggingRow) 2f else 0f)
-                                            .clip(RoundedCornerShape(10.dp)),
+                                            .zIndex(if (isDraggingRow) 2f else 0f),
                                     ) {
-                                        if (swipeOffsetX < -6f) {
-                                            val revealAlpha = (-swipeOffsetX / swipeRemoveThresholdPx).coerceIn(0f, 1f)
+                                        if (visualSwipeX < -6f) {
+                                            val revealAlpha = (-visualSwipeX / swipeRemoveThresholdPx).coerceIn(0f, 1f)
                                             Box(
                                                 modifier = Modifier
                                                     .matchParentSize()
+                                                    .clip(RoundedCornerShape(10.dp))
                                                     .background(Color(0xFFD93025).copy(alpha = 0.25f + 0.65f * revealAlpha)),
                                                 contentAlignment = Alignment.CenterEnd,
                                             ) {
@@ -1159,16 +1222,49 @@ fun ExpandedNowPlayingOverlay(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .graphicsLayer {
-                                                    translationY = dragOffsetY
-                                                    translationX = swipeOffsetX
+                                                    translationY = activeDragY
+                                                    translationX = visualSwipeX
                                                     scaleX = rowScale
                                                     scaleY = rowScale
                                                 }
+                                                .clip(RoundedCornerShape(10.dp))
                                                 .background(
-                                                    if (isDraggingRow) Color.White.copy(alpha = 0.14f) else Color.Transparent,
+                                                    if (isDraggingRow) Color.White.copy(alpha = 0.16f) else Color.Transparent,
                                                 )
-                                                .pointerInput(queueIdx, qTrack.id) {
+                                                .semantics {
+                                                    customActions = buildList {
+                                                        if (latestQueueIdx > latestMinTarget) {
+                                                            add(
+                                                                CustomAccessibilityAction("Move up") {
+                                                                    val idx = latestQueueIdx
+                                                                    if (idx > latestMinTarget) onMoveQueueItem(idx, idx - 1)
+                                                                    true
+                                                                },
+                                                            )
+                                                        }
+                                                        if (latestQueueIdx < latestMaxTarget) {
+                                                            add(
+                                                                CustomAccessibilityAction("Move down") {
+                                                                    val idx = latestQueueIdx
+                                                                    if (idx < latestMaxTarget) onMoveQueueItem(idx, idx + 1)
+                                                                    true
+                                                                },
+                                                            )
+                                                        }
+                                                        if (latestQueueIdx > latestCurrentIdx) {
+                                                            add(
+                                                                CustomAccessibilityAction("Remove from queue") {
+                                                                    val idx = latestQueueIdx
+                                                                    if (idx > latestCurrentIdx) onRemoveQueueItem(idx)
+                                                                    true
+                                                                },
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                                .pointerInput(itemKey) {
                                                     detectHorizontalDragGestures(
+                                                        onDragStart = { isSwipingRow = true },
                                                         onHorizontalDrag = { change, dragAmount ->
                                                             val next = (swipeOffsetX + dragAmount).coerceIn(-swipeRemoveThresholdPx * 1.4f, 0f)
                                                             if (next < 0f || swipeOffsetX < 0f) {
@@ -1177,20 +1273,31 @@ fun ExpandedNowPlayingOverlay(
                                                             }
                                                         },
                                                         onDragEnd = {
+                                                            isSwipingRow = false
                                                             if (swipeOffsetX <= -swipeRemoveThresholdPx) {
-                                                                rowHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                                onRemoveQueueItem(queueIdx)
+                                                                val idxToRemove = latestQueueIdx
+                                                                if (idxToRemove > latestCurrentIdx) {
+                                                                    rowHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                                    onRemoveQueueItem(idxToRemove)
+                                                                }
                                                             }
                                                             swipeOffsetX = 0f
                                                         },
-                                                        onDragCancel = { swipeOffsetX = 0f },
+                                                        onDragCancel = {
+                                                            isSwipingRow = false
+                                                            swipeOffsetX = 0f
+                                                        },
                                                     )
                                                 }
                                                 .classicalRowPress(
                                                     targetScale = 0.985f,
                                                     highlightColor = Color.White,
                                                     haptic = true,
-                                                    onClick = { onPlayQueueIndex(queueIdx) },
+                                                    onClick = {
+                                                        if (!isDraggingRow && abs(swipeOffsetX) <= touchSlopPx) {
+                                                            onPlayQueueIndex(latestQueueIdx)
+                                                        }
+                                                    },
                                                 )
                                                 .padding(vertical = 7.dp),
                                             verticalAlignment = Alignment.CenterVertically,
@@ -1220,36 +1327,44 @@ fun ExpandedNowPlayingOverlay(
                                             }
                                             Box(
                                                 modifier = Modifier
-                                                    .size(40.dp)
-                                                    .pointerInput(queueIdx, qTrack.id, minTargetIdx, maxTargetIdx) {
-                                                        var currentIdx = queueIdx
+                                                    .size(48.dp)
+                                                    .clearAndSetSemantics {}
+                                                    .pointerInput(itemKey) {
+                                                        var currentIdx = latestQueueIdx
                                                         detectVerticalDragGestures(
                                                             onDragStart = {
-                                                                currentIdx = queueIdx
-                                                                isDraggingRow = true
+                                                                currentIdx = latestQueueIdx
+                                                                draggedItemKey = itemKey
+                                                                draggedOffsetY = 0f
                                                                 rowHaptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                             },
                                                             onVerticalDrag = { change, dragAmount ->
                                                                 change.consume()
-                                                                dragOffsetY += dragAmount
-                                                                val steps = (dragOffsetY / rowStepPx).roundToInt()
+                                                                val stepPx = queueListState.layoutInfo.visibleItemsInfo
+                                                                    .firstOrNull { it.key == itemKey }
+                                                                    ?.size
+                                                                    ?.toFloat()
+                                                                    ?.takeIf { it > 0f }
+                                                                    ?: defaultRowStepPx
+                                                                draggedOffsetY += dragAmount
+                                                                val steps = (draggedOffsetY / stepPx).roundToInt()
                                                                 if (steps != 0) {
-                                                                    val target = (currentIdx + steps).coerceIn(minTargetIdx, maxTargetIdx)
+                                                                    val target = (currentIdx + steps).coerceIn(latestMinTarget, latestMaxTarget)
                                                                     if (target != currentIdx) {
                                                                         onMoveQueueItem(currentIdx, target)
-                                                                        dragOffsetY -= (target - currentIdx) * rowStepPx
+                                                                        draggedOffsetY -= (target - currentIdx) * stepPx
                                                                         currentIdx = target
                                                                         rowHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                                     }
                                                                 }
                                                             },
                                                             onDragEnd = {
-                                                                isDraggingRow = false
-                                                                dragOffsetY = 0f
+                                                                draggedItemKey = null
+                                                                draggedOffsetY = 0f
                                                             },
                                                             onDragCancel = {
-                                                                isDraggingRow = false
-                                                                dragOffsetY = 0f
+                                                                draggedItemKey = null
+                                                                draggedOffsetY = 0f
                                                             },
                                                         )
                                                     },
@@ -1257,7 +1372,7 @@ fun ExpandedNowPlayingOverlay(
                                             ) {
                                                 Icon(
                                                     painter = painterResource(R.drawable.ic_edit_drag),
-                                                    contentDescription = "Reorder track",
+                                                    contentDescription = null,
                                                     tint = Color.White.copy(alpha = if (isDraggingRow) 0.92f else 0.50f),
                                                     modifier = Modifier.size(20.dp),
                                                 )
