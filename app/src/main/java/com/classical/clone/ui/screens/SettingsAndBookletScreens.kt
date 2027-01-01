@@ -27,6 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Slider
@@ -93,11 +94,17 @@ fun SettingsScreen(
     onSetSleepTimerEndOfTrack: () -> Unit = {},
     onCancelSleepTimer: () -> Unit = {},
     onSetDownloadWifiOnly: (Boolean) -> Unit = {},
+    onSetListenBrainzEnabled: (Boolean) -> Unit = {},
+    onSaveListenBrainzToken: (String) -> Unit = {},
+    onExportBackup: () -> Unit = {},
+    onImportBackup: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalClassicalColors.current
     val typo = LocalClassicalTypography.current
     var showThemeDialog by remember { mutableStateOf(false) }
+    var showListenBrainzDialog by remember { mutableStateOf(false) }
+    var tokenDraft by remember(uiState.listenBrainzToken) { mutableStateOf(uiState.listenBrainzToken) }
     var showFontDialog by remember { mutableStateOf(false) }
     var showArtistStyleDialog by remember { mutableStateOf(false) }
     var showAlbumStyleDialog by remember { mutableStateOf(false) }
@@ -470,6 +477,114 @@ fun SettingsScreen(
                 ClassicalDivider(startIndent = 0.dp)
             }
 
+            // Section 3c: Scrobbling & Backup (Wave 4)
+            item(key = "sec_scrobble_backup") {
+                SettingsSectionHeader("Scrobbling & Backup")
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(68.dp)
+                        .classicalRowPress { onSetListenBrainzEnabled(!uiState.listenBrainzEnabled) }
+                        .padding(horizontal = ClassicalDimens.ScreenSideMargin),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("ListenBrainz Scrobbling", style = typo.body, color = colors.labelPrimary)
+                        val lbSub = when {
+                            !uiState.listenBrainzEnabled -> "Off"
+                            uiState.listenBrainzToken.isBlank() -> "On · Add user token below"
+                            else -> "On · Scrobbling listens"
+                        }
+                        Text(lbSub, style = typo.footnote, color = colors.labelSecondary)
+                    }
+                    Switch(
+                        checked = uiState.listenBrainzEnabled,
+                        onCheckedChange = onSetListenBrainzEnabled,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = colors.systemBlue,
+                        ),
+                    )
+                }
+                ClassicalDivider(startIndent = ClassicalDimens.ScreenSideMargin)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(64.dp)
+                        .classicalRowPress {
+                            tokenDraft = uiState.listenBrainzToken
+                            showListenBrainzDialog = true
+                        }
+                        .padding(horizontal = ClassicalDimens.ScreenSideMargin),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("ListenBrainz User Token", style = typo.body, color = colors.labelPrimary)
+                        val tokLabel = if (uiState.listenBrainzToken.isBlank()) {
+                            "Not set"
+                        } else {
+                            "Configured (••••••••${uiState.listenBrainzToken.takeLast(4)})"
+                        }
+                        Text(tokLabel, style = typo.footnote, color = colors.labelSecondary)
+                    }
+                    Icon(
+                        Icons.Rounded.ChevronRight,
+                        contentDescription = null,
+                        tint = colors.labelTertiary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                ClassicalDivider(startIndent = ClassicalDimens.ScreenSideMargin)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(64.dp)
+                        .classicalRowPress(onClick = onExportBackup)
+                        .padding(horizontal = ClassicalDimens.ScreenSideMargin),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Export Library Backup (JSON)", style = typo.body, color = colors.labelPrimary)
+                        Text(
+                            "Playlists, favorites, artists, albums & history",
+                            style = typo.footnote,
+                            color = colors.labelSecondary,
+                        )
+                    }
+                    Icon(
+                        Icons.Rounded.ChevronRight,
+                        contentDescription = null,
+                        tint = colors.labelTertiary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                ClassicalDivider(startIndent = ClassicalDimens.ScreenSideMargin)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(64.dp)
+                        .classicalRowPress(onClick = onImportBackup)
+                        .padding(horizontal = ClassicalDimens.ScreenSideMargin),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Restore Library Backup (JSON)", style = typo.body, color = colors.labelPrimary)
+                        Text(
+                            "Prompts to Merge or Replace before restoring",
+                            style = typo.footnote,
+                            color = colors.labelSecondary,
+                        )
+                    }
+                    Icon(
+                        Icons.Rounded.ChevronRight,
+                        contentDescription = null,
+                        tint = colors.labelTertiary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                ClassicalDivider(startIndent = 0.dp)
+            }
+
             // Section 4: About (static version info only)
             item(key = "sec_about") {
                 SettingsSectionHeader(stringResource(R.string.settings_about))
@@ -483,6 +598,45 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+
+    if (showListenBrainzDialog) {
+        AlertDialog(
+            onDismissRequest = { showListenBrainzDialog = false },
+            containerColor = colors.surfaceElevated,
+            title = { Text("ListenBrainz User Token", style = typo.headlineBold, color = colors.labelPrimary) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Paste your user token from listenbrainz.org/settings. Tokens are stored locally and never included in JSON backups.",
+                        style = typo.footnote,
+                        color = colors.labelSecondary,
+                    )
+                    OutlinedTextField(
+                        value = tokenDraft,
+                        onValueChange = { tokenDraft = it },
+                        singleLine = true,
+                        placeholder = { Text("User token") },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onSaveListenBrainzToken(tokenDraft)
+                        showListenBrainzDialog = false
+                    },
+                ) {
+                    Text("Test & Save", color = colors.systemBlue)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showListenBrainzDialog = false }) {
+                    Text("Cancel", color = colors.labelSecondary)
+                }
+            },
+        )
     }
 
     if (showSpeedDialog) {

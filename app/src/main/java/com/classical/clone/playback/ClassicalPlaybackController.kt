@@ -20,6 +20,7 @@ import com.classical.clone.data.db.RecentTrackEntity
 import com.classical.clone.data.prefs.PlaybackQueueStore
 import com.classical.clone.data.remote.AppleMusicMetadataClient
 import com.classical.clone.data.remote.InnerTubeClient
+import com.classical.clone.data.remote.ListenBrainzClient
 import com.classical.clone.data.remote.LosslessStreamResolver
 import com.classical.clone.data.remote.ResolvedStream
 import com.classical.clone.service.ClassicalMediaService
@@ -70,6 +71,7 @@ class ClassicalPlaybackController(
     private val offlineFileResolver: (String) -> java.io.File? = { null },
     private val crossfadeSecondsProvider: () -> Int = { 0 },
     private val queueStore: PlaybackQueueStore? = null,
+    private val listenBrainzProvider: () -> Pair<Boolean, String> = { false to "" },
 ) {
     companion object {
         private const val TAG = "ClassicalPlayback"
@@ -100,6 +102,10 @@ class ClassicalPlaybackController(
     private var sleepTimerDeadlineMs: Long? = null
     private var sleepTimerFading: Boolean = false
     private var unshuffledQueue: List<MovementTrack> = emptyList()
+    private var scrobbleTrackId: String? = null
+    private var scrobbleStartedAtSec: Long = 0L
+    private var scrobbleAccumulatedMs: Long = 0L
+    private var scrobbleSubmitted: Boolean = false
 
     private val _state = MutableStateFlow(PlaybackUiState())
     val state: StateFlow<PlaybackUiState> = _state.asStateFlow()
@@ -502,6 +508,33 @@ class ClassicalPlaybackController(
                             runCatching { mc.volume = frac }
                         } else if (crossfadeActive) {
                             resetCrossfadeVolume(mc)
+                        }
+                    }
+
+                    // Optional ListenBrainz scrobbling (Off by default)
+                    val curTrack = cur.currentTrack
+                    if (curTrack != null) {
+                        val (lbEnabled, lbToken) = listenBrainzProvider()
+                        if (lbEnabled && lbToken.isNotBlank()) {
+                            if (scrobbleTrackId != curTrack.id) {
+                                scrobbleTrackId = curTrack.id
+                                scrobbleStartedAtSec = System.currentTimeMillis() / 1000L
+                                scrobbleAccumulatedMs = 0L
+                                scrobbleSubmitted = false
+                                scope.launch(Dispatchers.IO) {
+                                    ListenBrainzClient.submitPlayingNow(lbToken, curTrack)
+                                }
+                            } else if (!scrobbleSubmitted) {
+                                scrobbleAccumulatedMs += 200L
+                                val thresholdMs = minOf(240_000L, (dur / 2L).coerceAtLeast(30_000L))
+                                if (scrobbleAccumulatedMs >= thresholdMs) {
+                                    scrobbleSubmitted = true
+                                    val startedSec = scrobbleStartedAtSec
+                                    scope.launch(Dispatchers.IO) {
+                                        ListenBrainzClient.submitSingleListen(lbToken, curTrack, startedSec)
+                                    }
+                                }
+                            }
                         }
                     }
 

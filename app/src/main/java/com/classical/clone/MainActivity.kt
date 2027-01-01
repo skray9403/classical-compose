@@ -34,7 +34,9 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -58,6 +60,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.classical.clone.data.PlayerTabMode
+import com.classical.clone.data.backup.RestoreMode
 import com.classical.clone.ui.components.AudioTraitInfoSheet
 import com.classical.clone.ui.components.ClassicalDivider
 import com.classical.clone.ui.components.EditorialNotesModalSheet
@@ -121,6 +124,16 @@ private fun ClassicalCloneRoot(
     val outputRoute by vm.outputRoute.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri != null) vm.exportLibraryBackup(uri)
+    }
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) vm.prepareImportLibraryBackup(uri)
+    }
     val scope = rememberCoroutineScope()
 
     val audioPermission = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -395,6 +408,10 @@ private fun ClassicalCloneRoot(
                         onSetSleepTimerEndOfTrack = vm::setSleepTimerEndOfTrack,
                         onCancelSleepTimer = vm::cancelSleepTimer,
                         onSetDownloadWifiOnly = vm::setDownloadWifiOnly,
+                        onSetListenBrainzEnabled = vm::setListenBrainzEnabled,
+                        onSaveListenBrainzToken = vm::testAndSaveListenBrainzToken,
+                        onExportBackup = { exportBackupLauncher.launch("classical-library-backup.json") },
+                        onImportBackup = { importBackupLauncher.launch(arrayOf("application/json", "text/plain")) },
                     )
                 }
                 ClassicalRoute.DownloadsManager -> {
@@ -716,6 +733,48 @@ private fun ClassicalCloneRoot(
                 onDismiss = vm::dismissAddToPlaylist,
                 onSelectPlaylist = { plId -> vm.addTrackToPlaylist(plId, targetTrack) },
                 onCreatePlaylist = { name -> vm.createUserPlaylist(name, initialTrack = targetTrack) },
+            )
+        }
+        uiState.pendingBackupPreview?.let { preview ->
+            AlertDialog(
+                onDismissRequest = vm::dismissBackupPreview,
+                containerColor = colors.surfaceElevated,
+                title = {
+                    Text(
+                        "Restore Library Backup",
+                        style = typo.headlineBold,
+                        color = colors.labelPrimary,
+                    )
+                },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            "Found ${preview.favoritesCount} favorites, ${preview.playlistsCount} playlists (${preview.playlistTracksCount} tracks), ${preview.artistsCount} artists, ${preview.albumsCount} albums, and ${preview.recentsCount} recent tracks.",
+                            style = typo.subheadline,
+                            color = colors.labelPrimary,
+                        )
+                        Text(
+                            "Choose Merge to keep your current library and add backup items, or Replace to overwrite your current library from this file.",
+                            style = typo.footnote,
+                            color = colors.labelSecondary,
+                        )
+                    }
+                },
+                confirmButton = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = { vm.confirmImportLibraryBackup(RestoreMode.REPLACE) }) {
+                            Text("Replace", color = colors.systemRed)
+                        }
+                        TextButton(onClick = { vm.confirmImportLibraryBackup(RestoreMode.MERGE) }) {
+                            Text("Merge", color = colors.systemBlue)
+                        }
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = vm::dismissBackupPreview) {
+                        Text("Cancel", color = colors.labelSecondary)
+                    }
+                },
             )
         }
     }

@@ -35,6 +35,8 @@ data class ClassicalSettingsSnapshot(
     val soundCheckEnabled: Boolean = false,
     val playbackSpeed: Float = 1.0f,
     val downloadWifiOnly: Boolean = false,
+    val listenBrainzEnabled: Boolean = false,
+    val listenBrainzToken: String = "",
 )
 
 class ClassicalPreferences(private val context: Context) {
@@ -57,6 +59,8 @@ class ClassicalPreferences(private val context: Context) {
         val SOUND_CHECK_ENABLED = booleanPreferencesKey("sound_check_enabled")
         val PLAYBACK_SPEED = floatPreferencesKey("playback_speed")
         val DOWNLOAD_WIFI_ONLY = booleanPreferencesKey("download_wifi_only")
+        val LISTENBRAINZ_ENABLED = booleanPreferencesKey("listenbrainz_enabled")
+        val LISTENBRAINZ_TOKEN = stringPreferencesKey("listenbrainz_token")
     }
 
     val settingsFlow: Flow<ClassicalSettingsSnapshot> = context.classicalDataStore.data.map { prefs ->
@@ -81,6 +85,8 @@ class ClassicalPreferences(private val context: Context) {
             soundCheckEnabled = prefs[Keys.SOUND_CHECK_ENABLED] ?: false,
             playbackSpeed = (prefs[Keys.PLAYBACK_SPEED] ?: 1.0f).coerceIn(0.5f, 2.0f),
             downloadWifiOnly = prefs[Keys.DOWNLOAD_WIFI_ONLY] ?: false,
+            listenBrainzEnabled = prefs[Keys.LISTENBRAINZ_ENABLED] ?: false,
+            listenBrainzToken = prefs[Keys.LISTENBRAINZ_TOKEN] ?: "",
         )
     }
 
@@ -153,6 +159,14 @@ class ClassicalPreferences(private val context: Context) {
 
     suspend fun setDownloadWifiOnly(enabled: Boolean) {
         context.classicalDataStore.edit { it[Keys.DOWNLOAD_WIFI_ONLY] = enabled }
+    }
+
+    suspend fun setListenBrainzEnabled(enabled: Boolean) {
+        context.classicalDataStore.edit { it[Keys.LISTENBRAINZ_ENABLED] = enabled }
+    }
+
+    suspend fun setListenBrainzToken(token: String) {
+        context.classicalDataStore.edit { it[Keys.LISTENBRAINZ_TOKEN] = token.trim() }
     }
 
     private fun parseEqBands(csv: String?): List<Float> {

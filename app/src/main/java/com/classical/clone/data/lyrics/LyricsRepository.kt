@@ -1,6 +1,9 @@
 package com.classical.clone.data.lyrics
 
+import android.content.Context
 import com.classical.clone.data.remote.AppleMotionPosterClient
+import java.io.File
+import java.security.MessageDigest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -51,7 +54,22 @@ object LyricsRepository {
         """^\s*(written\s+by|composed\s+by|produced\s+by|lyrics\s+by|music\s+by|songwriters?|composers?|lyricists?|producers?|arrangers?|vocals?|mixed\s+by|mastered\s+by|作词|作曲|编曲|制作人|词|曲)\s*[:：/\-]""",
         RegexOption.IGNORE_CASE,
     )
+    private const val DISK_CACHE_TTL_MS = 14L * 24L * 60L * 60L * 1000L
     private val cache = ConcurrentHashMap<String, LyricsFetchResult>()
+    @Volatile
+    private var diskCacheDir: File? = null
+
+    fun initDiskCache(context: Context) {
+        val dir = File(context.applicationContext.cacheDir, "lyrics_cache")
+        if (!dir.exists()) runCatching { dir.mkdirs() }
+        diskCacheDir = dir
+    }
+
+    fun clearDiskCache() {
+        cache.clear()
+        val dir = diskCacheDir ?: return
+        runCatching { dir.listFiles()?.forEach { it.delete() } }
+    }
 
     @Volatile
     private var lastGoodMirror: String? = null
@@ -72,6 +90,10 @@ object LyricsRepository {
         val cleanArtist = cleanQuery(artist)
         val key = "${cleanTitle.lowercase(Locale.ROOT)}|${cleanArtist.lowercase(Locale.ROOT)}"
         cache[key]?.let { return@withContext it }
+        readDiskCache(key)?.let { cached ->
+            cache[key] = cached
+            return@withContext cached
+        }
 
         coroutineScope {
             val appleDeferred = async { fetchAppleMusicTtml(cleanTitle, cleanArtist, album, durationMs) }
@@ -84,6 +106,7 @@ object LyricsRepository {
                 plusDeferred.cancel()
                 lrcDeferred.cancel()
                 cache[key] = appleResult
+                writeDiskCache(key, appleResult)
                 return@coroutineScope appleResult
             }
 
@@ -93,6 +116,7 @@ object LyricsRepository {
                 appleDeferred.cancel()
                 lrcDeferred.cancel()
                 cache[key] = plusResult
+                writeDiskCache(key, plusResult)
                 return@coroutineScope plusResult
             }
 
@@ -102,6 +126,7 @@ object LyricsRepository {
                 appleDeferred.cancel()
                 plusDeferred.cancel()
                 cache[key] = lrcResult
+                writeDiskCache(key, lrcResult)
                 return@coroutineScope lrcResult
             }
 
@@ -110,11 +135,13 @@ object LyricsRepository {
             if (lateApple != null) {
                 plusDeferred.cancel()
                 cache[key] = lateApple
+                writeDiskCache(key, lateApple)
                 return@coroutineScope lateApple
             }
             val latePlus = withTimeoutOrNull(2_000L) { plusDeferred.await() }
             if (latePlus != null) {
                 cache[key] = latePlus
+                writeDiskCache(key, latePlus)
                 return@coroutineScope latePlus
             }
             appleDeferred.cancel()
@@ -563,5 +590,127 @@ object LyricsRepository {
                 if (cont.isActive) cont.resume(result)
             }
         })
+    }
+
+    private fun cacheFileFor(key: String): File? {
+        val dir = diskCacheDir ?: return null
+        val hash = MessageDigest.getInstance("SHA-256")
+            .digest(key.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+            .take(32)
+        return File(dir, "$hash.json")
+    }
+
+    private fun readDiskCache(key: String): LyricsFetchResult? {
+        val file = cacheFileFor(key) ?: return null
+        if (!file.exists()) return null
+        val ageMs = System.currentTimeMillis() - file.lastModified()
+        if (ageMs > DISK_CACHE_TTL_MS) {
+            runCatching { file.delete() }
+            return null
+        }
+        return runCatching {
+            val root = JSONObject(file.readText(Charsets.UTF_8))
+            val source = root.optString("source", "Cached")
+            val isWordSynced = root.optBoolean("isWordSynced", false)
+            val linesArr = root.optJSONArray("lines") ?: return null
+            val lines = ArrayList<LyricLine>(linesArr.length())
+            for (i in 0 until linesArr.length()) {
+                val lo = linesArr.optJSONObject(i) ?: continue
+                val wordsArr = lo.optJSONArray("words")
+                val words = if (wordsArr != null && wordsArr.length() > 0) {
+                    val wList = ArrayList<LyricWord>(wordsArr.length())
+                    for (j in 0 until wordsArr.length()) {
+                        val wo = wordsArr.optJSONObject(j) ?: continue
+                        val sylArr = wo.optJSONArray("syllables")
+                        val syls = if (sylArr != null && sylArr.length() > 0) {
+                            val sList = ArrayList<LyricSyllable>(sylArr.length())
+                            for (k in 0 until sylArr.length()) {
+                                val so = sylArr.optJSONObject(k) ?: continue
+                                sList.add(
+                                    LyricSyllable(
+                                        startMs = so.optLong("s"),
+                                        endMs = so.optLong("e"),
+                                        startChar = so.optInt("sc"),
+                                        endChar = so.optInt("ec"),
+                                    ),
+                                )
+                            }
+                            sList
+                        } else emptyList()
+                        wList.add(
+                            LyricWord(
+                                startMs = wo.optLong("s"),
+                                endMs = wo.optLong("e"),
+                                text = wo.optString("t"),
+                                syllables = syls,
+                            ),
+                        )
+                    }
+                    wList
+                } else emptyList()
+                lines.add(
+                    LyricLine(
+                        timeMs = lo.optLong("s"),
+                        endMs = lo.optLong("e"),
+                        text = lo.optString("t"),
+                        words = words,
+                        alignEnd = lo.optBoolean("ae", false),
+                        bgText = if (lo.isNull("bg")) null else lo.optString("bg").takeIf { it.isNotBlank() },
+                        subText = if (lo.isNull("sub")) null else lo.optString("sub").takeIf { it.isNotBlank() },
+                    ),
+                )
+            }
+            if (lines.isEmpty()) null else LyricsFetchResult(lines = lines, source = source, isWordSynced = isWordSynced)
+        }.getOrNull()
+    }
+
+    private fun writeDiskCache(key: String, result: LyricsFetchResult) {
+        val file = cacheFileFor(key) ?: return
+        runCatching {
+            val linesArr = JSONArray()
+            for (line in result.lines) {
+                val lo = JSONObject().apply {
+                    put("s", line.timeMs)
+                    put("e", line.endMs)
+                    put("t", line.text)
+                    if (line.alignEnd) put("ae", true)
+                    if (!line.bgText.isNullOrBlank()) put("bg", line.bgText)
+                    if (!line.subText.isNullOrBlank()) put("sub", line.subText)
+                    if (line.words.isNotEmpty()) {
+                        val wArr = JSONArray()
+                        for (w in line.words) {
+                            val wo = JSONObject().apply {
+                                put("s", w.startMs)
+                                put("e", w.endMs)
+                                put("t", w.text)
+                                if (w.syllables.isNotEmpty()) {
+                                    val sArr = JSONArray()
+                                    for (sy in w.syllables) {
+                                        sArr.put(JSONObject().apply {
+                                            put("s", sy.startMs)
+                                            put("e", sy.endMs)
+                                            put("sc", sy.startChar)
+                                            put("ec", sy.endChar)
+                                        })
+                                    }
+                                    put("syllables", sArr)
+                                }
+                            }
+                            wArr.put(wo)
+                        }
+                        put("words", wArr)
+                    }
+                }
+                linesArr.put(lo)
+            }
+            val root = JSONObject().apply {
+                put("source", result.source)
+                put("isWordSynced", result.isWordSynced)
+                put("lines", linesArr)
+            }
+            file.parentFile?.mkdirs()
+            file.writeText(root.toString(), Charsets.UTF_8)
+        }
     }
 }

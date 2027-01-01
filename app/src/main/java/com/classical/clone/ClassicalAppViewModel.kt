@@ -3,6 +3,7 @@ package com.classical.clone
 import com.classical.clone.data.remote.AppleMotionPosterClient
 
 import android.app.Application
+import android.net.Uri
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
@@ -33,7 +34,12 @@ import com.classical.clone.data.Work
 import com.classical.clone.data.db.ClassicalDatabase
 import com.classical.clone.data.db.FavoriteTrackEntity
 import com.classical.clone.data.db.SearchHistoryEntity
+import com.classical.clone.data.backup.BackupPreview
+import com.classical.clone.data.backup.LibraryBackupManager
+import com.classical.clone.data.backup.RestoreMode
+import com.classical.clone.data.lyrics.LyricsRepository
 import com.classical.clone.data.prefs.ClassicalPreferences
+import com.classical.clone.data.remote.ListenBrainzClient
 import com.classical.clone.data.prefs.PlaybackQueueStore
 import com.classical.clone.data.remote.AppleMusicMetadataClient
 import com.classical.clone.data.remote.HomeFeedRepository
@@ -161,6 +167,9 @@ data class AppUiState(
     val soundCheckEnabled: Boolean = false,
     val playbackSpeed: Float = 1.0f,
     val downloadWifiOnly: Boolean = false,
+    val listenBrainzEnabled: Boolean = false,
+    val listenBrainzToken: String = "",
+    val pendingBackupPreview: BackupPreview? = null,
     val downloadProgress: Map<String, Float> = emptyMap(),
     val activeDownloadTitles: Map<String, String> = emptyMap(),
     val offlineStorageBytes: Long = 0L,
@@ -224,6 +233,7 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
         offlineFileResolver = offlineManager::getLocalAudioFile,
         crossfadeSecondsProvider = { _uiState.value.crossfadeSeconds },
         queueStore = queueStore,
+        listenBrainzProvider = { _uiState.value.listenBrainzEnabled to _uiState.value.listenBrainzToken },
     )
 
     val outputRoute: StateFlow<AudioOutputRouteState> = LosslessOutputMonitor.state
@@ -239,6 +249,7 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
 
     init {
         LosslessOutputMonitor.init(application.applicationContext)
+        LyricsRepository.initDiskCache(application.applicationContext)
         viewModelScope.launch {
             if (playbackController.restorePersistedQueue()) {
                 restoredInitialPlayer = true
@@ -419,6 +430,8 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
                         soundCheckEnabled = snap.soundCheckEnabled,
                         playbackSpeed = snap.playbackSpeed,
                         downloadWifiOnly = snap.downloadWifiOnly,
+                        listenBrainzEnabled = snap.listenBrainzEnabled,
+                        listenBrainzToken = snap.listenBrainzToken,
                     )
                 }
                 playbackController.setPlaybackSpeed(snap.playbackSpeed)
@@ -1148,6 +1161,7 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
     }
 
     fun clearMediaCache() {
+        LyricsRepository.clearDiskCache()
         viewModelScope.launch(Dispatchers.IO) {
             val remaining = MediaCacheProvider.clearCache(getApplication())
             _uiState.update { it.copy(mediaCacheUsageBytes = remaining) }
@@ -1420,5 +1434,89 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
         onlineSearchJob?.cancel()
         homeLoadJob?.cancel()
         playbackController.release()
+    }
+
+    // Wave 4: Optional ListenBrainz Scrobbling & Library JSON Backup/Restore
+    fun setListenBrainzEnabled(enabled: Boolean) {
+        _uiState.update { it.copy(listenBrainzEnabled = enabled) }
+        viewModelScope.launch { prefs.setListenBrainzEnabled(enabled) }
+    }
+
+    fun setListenBrainzToken(token: String) {
+        val clean = token.trim()
+        _uiState.update { it.copy(listenBrainzToken = clean) }
+        viewModelScope.launch { prefs.setListenBrainzToken(clean) }
+    }
+
+    fun testAndSaveListenBrainzToken(token: String) {
+        val clean = token.trim()
+        viewModelScope.launch {
+            prefs.setListenBrainzToken(clean)
+            _uiState.update { it.copy(listenBrainzToken = clean) }
+            if (clean.isBlank()) {
+                showSnackbar("ListenBrainz token cleared")
+                return@launch
+            }
+            val user = ListenBrainzClient.validateToken(clean)
+            if (user != null) {
+                showSnackbar("ListenBrainz connected ($user)")
+            } else {
+                showSnackbar("Token saved, but ListenBrainz validation failed")
+            }
+        }
+    }
+
+    fun exportLibraryBackup(uri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val res = runCatching {
+                val json = LibraryBackupManager.exportJson(dao)
+                getApplication<Application>().contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(json.toByteArray(Charsets.UTF_8))
+                } ?: error("Unable to open output stream")
+                LibraryBackupManager.parsePreview(json)
+            }
+            val preview = res.getOrNull()
+            if (preview != null) {
+                showSnackbar("Exported ${preview.favoritesCount} favorites, ${preview.playlistsCount} playlists")
+            } else {
+                showSnackbar("Backup export failed")
+            }
+        }
+    }
+
+    fun prepareImportLibraryBackup(uri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val preview = runCatching {
+                val text = getApplication<Application>().contentResolver.openInputStream(uri)?.use { input ->
+                    input.bufferedReader(Charsets.UTF_8).readText()
+                } ?: return@runCatching null
+                LibraryBackupManager.parsePreview(text)
+            }.getOrNull()
+            if (preview != null) {
+                _uiState.update { it.copy(pendingBackupPreview = preview) }
+            } else {
+                showSnackbar("Invalid Classical backup JSON file")
+            }
+        }
+    }
+
+    fun dismissBackupPreview() {
+        _uiState.update { it.copy(pendingBackupPreview = null) }
+    }
+
+    fun confirmImportLibraryBackup(mode: RestoreMode) {
+        val preview = _uiState.value.pendingBackupPreview ?: return
+        _uiState.update { it.copy(pendingBackupPreview = null) }
+        viewModelScope.launch(Dispatchers.IO) {
+            val res = runCatching {
+                LibraryBackupManager.restoreJson(dao, preview.rawJson, mode)
+            }
+            if (res.isSuccess) {
+                val modeLabel = if (mode == RestoreMode.REPLACE) "Replaced" else "Merged"
+                showSnackbar("$modeLabel library (${preview.favoritesCount} favorites, ${preview.playlistsCount} playlists)")
+            } else {
+                showSnackbar("Library restore failed")
+            }
+        }
     }
 }

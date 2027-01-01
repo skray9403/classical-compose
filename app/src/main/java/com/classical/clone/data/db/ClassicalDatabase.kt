@@ -219,6 +219,49 @@ interface ClassicalDao {
 
     @Query("UPDATE playlist_tracks SET position = :position WHERE playlistId = :playlistId AND trackId = :trackId")
     suspend fun updatePlaylistTrackPosition(playlistId: String, trackId: String, position: Int)
+
+    // Wave 4: one-shot read/clear helpers for JSON Library Backup & MediaLibrarySession browse tree
+    @Query("SELECT * FROM favorite_tracks ORDER BY addedAtMs DESC")
+    suspend fun getAllFavoriteTracks(): List<FavoriteTrackEntity>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM favorite_tracks WHERE trackId = :trackId)")
+    suspend fun isFavoriteTrack(trackId: String): Boolean
+
+    @Query("SELECT * FROM recent_tracks ORDER BY playedAtMs DESC")
+    suspend fun getAllRecentTracks(): List<RecentTrackEntity>
+
+    @Query("SELECT * FROM followed_artists ORDER BY followedAtMs DESC")
+    suspend fun getAllFollowedArtists(): List<FollowedArtistEntity>
+
+    @Query("SELECT * FROM saved_albums ORDER BY savedAtMs DESC")
+    suspend fun getAllSavedAlbums(): List<SavedAlbumEntity>
+
+    @Query("SELECT * FROM user_playlists ORDER BY updatedAtMs DESC")
+    suspend fun getAllUserPlaylists(): List<UserPlaylistEntity>
+
+    @Query("SELECT * FROM playlist_tracks ORDER BY playlistId ASC, position ASC")
+    suspend fun getAllPlaylistTracks(): List<PlaylistTrackEntity>
+
+    @Query("SELECT * FROM playlist_tracks WHERE playlistId = :playlistId ORDER BY position ASC")
+    suspend fun getTracksForPlaylist(playlistId: String): List<PlaylistTrackEntity>
+
+    @Query("DELETE FROM favorite_tracks")
+    suspend fun clearAllFavoriteTracks()
+
+    @Query("DELETE FROM recent_tracks")
+    suspend fun clearAllRecentTracks()
+
+    @Query("DELETE FROM followed_artists")
+    suspend fun clearAllFollowedArtists()
+
+    @Query("DELETE FROM saved_albums")
+    suspend fun clearAllSavedAlbums()
+
+    @Query("DELETE FROM user_playlists")
+    suspend fun clearAllUserPlaylists()
+
+    @Query("DELETE FROM playlist_tracks")
+    suspend fun clearAllPlaylistTracks()
 }
 
 @Database(
