@@ -428,6 +428,7 @@ class AppleMusicMetadataClient(private val dao: ClassicalDao) {
                     val album = obj.optString("collectionName", "").ifBlank { "Single" }
                     val dur = obj.optLong("trackTimeMillis", 200_000L).coerceAtLeast(30_000L)
                     AppleAlbumTrack(
+                        id = obj.optLong("trackId", 0L).toString().ifBlank { "am_${resolvedId}_$i" },
                         title = name,
                         artist = artist,
                         album = album,

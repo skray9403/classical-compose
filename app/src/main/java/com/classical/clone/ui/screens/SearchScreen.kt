@@ -64,10 +64,8 @@ import com.classical.clone.ui.components.ClassicalDivider
 import com.classical.clone.ui.components.ClassicalMenuIcon
 import com.classical.clone.ui.components.ClassicalPressIconButton
 import com.classical.clone.ui.components.ClassicalSectionHeading
-import com.classical.clone.ui.components.classicalPressScale
 import com.classical.clone.ui.components.classicalRowPress
 import com.classical.clone.ui.theme.ClassicalDimens
-import com.classical.clone.ui.theme.ClassicalMotion
 import com.classical.clone.ui.theme.LocalClassicalColors
 import com.classical.clone.ui.theme.LocalClassicalTypography
 
@@ -131,16 +129,8 @@ fun SearchScreen(
         if (!showResults) {
             ClassicalCollapsingTopBar(
                 title = "Search",
-                isCollapsed = isCollapsed,
-                trailingContent = {
-                    ClassicalPressIconButton(onClick = { onNavigate(ClassicalRoute.Settings) }) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_more),
-                            contentDescription = "Settings",
-                            tint = colors.labelPrimary,
-                        )
-                    }
-                },
+                collapseFraction = if (isCollapsed) 1f else 0f,
+                onOpenSettings = { onNavigate(ClassicalRoute.Settings) },
             )
         } else {
             Spacer(Modifier.height(10.dp))
@@ -726,18 +716,16 @@ private fun BrowseCategoryCard(
     modifier: Modifier = Modifier,
 ) {
     val typo = LocalClassicalTypography.current
-    val (pressScale, pressMod) = classicalPressScale(targetScale = ClassicalMotion.CardPressScale, onClick = onClick)
     Box(
         modifier = modifier
             .height(104.dp)
-            .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
             .clip(RoundedCornerShape(12.dp))
             .background(
                 Brush.linearGradient(
                     colors = listOf(category.palette.primary, category.palette.secondary),
                 ),
             )
-            .then(pressMod)
+            .classicalRowPress(targetScale = 0.97f, onClick = onClick)
             .padding(14.dp),
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
@@ -756,5 +744,50 @@ private fun BrowseCategoryCard(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.align(Alignment.BottomStart),
         )
+    }
+}
+
+@Composable
+fun BrowseCategoryListScreen(
+    categoryId: String,
+    title: String,
+    uiState: AppUiState,
+    onBack: () -> Unit,
+    onNavigate: (ClassicalRoute) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalClassicalColors.current
+    val typo = LocalClassicalTypography.current
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(colors.background)
+            .statusBarsPadding(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp)
+                .padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ClassicalPressIconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+                Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back", tint = colors.labelPrimary)
+            }
+            Spacer(Modifier.width(8.dp))
+            Text(title, style = typo.headline, color = colors.labelPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 160.dp),
+        ) {
+            items(uiState.allRecordings, key = { it.id }) { rec ->
+                AppleSearchAlbumRow(
+                    album = rec,
+                    onClick = { onNavigate(ClassicalRoute.RecordingDetail(rec.id)) },
+                )
+                ClassicalDivider(startIndent = 80.dp)
+            }
+        }
     }
 }
