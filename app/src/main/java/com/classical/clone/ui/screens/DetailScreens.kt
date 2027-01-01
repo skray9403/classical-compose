@@ -56,6 +56,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -325,7 +326,7 @@ private fun AppleMusicArtistDetailScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color.Black)
+            .background(AppleMusicTokens.PageCanvasDark)
             .nestedScroll(overscrollConnection),
     ) {
         // Full-bleed elastic portrait backdrop: stretches on pull-down & hold, darkens & fades smoothly on scroll (ZERO blur!)
@@ -353,26 +354,27 @@ private fun AppleMusicArtistDetailScreen(
                     modifier = Modifier.fillMaxSize(),
                 )
             }
-            // Warm Apple Music extracted backdrop scrim into black so title & white Play button pop naturally
+            val blendedCanvasTint = lerp(artistWarmTint, AppleMusicTokens.PageCanvasDark, 0.55f)
+            // Seamless Apple Music warm-to-charcoal fade so hero melts into the canvas with zero cut-off
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
                         Brush.verticalGradient(
                             0.00f to Color.Black.copy(alpha = 0.20f),
-                            0.35f to Color.Transparent,
-                            0.60f to artistWarmTint.copy(alpha = 0.58f),
-                            0.82f to artistWarmTint.copy(alpha = 0.92f),
-                            1.00f to Color.Black,
+                            0.36f to Color.Transparent,
+                            0.62f to blendedCanvasTint.copy(alpha = 0.56f),
+                            0.84f to blendedCanvasTint.copy(alpha = 0.92f),
+                            1.00f to AppleMusicTokens.PageCanvasDark,
                         ),
                     ),
             )
-            // Progressive darken veil as user scrolls up (replaces blur cleanly)
+            // Progressive darken veil as user scrolls up
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .graphicsLayer { alpha = (collapseProgress * 0.92f).coerceIn(0f, 0.95f) }
-                    .background(Color.Black),
+                    .graphicsLayer { alpha = (collapseProgress * 0.94f).coerceIn(0f, 0.96f) }
+                    .background(AppleMusicTokens.PageCanvasDark),
             )
         }
 
@@ -405,27 +407,30 @@ private fun AppleMusicArtistDetailScreen(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(16.dp))
                     Row(
                         modifier = Modifier.graphicsLayer { alpha = inlineTrioAlpha },
-                        horizontalArrangement = Arrangement.spacedBy(20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(22.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         AppleArtistCircleButton(
                             size = AppleMusicTokens.ArtistHeroSideCircleSize,
-                            containerColor = Color.White.copy(alpha = 0.16f),
+                            containerColor = AppleMusicTokens.ArtistSideCircleBg,
                             onClick = showArtistBioAction,
                         ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_player_info),
-                                contentDescription = "Artist Info",
-                                tint = Color.White,
-                                modifier = Modifier.size(20.dp),
+                            Text(
+                                text = "i",
+                                style = typo.title3.copy(
+                                    fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 20.sp,
+                                ),
+                                color = Color.White,
                             )
                         }
                         AppleArtistCircleButton(
                             size = AppleMusicTokens.ArtistHeroPlayCircleSize,
-                            containerColor = Color.White,
+                            containerColor = AppleMusicTokens.ArtistPlayCircleBg,
                             onClick = playArtistAction,
                         ) {
                             Icon(
@@ -437,7 +442,7 @@ private fun AppleMusicArtistDetailScreen(
                         }
                         AppleArtistCircleButton(
                             size = AppleMusicTokens.ArtistHeroSideCircleSize,
-                            containerColor = Color.White.copy(alpha = 0.16f),
+                            containerColor = AppleMusicTokens.ArtistSideCircleBg,
                             onClick = { onToggleFollowArtist(composer) },
                         ) {
                             Icon(
@@ -451,24 +456,25 @@ private fun AppleMusicArtistDetailScreen(
                 }
             }
 
-            // Latest Release glass card (matches Apple Music reference)
+            // Latest Release frosted glass card (matches Apple Music reference via AppleMusicTokens)
             if (latestRelease != null) {
                 item(key = "am_latest_release") {
+                    Spacer(Modifier.height(AppleMusicTokens.LatestReleaseTopGap))
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 6.dp)
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(Color(0xFF141417))
-                            .border(BorderStroke(1.dp, Color.White.copy(alpha = 0.08f)), RoundedCornerShape(18.dp))
+                            .padding(horizontal = 16.dp)
+                            .clip(RoundedCornerShape(AppleMusicTokens.GlassCardCornerRadius))
+                            .background(AppleMusicTokens.GlassCardBg)
+                            .border(BorderStroke(1.dp, AppleMusicTokens.GlassCardBorder), RoundedCornerShape(AppleMusicTokens.GlassCardCornerRadius))
                             .clickable { onNavigate(ClassicalRoute.RecordingDetail(latestRelease.id)) }
                             .padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         ClassicalArtwork(
                             palette = (uiState.allRecordings.firstOrNull { it.id == latestRelease.id } ?: latestRelease).artwork,
-                            modifier = Modifier.size(76.dp),
-                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.size(AppleMusicTokens.LatestReleaseArtSize),
+                            shape = RoundedCornerShape(AppleMusicTokens.LatestReleaseArtRadius),
                             monogramSizeSp = 22,
                         )
                         Spacer(Modifier.width(14.dp))
@@ -514,7 +520,7 @@ private fun AppleMusicArtistDetailScreen(
                             )
                         }
                     }
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(AppleMusicTokens.LatestReleaseBottomGap))
                 }
             }
 
@@ -563,21 +569,29 @@ private fun AppleMusicArtistDetailScreen(
 
                     }
                 }
-                val visibleSongs = if (showAllTopSongs) liveTopSongs else liveTopSongs.take(5)
+                val dedupedTopSongs = remember(liveTopSongs) {
+                    liveTopSongs.distinctBy { it.title.trim().lowercase() }
+                }
+                val visibleSongs = if (showAllTopSongs) dedupedTopSongs else dedupedTopSongs.take(5)
                 itemsIndexed(visibleSongs, key = { _, t -> "am_song_${t.id}" }) { idx, track ->
                     val isActive = track.id == currentTrackId
                     var showTrackMenu by remember { mutableStateOf(false) }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .classicalRowPress { onPlayTracks(liveTopSongs, idx) }
-                            .padding(start = ClassicalDimens.ScreenSideMargin, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                            .classicalRowPress { onPlayTracks(dedupedTopSongs, idx) }
+                            .padding(
+                                start = ClassicalDimens.ScreenSideMargin,
+                                end = AppleMusicTokens.TrackRowHorizontalEnd,
+                                top = AppleMusicTokens.ArtistTopSongRowPadV,
+                                bottom = AppleMusicTokens.ArtistTopSongRowPadV,
+                            ),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         ClassicalArtwork(
                             palette = track.artwork,
-                            modifier = Modifier.size(48.dp),
-                            shape = RoundedCornerShape(7.dp),
+                            modifier = Modifier.size(AppleMusicTokens.ArtistTopSongArtSize),
+                            shape = RoundedCornerShape(AppleMusicTokens.ArtistTopSongArtRadius),
                             monogramSizeSp = 15,
                         )
                         Spacer(Modifier.width(12.dp))
@@ -692,6 +706,20 @@ private fun AppleMusicArtistDetailScreen(
             ScrollTopBarMode.SOLID_BAR -> if (collapseProgress >= 0.72f) AppleMusicTokens.TopBarSolidBg else Color.Transparent
             ScrollTopBarMode.PINNED_CONTROLS -> if (collapseProgress >= 0.72f) AppleMusicTokens.TopBarSolidBg else Color.Transparent
         }
+        if (collapseProgress > 0.25f && uiState.scrollTopBarMode == ScrollTopBarMode.FLOATING_ONLY) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .height(24.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            0.0f to AppleMusicTokens.PageCanvasDark.copy(alpha = 0.92f),
+                            1.0f to Color.Transparent,
+                        ),
+                    ),
+            )
+        }
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -731,20 +759,23 @@ private fun AppleMusicArtistDetailScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     AppleArtistCircleButton(
-                        size = 38.dp,
-                        containerColor = Color(0xFF28282D).copy(alpha = 0.90f),
+                        size = AppleMusicTokens.TopBarPinnedSecondarySize,
+                        containerColor = AppleMusicTokens.TopBarCircleBg,
                         onClick = showArtistBioAction,
                     ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_player_info),
-                            contentDescription = "Artist Info",
-                            tint = Color(0xFFDCE1E7),
-                            modifier = Modifier.size(18.dp),
+                        Text(
+                            text = "i",
+                            style = typo.callout.copy(
+                                fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 17.sp,
+                            ),
+                            color = Color.White,
                         )
                     }
                     AppleArtistCircleButton(
-                        size = 48.dp,
-                        containerColor = Color(0xFFB8BDC4),
+                        size = AppleMusicTokens.TopBarPinnedPrimarySize,
+                        containerColor = AppleMusicTokens.ArtistPlayCircleBg,
                         onClick = playArtistAction,
                     ) {
                         Icon(

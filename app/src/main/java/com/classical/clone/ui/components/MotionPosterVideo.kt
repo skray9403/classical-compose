@@ -22,6 +22,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.exoplayer.ExoPlayer
+import com.classical.clone.ui.theme.AppleMusicTokens
 
 /**
  * Lightweight, muted, seamlessly looping Apple Music motion poster video surface.
@@ -49,7 +50,7 @@ fun MotionPosterVideo(
 
     val videoAlpha by animateFloatAsState(
         targetValue = if (firstFrameRendered) 1f else 0f,
-        animationSpec = tween(durationMillis = 220),
+        animationSpec = tween(durationMillis = AppleMusicTokens.MotionVideoFadeInMs),
         label = "motionPosterAlpha",
     )
 

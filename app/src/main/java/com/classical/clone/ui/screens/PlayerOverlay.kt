@@ -109,6 +109,7 @@ import com.classical.clone.data.remote.MotionPosterResult
 import com.classical.clone.ui.components.MotionPosterVideo
 import com.classical.clone.ui.components.rememberExtractedBackdropPalette
 import com.classical.clone.ui.components.formatTimecode
+import com.classical.clone.ui.theme.AppleMusicTokens
 import com.classical.clone.ui.theme.ClassicalDimens
 import com.classical.clone.ui.theme.ClassicalMotion
 import com.classical.clone.ui.theme.LocalClassicalColors
@@ -311,7 +312,7 @@ fun ExpandedNowPlayingOverlay(
             animationSpec = ClassicalMotion.spatialDefault(),
             label = "sharedArtCompactProgress",
         )
-        val artworkCornerShape = remember { RoundedCornerShape(8.dp) }
+        val artworkCornerShape = remember { RoundedCornerShape(AppleMusicTokens.PlayerArtworkCornerRadius) }
         var lastOverlayMode by remember { mutableStateOf(PlayerTabMode.INFO) }
         var lyricsControlsVisible by remember { mutableStateOf(true) }
         var lyricsInteractionNonce by remember { mutableStateOf(0) }
@@ -391,12 +392,16 @@ fun ExpandedNowPlayingOverlay(
         // Exact Apple Music presentation: full-bleed top hero ONLY when a live motion poster exists;
         // tracks without a motion poster stay in the crisp 1:1 rounded-square artwork card so there is
         // NEVER a static-cropped-to-motion framing jump!
+        val isSheetExpanded by remember {
+            derivedStateOf { expandFractionProvider() > 0.05f }
+        }
+        var motionVideoReady by remember(activeHeroVideoUrl) { mutableStateOf(false) }
         val useFullBleedArt = animatedArtEnabled &&
             !track.isLocal &&
             activeHeroVideoUrl != null
         val fullBleedAlphaState = animateFloatAsState(
             targetValue = if (useFullBleedArt) 1f else 0f,
-            animationSpec = tween(durationMillis = 320),
+            animationSpec = tween(durationMillis = AppleMusicTokens.HeroCrossfadeMs),
             label = "fullBleedHeroAlpha",
         )
 
@@ -443,7 +448,7 @@ fun ExpandedNowPlayingOverlay(
             // Full-bleed edge-to-edge top hero (Apple Music Motion Poster + static fallback)
             // Uses BlendMode.DstIn alpha feathering so the bottom dissolves to 0% alpha with ZERO seam!
             if (activeHeroVideoUrl != null) {
-                val heroHeight = overlayMaxHeight * 0.62f
+                val heroHeight = overlayMaxHeight * AppleMusicTokens.PlayerFullBleedHeightFraction
                 val heroStaticUrl = motionPoster?.previewFrameUrl ?: track.artwork.uri
                 val fullBleedRequest = remember(heroStaticUrl) {
                     ImageRequest.Builder(context)
@@ -490,7 +495,8 @@ fun ExpandedNowPlayingOverlay(
                     }
                     MotionPosterVideo(
                         videoUrl = activeHeroVideoUrl,
-                        isActive = tabMode == PlayerTabMode.ARTWORK && expandFractionProvider() > 0.05f,
+                        isActive = tabMode == PlayerTabMode.ARTWORK && isSheetExpanded,
+                        onFirstFrameRendered = { motionVideoReady = it },
                         modifier = Modifier.fillMaxSize(),
                     )
                     // Subtle top status-bar legibility veil

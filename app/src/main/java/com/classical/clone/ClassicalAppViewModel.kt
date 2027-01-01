@@ -619,8 +619,30 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
         navigate(ClassicalRoute.BookletViewer(booklet))
     }
 
+    private fun prefetchMotionPosters(tracks: List<MovementTrack>, startIndex: Int) {
+        if (!_uiState.value.animatedArtEnabled || tracks.isEmpty()) return
+        val targets = listOfNotNull(
+            tracks.getOrNull(startIndex),
+            tracks.getOrNull(startIndex + 1),
+        ).filter { !it.isLocal }
+        if (targets.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            targets.forEach { t ->
+                runCatching {
+                    AppleMotionPosterClient.resolve(
+                        title = t.title,
+                        artist = t.artists.ifBlank { t.composerName },
+                        album = t.workTitle,
+                        albumId = t.recordingId,
+                    )
+                }
+            }
+        }
+    }
+
     fun playTracks(tracks: List<MovementTrack>, startIndex: Int = 0) {
         playbackController.playQueue(tracks, startIndex)
+        prefetchMotionPosters(tracks, startIndex)
     }
 
     fun playRecording(recording: Recording, startIndex: Int = 0) {
@@ -628,6 +650,7 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
         val tracks = if (recording.tracks.isNotEmpty()) recording.tracks else loaded.orEmpty()
         if (tracks.isNotEmpty()) {
             playbackController.playQueue(tracks, startIndex)
+            prefetchMotionPosters(tracks, startIndex)
         } else {
             viewModelScope.launch(Dispatchers.IO) {
                 val fetched = homeRepo.loadAlbumTracks(recording)
@@ -641,7 +664,10 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
 
     fun playPlaylist(playlist: ClassicalPlaylist) {
         val tracks = playlist.trackIds.mapNotNull { id -> _uiState.value.allTracks.find { it.id == id } }
-        if (tracks.isNotEmpty()) playbackController.playQueue(tracks, 0)
+        if (tracks.isNotEmpty()) {
+            playbackController.playQueue(tracks, 0)
+            prefetchMotionPosters(tracks, 0)
+        }
     }
 
     fun toggleFavoriteTrack(trackId: String) {
