@@ -1459,7 +1459,7 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
             }
             val user = ListenBrainzClient.validateToken(clean)
             if (user != null) {
-                _uiState.update { it.copy(snackbarMessage = "ListenBrainz connected ($user) }")
+                _uiState.update { it.copy(snackbarMessage = "ListenBrainz connected ($user)") }
             } else {
                 _uiState.update { it.copy(snackbarMessage = "Token saved, but ListenBrainz validation failed") }
             }
@@ -1513,7 +1513,7 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
             }
             if (res.isSuccess) {
                 val modeLabel = if (mode == RestoreMode.REPLACE) "Replaced" else "Merged"
-                _uiState.update { it.copy(snackbarMessage = "$modeLabel library (${preview.favoritesCount} favorites, ${preview.playlistsCount} playlists) }")
+                _uiState.update { it.copy(snackbarMessage = "$modeLabel library (${preview.favoritesCount} favorites, ${preview.playlistsCount} playlists)") }
             } else {
                 _uiState.update { it.copy(snackbarMessage = "Library restore failed") }
             }
