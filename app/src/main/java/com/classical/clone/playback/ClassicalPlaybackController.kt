@@ -8,6 +8,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
@@ -54,6 +55,9 @@ data class PlaybackUiState(
     val sampleRateHz: Int = 0,
     val isLosslessStream: Boolean = false,
     val streamSource: String = "",
+    val playbackSpeed: Float = 1.0f,
+    val sleepTimerRemainingMs: Long? = null,
+    val sleepTimerEndOfTrack: Boolean = false,
 )
 
 class ClassicalPlaybackController(
@@ -92,6 +96,8 @@ class ClassicalPlaybackController(
     private var lastPersistAtMs: Long = 0L
     private var crossfadeActive: Boolean = false
     private var crossfadeFadeInStartMs: Long = 0L
+    private var sleepTimerDeadlineMs: Long? = null
+    private var sleepTimerFading: Boolean = false
 
     private val _state = MutableStateFlow(PlaybackUiState())
     val state: StateFlow<PlaybackUiState> = _state.asStateFlow()
@@ -115,6 +121,61 @@ class ClassicalPlaybackController(
             mc?.let { runCatching { it.volume = 1.0f } }
         }
     }
+    fun setPlaybackSpeed(speed: Float) {
+        val clamped = speed.coerceIn(0.5f, 2.0f)
+        _state.update { it.copy(playbackSpeed = clamped) }
+        val mc = controller ?: return
+        val params = if (kotlin.math.abs(clamped - 1.0f) < 0.01f) {
+            PlaybackParameters.DEFAULT
+        } else {
+            PlaybackParameters(clamped)
+        }
+        runCatching { mc.setPlaybackParameters(params) }
+    }
+
+    fun setSleepTimerMinutes(minutes: Int) {
+        if (minutes <= 0) {
+            cancelSleepTimer()
+            return
+        }
+        val durationMs = minutes * 60_000L
+        sleepTimerDeadlineMs = System.currentTimeMillis() + durationMs
+        sleepTimerFading = false
+        _state.update {
+            it.copy(
+                sleepTimerRemainingMs = durationMs,
+                sleepTimerEndOfTrack = false,
+            )
+        }
+        Log.i(TAG, "Sleep timer set for $minutes min")
+    }
+
+    fun setSleepTimerEndOfTrack() {
+        sleepTimerDeadlineMs = null
+        sleepTimerFading = false
+        _state.update {
+            it.copy(
+                sleepTimerRemainingMs = null,
+                sleepTimerEndOfTrack = true,
+            )
+        }
+        Log.i(TAG, "Sleep timer set for End of Track")
+    }
+
+    fun cancelSleepTimer() {
+        sleepTimerDeadlineMs = null
+        if (sleepTimerFading) {
+            sleepTimerFading = false
+            controller?.let { runCatching { it.volume = 1.0f } }
+        }
+        _state.update {
+            it.copy(
+                sleepTimerRemainingMs = null,
+                sleepTimerEndOfTrack = false,
+            )
+        }
+    }
+
 
     private fun persistQueueSnapshot(force: Boolean = false) {
         val store = queueStore ?: return
@@ -226,6 +287,15 @@ class ClassicalPlaybackController(
                 )
             }
             Log.i(TAG, "Gapless auto-transition -> ${updatedTrack.title} (index=$newIdx)")
+            if (_state.value.sleepTimerEndOfTrack) {
+                cancelSleepTimer()
+                resetCrossfadeVolume(mc)
+                mc.pause()
+                _state.update { it.copy(isPlaying = false) }
+                persistQueueSnapshot(force = true)
+                Log.i(TAG, "Sleep timer (End of Track) paused playback")
+                return
+            }
             val cfSec = crossfadeSecondsProvider().coerceIn(0, 12)
             if (cfSec > 0 && crossfadeActive) {
                 crossfadeFadeInStartMs = System.currentTimeMillis()
@@ -432,6 +502,30 @@ class ClassicalPlaybackController(
                     }
 
                     persistQueueSnapshot(force = false)
+                }
+
+                // Sleep timer countdown & gentle fade-out
+                val deadline = sleepTimerDeadlineMs
+                if (deadline != null) {
+                    val leftMs = (deadline - System.currentTimeMillis()).coerceAtLeast(0L)
+                    if (leftMs <= 0L) {
+                        sleepTimerDeadlineMs = null
+                        sleepTimerFading = false
+                        mc?.let {
+                            runCatching { it.pause() }
+                            runCatching { it.volume = 1.0f }
+                        }
+                        _state.update { it.copy(sleepTimerRemainingMs = null, sleepTimerEndOfTrack = false, isPlaying = false) }
+                        persistQueueSnapshot(force = true)
+                        Log.i(TAG, "Sleep timer expired — paused playback")
+                    } else {
+                        _state.update { it.copy(sleepTimerRemainingMs = leftMs) }
+                        if (leftMs <= 2_000L && mc != null && mc.isPlaying) {
+                            sleepTimerFading = true
+                            val frac = (leftMs.toFloat() / 2_000f).coerceIn(0.05f, 1.0f)
+                            runCatching { mc.volume = frac }
+                        }
+                    }
                 }
                 delay(200L)
             }
@@ -677,6 +771,13 @@ class ClassicalPlaybackController(
 
     private fun handleTrackEnded() {
         val cur = _state.value
+        if (cur.sleepTimerEndOfTrack) {
+            cancelSleepTimer()
+            _state.update { it.copy(isPlaying = false) }
+            persistQueueSnapshot(force = true)
+            Log.i(TAG, "Sleep timer (End of Track) stopped playback")
+            return
+        }
         when (cur.repeatMode) {
             RepeatMode.ONE -> {
                 controller?.seekTo(0L)
@@ -935,6 +1036,10 @@ class ClassicalPlaybackController(
 
         val mediaItem = buildMediaItem(updatedTrack, bundle)
         resetCrossfadeVolume(mc)
+        val spd = _state.value.playbackSpeed
+        if (kotlin.math.abs(spd - 1.0f) >= 0.01f) {
+            runCatching { mc.setPlaybackParameters(PlaybackParameters(spd)) }
+        }
         Log.d(TAG, "Playing ${updatedTrack.title} [vid=$effectiveVideoId] from ${bundle.source} (${bundle.codec} ${bundle.bitrate}kbps, startAt=${initialPositionMs}ms)")
         if (initialPositionMs > 0L) {
             mc.setMediaItem(mediaItem, initialPositionMs)

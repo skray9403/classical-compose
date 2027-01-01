@@ -3,6 +3,7 @@ package com.classical.clone.data.prefs
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -28,6 +29,11 @@ data class ClassicalSettingsSnapshot(
     val scrollTopBarMode: ScrollTopBarMode = ScrollTopBarMode.PINNED_CONTROLS,
     val crossfadeSeconds: Int = 0,
     val mediaCacheCapMb: Int = 2048,
+    val eqEnabled: Boolean = false,
+    val eqPresetName: String = "Flat",
+    val eqBandsDb: List<Float> = List(10) { 0f },
+    val soundCheckEnabled: Boolean = false,
+    val playbackSpeed: Float = 1.0f,
 )
 
 class ClassicalPreferences(private val context: Context) {
@@ -44,6 +50,11 @@ class ClassicalPreferences(private val context: Context) {
         val SCROLL_TOP_BAR_MODE = stringPreferencesKey("scroll_top_bar_mode")
         val CROSSFADE_SECONDS = intPreferencesKey("crossfade_seconds")
         val MEDIA_CACHE_CAP_MB = intPreferencesKey("media_cache_cap_mb")
+        val EQ_ENABLED = booleanPreferencesKey("eq_enabled")
+        val EQ_PRESET_NAME = stringPreferencesKey("eq_preset_name")
+        val EQ_BANDS_CSV = stringPreferencesKey("eq_bands_csv")
+        val SOUND_CHECK_ENABLED = booleanPreferencesKey("sound_check_enabled")
+        val PLAYBACK_SPEED = floatPreferencesKey("playback_speed")
     }
 
     val settingsFlow: Flow<ClassicalSettingsSnapshot> = context.classicalDataStore.data.map { prefs ->
@@ -62,6 +73,11 @@ class ClassicalPreferences(private val context: Context) {
                 ?: if (prefs[Keys.PINNED_SCROLL_TOP_BAR] == false) ScrollTopBarMode.FLOATING_ONLY else ScrollTopBarMode.PINNED_CONTROLS,
             crossfadeSeconds = (prefs[Keys.CROSSFADE_SECONDS] ?: 0).coerceIn(0, 12),
             mediaCacheCapMb = (prefs[Keys.MEDIA_CACHE_CAP_MB] ?: 2048).coerceIn(256, 4096),
+            eqEnabled = prefs[Keys.EQ_ENABLED] ?: false,
+            eqPresetName = prefs[Keys.EQ_PRESET_NAME] ?: "Flat",
+            eqBandsDb = parseEqBands(prefs[Keys.EQ_BANDS_CSV]),
+            soundCheckEnabled = prefs[Keys.SOUND_CHECK_ENABLED] ?: false,
+            playbackSpeed = (prefs[Keys.PLAYBACK_SPEED] ?: 1.0f).coerceIn(0.5f, 2.0f),
         )
     }
 
@@ -110,5 +126,31 @@ class ClassicalPreferences(private val context: Context) {
 
     suspend fun setMediaCacheCapMb(capMb: Int) {
         context.classicalDataStore.edit { it[Keys.MEDIA_CACHE_CAP_MB] = capMb.coerceIn(256, 4096) }
+    }
+
+    suspend fun setEqEnabled(enabled: Boolean) {
+        context.classicalDataStore.edit { it[Keys.EQ_ENABLED] = enabled }
+    }
+
+    suspend fun setEqPreset(presetName: String, bands: List<Float>) {
+        val csv = bands.take(10).joinToString(",") { String.format(java.util.Locale.US, "%.1f", it.coerceIn(-12f, 12f)) }
+        context.classicalDataStore.edit {
+            it[Keys.EQ_PRESET_NAME] = presetName
+            it[Keys.EQ_BANDS_CSV] = csv
+        }
+    }
+
+    suspend fun setSoundCheckEnabled(enabled: Boolean) {
+        context.classicalDataStore.edit { it[Keys.SOUND_CHECK_ENABLED] = enabled }
+    }
+
+    suspend fun setPlaybackSpeed(speed: Float) {
+        context.classicalDataStore.edit { it[Keys.PLAYBACK_SPEED] = speed.coerceIn(0.5f, 2.0f) }
+    }
+
+    private fun parseEqBands(csv: String?): List<Float> {
+        if (csv.isNullOrBlank()) return List(10) { 0f }
+        val parsed = csv.split(",").mapNotNull { it.trim().toFloatOrNull()?.coerceIn(-12f, 12f) }
+        return if (parsed.size == 10) parsed else List(10) { 0f }
     }
 }

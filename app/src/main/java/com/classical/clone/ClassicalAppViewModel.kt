@@ -41,6 +41,7 @@ import com.classical.clone.playback.ClassicalPlaybackController
 import com.classical.clone.playback.PlaybackUiState
 import com.classical.clone.service.AudioOutputRouteState
 import com.classical.clone.service.LosslessOutputMonitor
+import com.classical.clone.service.EqPresets
 import com.classical.clone.service.MediaCacheProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -75,6 +76,7 @@ sealed interface ClassicalRoute {
     data class SeeAllRecordings(val title: String) : ClassicalRoute
     data object Settings : ClassicalRoute
     data object AudioQualitySettings : ClassicalRoute
+    data object EqualizerSettings : ClassicalRoute
     data class BookletViewer(val booklet: AlbumBooklet) : ClassicalRoute
 }
 
@@ -131,6 +133,11 @@ data class AppUiState(
     val crossfadeSeconds: Int = 0,
     val mediaCacheCapMb: Int = 2048,
     val mediaCacheUsageBytes: Long = 0L,
+    val eqEnabled: Boolean = false,
+    val eqPresetName: String = "Flat",
+    val eqBandsDb: List<Float> = List(10) { 0f },
+    val soundCheckEnabled: Boolean = false,
+    val playbackSpeed: Float = 1.0f,
     val editorialSheet: EditorialSheetData? = null,
     val audioTraitSheet: AudioTrait? = null,
     val snackbarMessage: String? = null,
@@ -380,8 +387,14 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
                         scrollTopBarMode = snap.scrollTopBarMode,
                         crossfadeSeconds = snap.crossfadeSeconds,
                         mediaCacheCapMb = snap.mediaCacheCapMb,
+                        eqEnabled = snap.eqEnabled,
+                        eqPresetName = snap.eqPresetName,
+                        eqBandsDb = snap.eqBandsDb,
+                        soundCheckEnabled = snap.soundCheckEnabled,
+                        playbackSpeed = snap.playbackSpeed,
                     )
                 }
+                playbackController.setPlaybackSpeed(snap.playbackSpeed)
             }
         }
         viewModelScope.launch {
@@ -1031,6 +1044,57 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
             _uiState.update { it.copy(mediaCacheUsageBytes = remaining) }
             showMessage("Media cache cleared")
         }
+    }
+
+    fun setEqEnabled(enabled: Boolean) {
+        _uiState.update { it.copy(eqEnabled = enabled) }
+        viewModelScope.launch { prefs.setEqEnabled(enabled) }
+    }
+
+    fun selectEqPreset(presetName: String) {
+        val bands = EqPresets.bandsFor(presetName)
+        _uiState.update { it.copy(eqPresetName = presetName, eqBandsDb = bands) }
+        viewModelScope.launch { prefs.setEqPreset(presetName, bands) }
+    }
+
+    fun setEqBand(bandIndex: Int, gainDb: Float) {
+        if (bandIndex !in 0..9) return
+        val updated = _uiState.value.eqBandsDb.toMutableList()
+        if (updated.size != 10) return
+        updated[bandIndex] = gainDb.coerceIn(-12f, 12f)
+        _uiState.update { it.copy(eqPresetName = "Custom", eqBandsDb = updated) }
+        viewModelScope.launch { prefs.setEqPreset("Custom", updated) }
+    }
+
+    fun resetEqFlat() {
+        selectEqPreset("Flat")
+    }
+
+    fun setSoundCheckEnabled(enabled: Boolean) {
+        _uiState.update { it.copy(soundCheckEnabled = enabled) }
+        viewModelScope.launch { prefs.setSoundCheckEnabled(enabled) }
+    }
+
+    fun setPlaybackSpeed(speed: Float) {
+        val clamped = speed.coerceIn(0.5f, 2.0f)
+        _uiState.update { it.copy(playbackSpeed = clamped) }
+        playbackController.setPlaybackSpeed(clamped)
+        viewModelScope.launch { prefs.setPlaybackSpeed(clamped) }
+    }
+
+    fun setSleepTimerMinutes(minutes: Int) {
+        playbackController.setSleepTimerMinutes(minutes)
+        if (minutes > 0) showMessage("Sleep timer set for $minutes min") else showMessage("Sleep timer off")
+    }
+
+    fun setSleepTimerEndOfTrack() {
+        playbackController.setSleepTimerEndOfTrack()
+        showMessage("Playback will stop at end of track")
+    }
+
+    fun cancelSleepTimer() {
+        playbackController.cancelSleepTimer()
+        showMessage("Sleep timer cancelled")
     }
 
 

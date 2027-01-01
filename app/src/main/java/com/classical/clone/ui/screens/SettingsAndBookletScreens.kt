@@ -25,10 +25,15 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -56,7 +61,9 @@ import com.classical.clone.data.AlbumPageStyle
 import com.classical.clone.data.ScrollTopBarMode
 import com.classical.clone.data.ArtistPageStyle
 import com.classical.clone.data.ThemeMode
+import com.classical.clone.playback.PlaybackUiState
 import com.classical.clone.service.AudioOutputRouteState
+import com.classical.clone.service.EqPresets
 import com.classical.clone.ui.components.ClassicalDivider
 import com.classical.clone.ui.theme.ClassicalDimens
 import com.classical.clone.ui.theme.LocalClassicalColors
@@ -81,6 +88,12 @@ fun SettingsScreen(
     onSetMediaCacheCapMb: (Int) -> Unit = {},
     onClearMediaCache: () -> Unit = {},
     onRefreshMediaCacheUsage: () -> Unit = {},
+    playbackState: PlaybackUiState = PlaybackUiState(),
+    onSetSoundCheck: (Boolean) -> Unit = {},
+    onSetPlaybackSpeed: (Float) -> Unit = {},
+    onSetSleepTimerMinutes: (Int) -> Unit = {},
+    onSetSleepTimerEndOfTrack: () -> Unit = {},
+    onCancelSleepTimer: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalClassicalColors.current
@@ -92,6 +105,8 @@ fun SettingsScreen(
     var showTopBarModeDialog by remember { mutableStateOf(false) }
     var showCrossfadeDialog by remember { mutableStateOf(false) }
     var showCacheCapDialog by remember { mutableStateOf(false) }
+    var showSpeedDialog by remember { mutableStateOf(false) }
+    var showSleepTimerDialog by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { onRefreshMediaCacheUsage() }
 
     Column(
@@ -272,6 +287,108 @@ fun SettingsScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(64.dp)
+                        .classicalRowPress { onNavigate(ClassicalRoute.EqualizerSettings) }
+                        .padding(horizontal = ClassicalDimens.ScreenSideMargin),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("10-Band Equalizer", style = typo.body, color = colors.labelPrimary)
+                        val eqSummary = if (!uiState.eqEnabled) {
+                            "Off (Bit-Perfect Neutral)"
+                        } else {
+                            "On · ${uiState.eqPresetName}"
+                        }
+                        Text(eqSummary, style = typo.footnote, color = colors.labelSecondary)
+                    }
+                    Icon(
+                        Icons.Rounded.ChevronRight,
+                        contentDescription = null,
+                        tint = colors.labelTertiary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                ClassicalDivider(startIndent = ClassicalDimens.ScreenSideMargin)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(68.dp)
+                        .classicalRowPress { onSetSoundCheck(!uiState.soundCheckEnabled) }
+                        .padding(horizontal = ClassicalDimens.ScreenSideMargin),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Sound Check", style = typo.body, color = colors.labelPrimary)
+                        Text(
+                            if (uiState.soundCheckEnabled) "Loudness leveling active" else "Off (Bit-Perfect Neutral)",
+                            style = typo.footnote,
+                            color = colors.labelSecondary,
+                        )
+                    }
+                    Switch(
+                        checked = uiState.soundCheckEnabled,
+                        onCheckedChange = onSetSoundCheck,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = colors.systemBlue,
+                        ),
+                    )
+                }
+                ClassicalDivider(startIndent = ClassicalDimens.ScreenSideMargin)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(64.dp)
+                        .classicalRowPress { showSpeedDialog = true }
+                        .padding(horizontal = ClassicalDimens.ScreenSideMargin),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Playback Speed", style = typo.body, color = colors.labelPrimary)
+                        val spdLabel = if (kotlin.math.abs(uiState.playbackSpeed - 1.0f) < 0.01f) {
+                            "1.0× (Normal)"
+                        } else {
+                            String.format(java.util.Locale.US, "%.2g×", uiState.playbackSpeed)
+                        }
+                        Text(spdLabel, style = typo.footnote, color = colors.labelSecondary)
+                    }
+                }
+                ClassicalDivider(startIndent = ClassicalDimens.ScreenSideMargin)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(64.dp)
+                        .classicalRowPress { showSleepTimerDialog = true }
+                        .padding(horizontal = ClassicalDimens.ScreenSideMargin),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Sleep Timer", style = typo.body, color = colors.labelPrimary)
+                        val timerLabel = when {
+                            playbackState.sleepTimerEndOfTrack -> "Stops at end of current track"
+                            playbackState.sleepTimerRemainingMs != null -> {
+                                val totalSec = (playbackState.sleepTimerRemainingMs / 1000L).coerceAtLeast(1L)
+                                val min = totalSec / 60L
+                                val sec = totalSec % 60L
+                                String.format(java.util.Locale.US, "%d:%02d remaining", min, sec)
+                            }
+                            else -> "Off"
+                        }
+                        Text(
+                            timerLabel,
+                            style = typo.footnote,
+                            color = if (playbackState.sleepTimerEndOfTrack || playbackState.sleepTimerRemainingMs != null) {
+                                colors.systemBlue
+                            } else {
+                                colors.labelSecondary
+                            },
+                        )
+                    }
+                }
+                ClassicalDivider(startIndent = ClassicalDimens.ScreenSideMargin)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(64.dp)
                         .classicalRowPress { showCacheCapDialog = true }
                         .padding(horizontal = ClassicalDimens.ScreenSideMargin),
                     verticalAlignment = Alignment.CenterVertically,
@@ -318,6 +435,89 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+
+    if (showSpeedDialog) {
+        val speeds = listOf(0.75f, 0.9f, 1.0f, 1.15f, 1.25f, 1.5f, 2.0f)
+        AlertDialog(
+            onDismissRequest = { showSpeedDialog = false },
+            containerColor = colors.surfaceElevated,
+            title = { Text("Playback Speed", style = typo.headlineBold, color = colors.labelPrimary) },
+            text = {
+                Column {
+                    speeds.forEach { spd ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(46.dp)
+                                .classicalRowPress {
+                                    onSetPlaybackSpeed(spd)
+                                    showSpeedDialog = false
+                                },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            val label = if (spd == 1.0f) "1.0× (Normal)" else "${spd}×"
+                            Text(label, style = typo.body, color = colors.labelPrimary, modifier = Modifier.weight(1f))
+                            if (kotlin.math.abs(uiState.playbackSpeed - spd) < 0.02f) {
+                                Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.systemBlue)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showSpeedDialog = false }) {
+                    Text("Close", style = typo.headline, color = colors.systemBlue)
+                }
+            },
+        )
+    }
+
+    if (showSleepTimerDialog) {
+        val presets = listOf(0 to "Off", 15 to "15 minutes", 30 to "30 minutes", 45 to "45 minutes", 60 to "60 minutes")
+        AlertDialog(
+            onDismissRequest = { showSleepTimerDialog = false },
+            containerColor = colors.surfaceElevated,
+            title = { Text("Sleep Timer", style = typo.headlineBold, color = colors.labelPrimary) },
+            text = {
+                Column {
+                    presets.forEach { (mins, label) ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(46.dp)
+                                .classicalRowPress {
+                                    if (mins == 0) onCancelSleepTimer() else onSetSleepTimerMinutes(mins)
+                                    showSleepTimerDialog = false
+                                },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(label, style = typo.body, color = colors.labelPrimary, modifier = Modifier.weight(1f))
+                        }
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(46.dp)
+                            .classicalRowPress {
+                                onSetSleepTimerEndOfTrack()
+                                showSleepTimerDialog = false
+                            },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("End of Current Track", style = typo.body, color = colors.labelPrimary, modifier = Modifier.weight(1f))
+                        if (playbackState.sleepTimerEndOfTrack) {
+                            Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.systemBlue)
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showSleepTimerDialog = false }) {
+                    Text("Close", style = typo.headline, color = colors.systemBlue)
+                }
+            },
+        )
     }
 
     if (showCrossfadeDialog) {
@@ -795,5 +995,156 @@ fun AlbumBookletScreen(
                 .align(Alignment.CenterHorizontally)
                 .padding(bottom = 12.dp),
         )
+    }
+}
+
+
+@Composable
+fun EqualizerSettingsScreen(
+    uiState: AppUiState,
+    onBack: () -> Unit,
+    onSetEqEnabled: (Boolean) -> Unit,
+    onSelectPreset: (String) -> Unit,
+    onSetBand: (Int, Float) -> Unit,
+    onResetFlat: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = LocalClassicalColors.current
+    val typo = LocalClassicalTypography.current
+    val presetNames = remember { EqPresets.ALL.keys.toList() }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(colors.background)
+            .statusBarsPadding(),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(56.dp)
+                .padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ClassicalPressIconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+                Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back", tint = colors.labelPrimary)
+            }
+            Text("10-Band Equalizer", style = typo.title3, color = colors.labelPrimary, modifier = Modifier.weight(1f))
+            TextButton(onClick = onResetFlat) {
+                Text("Reset", style = typo.headline, color = colors.systemBlue)
+            }
+        }
+        ClassicalDivider(startIndent = 0.dp)
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 140.dp),
+        ) {
+            item(key = "eq_toggle") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(72.dp)
+                        .classicalRowPress { onSetEqEnabled(!uiState.eqEnabled) }
+                        .padding(horizontal = ClassicalDimens.ScreenSideMargin),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Enable Equalizer", style = typo.body, color = colors.labelPrimary)
+                        Text(
+                            if (uiState.eqEnabled) "Active · ${uiState.eqPresetName}" else "Off · Bit-Perfect Neutral PCM",
+                            style = typo.footnote,
+                            color = colors.labelSecondary,
+                        )
+                    }
+                    Switch(
+                        checked = uiState.eqEnabled,
+                        onCheckedChange = onSetEqEnabled,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = colors.systemBlue,
+                        ),
+                    )
+                }
+                ClassicalDivider(startIndent = 0.dp)
+            }
+
+            item(key = "eq_presets") {
+                SettingsSectionHeader("Presets")
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    itemsIndexed(presetNames) { _, name ->
+                        val selected = uiState.eqPresetName == name
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(if (selected) colors.systemBlue else colors.surfaceElevated)
+                                .border(
+                                    width = 1.dp,
+                                    color = if (selected) colors.systemBlue else colors.separator,
+                                    shape = RoundedCornerShape(18.dp),
+                                )
+                                .clickable {
+                                    if (!uiState.eqEnabled) onSetEqEnabled(true)
+                                    onSelectPreset(name)
+                                }
+                                .padding(horizontal = 14.dp, vertical = 8.dp),
+                        ) {
+                            Text(
+                                text = name,
+                                style = typo.footnote,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (selected) Color.White else colors.labelPrimary,
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+                ClassicalDivider(startIndent = 0.dp)
+            }
+
+            item(key = "eq_bands_hdr") {
+                SettingsSectionHeader("Frequency Bands (-12 dB to +12 dB)")
+            }
+
+            itemsIndexed(EqPresets.BAND_LABELS) { idx, freqLabel ->
+                val gain = uiState.eqBandsDb.getOrElse(idx) { 0f }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "${freqLabel} Hz",
+                        style = typo.footnote,
+                        color = colors.labelSecondary,
+                        modifier = Modifier.width(54.dp),
+                    )
+                    Slider(
+                        value = gain,
+                        onValueChange = { newVal ->
+                            if (!uiState.eqEnabled) onSetEqEnabled(true)
+                            onSetBand(idx, (kotlin.math.round(newVal * 2f) / 2f))
+                        },
+                        valueRange = -12f..12f,
+                        enabled = true,
+                        colors = SliderDefaults.colors(
+                            thumbColor = if (uiState.eqEnabled) colors.systemBlue else colors.labelTertiary,
+                            activeTrackColor = if (uiState.eqEnabled) colors.systemBlue else colors.labelTertiary,
+                        ),
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = String.format(java.util.Locale.US, "%+.1f dB", gain),
+                        style = typo.footnote,
+                        color = if (uiState.eqEnabled) colors.labelPrimary else colors.labelTertiary,
+                        modifier = Modifier.width(58.dp),
+                    )
+                }
+            }
+        }
     }
 }

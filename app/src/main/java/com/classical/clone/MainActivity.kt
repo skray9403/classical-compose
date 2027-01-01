@@ -63,6 +63,7 @@ import com.classical.clone.ui.components.ClassicalDivider
 import com.classical.clone.ui.components.EditorialNotesModalSheet
 import com.classical.clone.ui.screens.AlbumBookletScreen
 import com.classical.clone.ui.screens.AudioQualitySettingsScreen
+import com.classical.clone.ui.screens.EqualizerSettingsScreen
 import com.classical.clone.ui.screens.BrowseCategoryListScreen
 import com.classical.clone.ui.screens.ClassicalMiniPlayer
 import com.classical.clone.ui.screens.ComposerDetailScreen
@@ -366,6 +367,22 @@ private fun ClassicalCloneRoot(
                         onSetMediaCacheCapMb = vm::setMediaCacheCapMb,
                         onClearMediaCache = vm::clearMediaCache,
                         onRefreshMediaCacheUsage = vm::refreshMediaCacheUsage,
+                        playbackState = playbackState,
+                        onSetSoundCheck = vm::setSoundCheckEnabled,
+                        onSetPlaybackSpeed = vm::setPlaybackSpeed,
+                        onSetSleepTimerMinutes = vm::setSleepTimerMinutes,
+                        onSetSleepTimerEndOfTrack = vm::setSleepTimerEndOfTrack,
+                        onCancelSleepTimer = vm::cancelSleepTimer,
+                    )
+                }
+                ClassicalRoute.EqualizerSettings -> {
+                    EqualizerSettingsScreen(
+                        uiState = uiState,
+                        onBack = { vm.popBack() },
+                        onSetEqEnabled = vm::setEqEnabled,
+                        onSelectPreset = vm::selectEqPreset,
+                        onSetBand = vm::setEqBand,
+                        onResetFlat = vm::resetEqFlat,
                     )
                 }
                 ClassicalRoute.AudioQualitySettings -> {

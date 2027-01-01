@@ -12,6 +12,7 @@ import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
@@ -51,6 +52,8 @@ class ClassicalMediaService : MediaLibraryService() {
     private var mediaLibrarySession: MediaLibrarySession? = null
     private lateinit var player: ExoPlayer
     private lateinit var bitPerfectMixer: BitPerfectMixerController
+    private val audioDsp = AudioDspController()
+    @Volatile private var latestDspConfig = DspConfig()
     private val mainHandler = Handler(Looper.getMainLooper())
 
     companion object {
@@ -131,7 +134,14 @@ class ClassicalMediaService : MediaLibraryService() {
             .setWakeMode(C.WAKE_MODE_NETWORK)
             .build()
 
-        // Observe Bit-Perfect USB DAC setting live from DataStore
+        // Re-apply optional DSP (10-band EQ / Sound Check) whenever audioSessionId changes; stays released when Off
+        player.addListener(object : Player.Listener {
+            override fun onAudioSessionIdChanged(audioSessionId: Int) {
+                audioDsp.apply(audioSessionId, latestDspConfig)
+            }
+        })
+
+        // Observe Bit-Perfect USB DAC & optional DSP settings live from DataStore
         val prefs = ClassicalPreferences(applicationContext)
         serviceScope.launch {
             prefs.settingsFlow
@@ -141,6 +151,19 @@ class ClassicalMediaService : MediaLibraryService() {
                     bitPerfectMixer.enabled = enabled
                     if (!enabled) {
                         runCatching { player.setPreferredAudioDevice(null) }
+                    }
+                }
+        }
+        serviceScope.launch {
+            prefs.settingsFlow
+                .map { DspConfig(it.eqEnabled, it.eqBandsDb, it.soundCheckEnabled) }
+                .distinctUntilChanged()
+                .collect { dspCfg ->
+                    latestDspConfig = dspCfg
+                    mainHandler.post {
+                        if (::player.isInitialized) {
+                            audioDsp.apply(player.audioSessionId, dspCfg)
+                        }
                     }
                 }
         }
@@ -193,6 +216,7 @@ class ClassicalMediaService : MediaLibraryService() {
         // Cancel scope FIRST so no in-flight settingsFlow emission re-engages bit-perfect during teardown
         serviceScope.cancel()
         mainHandler.removeCallbacksAndMessages(null)
+        audioDsp.release()
         if (::bitPerfectMixer.isInitialized) {
             bitPerfectMixer.release()
         }
