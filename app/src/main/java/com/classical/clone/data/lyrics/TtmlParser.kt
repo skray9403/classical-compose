@@ -61,10 +61,14 @@ object TtmlParser {
     private fun parseParagraph(parser: XmlPullParser, pBegin: Long?, pEnd: Long?): LyricLine? {
         val pieces = mutableListOf<Piece>()
         val rawText = StringBuilder()
+        val bgBuilder = StringBuilder()
+        val subBuilder = StringBuilder()
         var depth = 1
-        var skipDepth = 0
+        val roleStack = ArrayDeque<String?>()
         var activeSpanBegin: Long? = null
         var activeSpanEnd: Long? = null
+
+        fun currentRole(): String? = roleStack.lastOrNull { it != null }
 
         while (depth > 0) {
             when (parser.next()) {
@@ -72,37 +76,40 @@ object TtmlParser {
                     depth++
                     val role = parser.getAttributeValue(null, "ttm:role")
                         ?: parser.getAttributeValue(null, "role")
-                    if (skipDepth > 0 || (role != null && role in SKIPPED_ROLES)) {
-                        skipDepth++
-                    } else if (parser.name.equals("span", ignoreCase = true)) {
+                    roleStack.addLast(role)
+                    if (currentRole() == null && parser.name.equals("span", ignoreCase = true)) {
                         activeSpanBegin = parseTimeMs(parser.getAttributeValue(null, "begin"))
                         activeSpanEnd = parseTimeMs(parser.getAttributeValue(null, "end"))
                     }
                 }
                 XmlPullParser.TEXT -> {
-                    if (skipDepth == 0) {
-                        val txt = parser.text.orEmpty()
-                        if (txt.isNotEmpty()) {
-                            rawText.append(txt)
-                            val sb = activeSpanBegin
-                            val se = activeSpanEnd
-                            if (sb != null && se != null) {
-                                val trimmed = txt.trim()
-                                if (txt.first().isWhitespace() && pieces.isNotEmpty()) pieces.add(Piece.Break)
-                                if (trimmed.isNotEmpty()) {
-                                    pieces.add(Piece.Timed(sb, maxOf(sb, se), trimmed))
+                    val txt = parser.text.orEmpty()
+                    if (txt.isNotEmpty()) {
+                        when (currentRole()) {
+                            "x-bg" -> bgBuilder.append(txt)
+                            "x-translation", "x-roman" -> subBuilder.append(txt)
+                            null -> {
+                                rawText.append(txt)
+                                val sb = activeSpanBegin
+                                val se = activeSpanEnd
+                                if (sb != null && se != null) {
+                                    val trimmed = txt.trim()
+                                    if (txt.first().isWhitespace() && pieces.isNotEmpty()) pieces.add(Piece.Break)
+                                    if (trimmed.isNotEmpty()) {
+                                        pieces.add(Piece.Timed(sb, maxOf(sb, se), trimmed))
+                                    }
+                                    if (txt.last().isWhitespace()) pieces.add(Piece.Break)
+                                } else if (txt.isBlank()) {
+                                    pieces.add(Piece.Break)
                                 }
-                                if (txt.last().isWhitespace()) pieces.add(Piece.Break)
-                            } else if (txt.isBlank()) {
-                                pieces.add(Piece.Break)
                             }
+                            else -> Unit
                         }
                     }
                 }
                 XmlPullParser.END_TAG -> {
-                    if (skipDepth > 0) {
-                        skipDepth--
-                    } else if (parser.name.equals("span", ignoreCase = true)) {
+                    if (roleStack.isNotEmpty()) roleStack.removeLast()
+                    if (parser.name.equals("span", ignoreCase = true)) {
                         activeSpanBegin = null
                         activeSpanEnd = null
                     }
@@ -111,6 +118,9 @@ object TtmlParser {
                 XmlPullParser.END_DOCUMENT -> break
             }
         }
+
+        val bgClean = bgBuilder.toString().replace(Regex("\\s+"), " ").trim().takeIf { it.isNotEmpty() }
+        val subClean = subBuilder.toString().replace(Regex("\\s+"), " ").trim().takeIf { it.isNotEmpty() }
 
         val words = mergeIntoWords(pieces)
         if (words.isNotEmpty()) {
@@ -121,6 +131,8 @@ object TtmlParser {
                 endMs = end,
                 text = words.joinToString(" ") { it.text },
                 words = words,
+                bgText = bgClean,
+                subText = subClean,
             )
         }
 
@@ -132,6 +144,8 @@ object TtmlParser {
             endMs = pEnd?.takeIf { it > begin } ?: (begin + 4_000L),
             text = plain,
             words = emptyList(),
+            bgText = bgClean,
+            subText = subClean,
         )
     }
 

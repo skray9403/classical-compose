@@ -19,6 +19,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.classical.clone.R
+import androidx.compose.runtime.remember
+import com.classical.clone.data.AppFontStyle
 import com.classical.clone.data.ThemeMode
 
 /**
@@ -311,11 +313,52 @@ object ClassicalMotion {
 val LocalClassicalColors = staticCompositionLocalOf { ClassicalLightPalette }
 val LocalClassicalTypography = staticCompositionLocalOf { ClassicalTypography }
 
+
+fun buildClassicalTypography(style: AppFontStyle): ClassicalTypeRoles {
+    val displayFamily = when (style) {
+        AppFontStyle.CLASSICAL_SERIF -> NewYorkSerifFamily
+        AppFontStyle.MODERN_SANS -> SfProFamily
+        AppFontStyle.EDITORIAL_DISPLAY -> FontFamily.Serif
+        AppFontStyle.MONOSPACE -> FontFamily.Monospace
+    }
+    val uiFamily = when (style) {
+        AppFontStyle.CLASSICAL_SERIF -> SfProFamily
+        AppFontStyle.MODERN_SANS -> SfProFamily
+        AppFontStyle.EDITORIAL_DISPLAY -> FontFamily.Serif
+        AppFontStyle.MONOSPACE -> SfProFamily
+    }
+    val letterSpacingDelta = if (style == AppFontStyle.MONOSPACE) (-0.3).sp else 0.sp
+    return ClassicalTypeRoles(
+        largeTitle = TextStyle(fontFamily = displayFamily, fontWeight = FontWeight.Bold, fontSize = 34.sp, lineHeight = 41.sp, letterSpacing = letterSpacingDelta),
+        largeTitleSerif = TextStyle(fontFamily = displayFamily, fontWeight = FontWeight.Bold, fontSize = 34.sp, lineHeight = 41.sp, letterSpacing = letterSpacingDelta),
+        title1 = TextStyle(fontFamily = displayFamily, fontWeight = FontWeight.Normal, fontSize = 28.sp, lineHeight = 34.sp),
+        title1Bold = TextStyle(fontFamily = displayFamily, fontWeight = FontWeight.Bold, fontSize = 28.sp, lineHeight = 34.sp),
+        title2 = TextStyle(fontFamily = uiFamily, fontWeight = FontWeight.Normal, fontSize = 22.sp, lineHeight = 28.sp),
+        title2Bold = TextStyle(fontFamily = displayFamily, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 28.sp),
+        title2BoldSerif = TextStyle(fontFamily = displayFamily, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 28.sp),
+        title3 = TextStyle(fontFamily = uiFamily, fontWeight = FontWeight.Normal, fontSize = 20.sp, lineHeight = 24.sp),
+        title3Bold = TextStyle(fontFamily = displayFamily, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, lineHeight = 24.sp),
+        headline = TextStyle(fontFamily = uiFamily, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, lineHeight = 22.sp),
+        headlineBold = TextStyle(fontFamily = displayFamily, fontWeight = FontWeight.Bold, fontSize = 17.sp, lineHeight = 22.sp),
+        headlineBoldSerif = TextStyle(fontFamily = displayFamily, fontWeight = FontWeight.Bold, fontSize = 18.sp, lineHeight = 23.sp),
+        body = TextStyle(fontFamily = uiFamily, fontWeight = FontWeight.Normal, fontSize = 17.sp, lineHeight = 22.sp),
+        callout = TextStyle(fontFamily = uiFamily, fontWeight = FontWeight.Normal, fontSize = 16.sp, lineHeight = 21.sp),
+        subhead = TextStyle(fontFamily = uiFamily, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 20.sp),
+        footnote = TextStyle(fontFamily = SfProFamily, fontWeight = FontWeight.Normal, fontSize = 13.sp, lineHeight = 18.sp),
+        caption1 = TextStyle(fontFamily = SfProFamily, fontWeight = FontWeight.Normal, fontSize = 12.sp, lineHeight = 16.sp),
+        caption2 = TextStyle(fontFamily = SfProFamily, fontWeight = FontWeight.Normal, fontSize = 11.sp, lineHeight = 13.sp),
+        caption2Bold = TextStyle(fontFamily = SfProFamily, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, lineHeight = 13.sp),
+        timecode = TextStyle(fontFamily = TabularNumbersFamily, fontWeight = FontWeight.Medium, fontSize = 12.sp, lineHeight = 16.sp),
+    )
+}
+
 @Composable
 fun ClassicalTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
+    fontStyle: AppFontStyle = AppFontStyle.CLASSICAL_SERIF,
     content: @Composable () -> Unit,
 ) {
+    val resolvedTypography = remember(fontStyle) { buildClassicalTypography(fontStyle) }
     val isDark = when (themeMode) {
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
         ThemeMode.LIGHT -> false
@@ -356,7 +399,7 @@ fun ClassicalTheme(
 
     CompositionLocalProvider(
         LocalClassicalColors provides palette,
-        LocalClassicalTypography provides ClassicalTypography,
+        LocalClassicalTypography provides resolvedTypography,
     ) {
         MaterialTheme(
             colorScheme = m3Scheme,

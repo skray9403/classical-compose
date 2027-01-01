@@ -147,4 +147,25 @@ class StreamResolutionSmokeTest {
         assertEquals("I heard you calling on the megaphone", cleaned.first().text)
         assertEquals(3, cleaned.size)
     }
+
+    @Test
+    fun ttmlParserExtractsBackgroundVocalsAndTranslations() {
+        val sampleTtml = """
+            <tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata">
+              <body><div>
+                <p begin="00:05.000" end="00:09.000">
+                  <span begin="00:05.000" end="00:07.000">Main </span>
+                  <span begin="00:07.000" end="00:08.500">line</span>
+                  <span ttm:role="x-bg">(echo vocal)</span>
+                  <span ttm:role="x-translation">Translated meaning</span>
+                </p>
+              </div></body>
+            </tt>
+        """.trimIndent()
+        val parsed = com.classical.clone.data.lyrics.TtmlParser.parse(sampleTtml)
+        assertEquals(1, parsed.size)
+        assertEquals("Main line", parsed.first().text)
+        assertEquals("(echo vocal)", parsed.first().bgText)
+        assertEquals("Translated meaning", parsed.first().subText)
+    }
 }

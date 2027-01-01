@@ -5,6 +5,8 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.classical.clone.data.AppFontStyle
+import com.classical.clone.data.ArtistPageStyle
 import com.classical.clone.data.ThemeMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -17,6 +19,8 @@ data class ClassicalSettingsSnapshot(
     val losslessAudioEnabled: Boolean = true,
     val bitPerfectUsbDacEnabled: Boolean = false,
     val cellularStreamingQuality: String = "High Efficiency",
+    val fontStyle: AppFontStyle = AppFontStyle.CLASSICAL_SERIF,
+    val artistPageStyle: ArtistPageStyle = ArtistPageStyle.APPLE_MUSIC,
 )
 
 class ClassicalPreferences(private val context: Context) {
@@ -26,6 +30,8 @@ class ClassicalPreferences(private val context: Context) {
         val LOSSLESS_AUDIO = booleanPreferencesKey("lossless_audio")
         val BIT_PERFECT_DAC = booleanPreferencesKey("bit_perfect_usb_dac")
         val CELLULAR_QUALITY = stringPreferencesKey("cellular_quality")
+        val FONT_STYLE = stringPreferencesKey("font_style")
+        val ARTIST_PAGE_STYLE = stringPreferencesKey("artist_page_style")
     }
 
     val settingsFlow: Flow<ClassicalSettingsSnapshot> = context.classicalDataStore.data.map { prefs ->
@@ -37,6 +43,8 @@ class ClassicalPreferences(private val context: Context) {
             losslessAudioEnabled = prefs[Keys.LOSSLESS_AUDIO] ?: true,
             bitPerfectUsbDacEnabled = prefs[Keys.BIT_PERFECT_DAC] ?: false,
             cellularStreamingQuality = prefs[Keys.CELLULAR_QUALITY] ?: "High Efficiency",
+            fontStyle = AppFontStyle.entries.firstOrNull { it.name == prefs[Keys.FONT_STYLE] } ?: AppFontStyle.CLASSICAL_SERIF,
+            artistPageStyle = ArtistPageStyle.entries.firstOrNull { it.name == prefs[Keys.ARTIST_PAGE_STYLE] } ?: ArtistPageStyle.APPLE_MUSIC,
         )
     }
 
@@ -58,5 +66,13 @@ class ClassicalPreferences(private val context: Context) {
 
     suspend fun setCellularQuality(quality: String) {
         context.classicalDataStore.edit { it[Keys.CELLULAR_QUALITY] = quality }
+    }
+
+    suspend fun setFontStyle(style: AppFontStyle) {
+        context.classicalDataStore.edit { it[Keys.FONT_STYLE] = style.name }
+    }
+
+    suspend fun setArtistPageStyle(style: ArtistPageStyle) {
+        context.classicalDataStore.edit { it[Keys.ARTIST_PAGE_STYLE] = style.name }
     }
 }

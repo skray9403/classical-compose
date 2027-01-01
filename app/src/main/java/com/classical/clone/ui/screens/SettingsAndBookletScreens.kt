@@ -50,6 +50,8 @@ import com.classical.clone.AppUiState
 import com.classical.clone.ClassicalRoute
 import com.classical.clone.R
 import com.classical.clone.data.AlbumBooklet
+import com.classical.clone.data.AppFontStyle
+import com.classical.clone.data.ArtistPageStyle
 import com.classical.clone.data.ThemeMode
 import com.classical.clone.service.AudioOutputRouteState
 import com.classical.clone.ui.components.ClassicalDivider
@@ -68,11 +70,15 @@ fun SettingsScreen(
     onRequestLocalScan: () -> Unit,
     onSetAnimatedArt: (Boolean) -> Unit,
     onSetThemeMode: (ThemeMode) -> Unit,
+    onSetFontStyle: (AppFontStyle) -> Unit = {},
+    onSetArtistPageStyle: (ArtistPageStyle) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalClassicalColors.current
     val typo = LocalClassicalTypography.current
     var showThemeDialog by remember { mutableStateOf(false) }
+    var showFontDialog by remember { mutableStateOf(false) }
+    var showArtistStyleDialog by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -168,6 +174,32 @@ fun SettingsScreen(
                         Text(uiState.themeMode.label, style = typo.footnote, color = colors.labelSecondary)
                     }
                 }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(64.dp)
+                        .classicalRowPress { showFontDialog = true }
+                        .padding(horizontal = ClassicalDimens.ScreenSideMargin),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Font Style", style = typo.body, color = colors.labelPrimary)
+                        Text(uiState.fontStyle.label, style = typo.footnote, color = colors.labelSecondary)
+                    }
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(64.dp)
+                        .classicalRowPress { showArtistStyleDialog = true }
+                        .padding(horizontal = ClassicalDimens.ScreenSideMargin),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Artist Page Layout", style = typo.body, color = colors.labelPrimary)
+                        Text(uiState.artistPageStyle.label, style = typo.footnote, color = colors.labelSecondary)
+                    }
+                }
                 ClassicalDivider(startIndent = 0.dp)
             }
 
@@ -219,6 +251,80 @@ fun SettingsScreen(
             },
         )
     }
+    if (showFontDialog) {
+        AlertDialog(
+            onDismissRequest = { showFontDialog = false },
+            containerColor = colors.surfaceElevated,
+            title = { Text("Font Style", style = typo.headlineBold, color = colors.labelPrimary) },
+            text = {
+                Column {
+                    AppFontStyle.entries.forEach { style ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .classicalRowPress {
+                                    onSetFontStyle(style)
+                                    showFontDialog = false
+                                }
+                                .padding(vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(style.label, style = typo.body, color = colors.labelPrimary)
+                                Text(style.subtitle, style = typo.footnote, color = colors.labelSecondary)
+                            }
+                            if (uiState.fontStyle == style) {
+                                Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.systemBlue)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showFontDialog = false }) {
+                    Text("Close", style = typo.headline, color = colors.systemBlue)
+                }
+            },
+        )
+    }
+
+    if (showArtistStyleDialog) {
+        AlertDialog(
+            onDismissRequest = { showArtistStyleDialog = false },
+            containerColor = colors.surfaceElevated,
+            title = { Text("Artist Page Layout", style = typo.headlineBold, color = colors.labelPrimary) },
+            text = {
+                Column {
+                    ArtistPageStyle.entries.forEach { style ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .classicalRowPress {
+                                    onSetArtistPageStyle(style)
+                                    showArtistStyleDialog = false
+                                }
+                                .padding(vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(style.label, style = typo.body, color = colors.labelPrimary)
+                                Text(style.subtitle, style = typo.footnote, color = colors.labelSecondary)
+                            }
+                            if (uiState.artistPageStyle == style) {
+                                Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.systemBlue)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showArtistStyleDialog = false }) {
+                    Text("Close", style = typo.headline, color = colors.systemBlue)
+                }
+            },
+        )
+    }
+
 }
 
 @Composable

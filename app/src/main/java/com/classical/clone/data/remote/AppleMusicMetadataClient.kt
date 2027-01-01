@@ -343,12 +343,15 @@ class AppleMusicMetadataClient(private val dao: ClassicalDao) {
             }
         }.getOrElse { emptyList() }
 
-        // Hydrate artist avatars from matching album art or quick top-album lookup
+        // Hydrate artist avatars with real Apple Music editorial portraits first, falling back to album art
         val hydratedArtists = artists.mapIndexed { idx, artist ->
+            val editorialPortrait = if (idx < 3) {
+                runCatching { AppleMotionPosterClient.fetchArtistPortrait(artist.id, artist.name) }.getOrNull()
+            } else null
             val fromAlbums = albums.firstOrNull {
                 it.artistId == artist.id || it.artistName.equals(artist.name, ignoreCase = true)
             }?.artworkUrl
-            val art = fromAlbums ?: if (idx < 3) {
+            val art = editorialPortrait ?: fromAlbums ?: if (idx < 3) {
                 runCatching {
                     val lookupUrl = "https://itunes.apple.com/lookup".toHttpUrl().newBuilder()
                         .addQueryParameter("id", artist.id)
@@ -470,7 +473,10 @@ class AppleMusicMetadataClient(private val dao: ClassicalDao) {
             }
         }.getOrElse { emptyList() }
 
-        val heroArt = albums.firstOrNull()?.artworkUrl ?: songs.firstOrNull()?.artworkUrl
+        val portrait = runCatching {
+            AppleMotionPosterClient.fetchArtistPortrait(resolvedId, canonicalName)
+        }.getOrNull()
+        val heroArt = portrait ?: albums.firstOrNull()?.artworkUrl ?: songs.firstOrNull()?.artworkUrl
         AppleArtistDetailResult(
             artistId = "am_artist_$resolvedId",
             name = canonicalName,

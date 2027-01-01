@@ -168,3 +168,15 @@ data class BrowseCategory(
     val subtitle: String,
     val palette: ArtworkPalette,
 )
+
+enum class AppFontStyle(val label: String, val subtitle: String) {
+    CLASSICAL_SERIF("Classical Serif", "New York serif headings + clean sans"),
+    MODERN_SANS("Modern Sans", "Pure Apple Music geometric sans-serif"),
+    EDITORIAL_DISPLAY("Editorial Display", "Refined serif throughout titles & cards"),
+    MONOSPACE("Studio Mono", "Crisp technical monospace headings"),
+}
+
+enum class ArtistPageStyle(val label: String, val subtitle: String) {
+    APPLE_MUSIC("Apple Music", "Full-bleed portrait, circular Play & horizontal albums"),
+    CLASSICAL("Classical", "Editorial serif header & stacked recordings list"),
+}

@@ -59,6 +59,8 @@ data class LyricLine(
     val text: String,
     val words: List<LyricWord> = emptyList(),
     val alignEnd: Boolean = false,
+    val bgText: String? = null,
+    val subText: String? = null,
 ) {
     val isWordSynced: Boolean get() = words.isNotEmpty()
 

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -62,6 +63,7 @@ import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.text.style.TextAlign
@@ -88,6 +90,7 @@ private const val PAST_ALPHA = 0.32f
 @Composable
 private fun rememberLyricClock(
     positionMs: Long,
+    offlineLyricsResolver: (String) -> LyricsFetchResult? = { null },
     isPlaying: Boolean,
     trackKey: String,
 ): MutableLongState {
@@ -147,14 +150,25 @@ fun SweptLyricsPanel(
     var loading by remember(track.id) { mutableStateOf(true) }
     var result by remember(track.id) { mutableStateOf<LyricsFetchResult?>(null) }
 
-    LaunchedEffect(track.id, track.title, track.artists) {
+    var showTranslations by remember(track.id) { mutableStateOf(true) }
+    LaunchedEffect(track.id) {
         loading = true
-        result = LyricsRepository.fetchLyrics(
+        result = null
+        val offline = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            offlineLyricsResolver(track.id)
+        }
+        if (offline != null) {
+            result = offline
+            loading = false
+            return@LaunchedEffect
+        }
+        val fetched = LyricsRepository.fetchLyrics(
             title = track.title,
-            artist = track.artists,
+            artist = track.artists.ifBlank { track.composerName },
             album = track.workTitle,
             durationMs = track.durationMs,
         )
+        result = fetched
         loading = false
     }
 
@@ -368,24 +382,53 @@ fun SweptLyricsPanel(
                             distance <= 2 -> nearBlurEffect
                             else -> farBlurEffect
                         }
-                        SweptLyricLineRow(
-                            line = line,
-                            lineIndex = idx,
-                            activeIndex = activeIndex,
-                            waveSerial = waveSerial,
-                            waveDirection = waveDirection,
-                            userScrolling = userScrolling,
-                            clock = clock,
-                            isActive = isActive,
-                            isPast = isPast,
-                            blurEffect = rowBlur,
-                            style = lyricStyle,
-                            onClick = {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            SweptLyricLineRow(
+                                line = line,
+                                lineIndex = idx,
+                                activeIndex = activeIndex,
+                                waveSerial = waveSerial,
+                                waveDirection = waveDirection,
+                                userScrolling = userScrolling,
+                                clock = clock,
+                                isActive = isActive,
+                                isPast = isPast,
+                                blurEffect = rowBlur,
+                                style = lyricStyle,
+                                onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 userScrolling = false
                                 onSeek(line.timeMs)
                             },
-                        )
+                            )
+                            if (!line.bgText.isNullOrBlank()) {
+                                Text(
+                                    text = line.bgText,
+                                    color = Color.White.copy(alpha = if (isActive) 0.72f else 0.36f),
+                                    fontSize = 16.sp,
+                                    lineHeight = 21.sp,
+                                    fontStyle = FontStyle.Italic,
+                                    fontWeight = FontWeight.Medium,
+                                    textAlign = if (line.alignEnd) TextAlign.End else TextAlign.Start,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 4.dp),
+                                )
+                            }
+                            if (showTranslations && !line.subText.isNullOrBlank()) {
+                                Text(
+                                    text = line.subText,
+                                    color = Color.White.copy(alpha = if (isActive) 0.80f else 0.40f),
+                                    fontSize = 15.sp,
+                                    lineHeight = 20.sp,
+                                    fontWeight = FontWeight.Normal,
+                                    textAlign = if (line.alignEnd) TextAlign.End else TextAlign.Start,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 3.dp),
+                                )
+                            }
+                        }
                     }
                     item(key = "lyrics_credit") {
                         Text(
@@ -397,6 +440,25 @@ fun SweptLyricsPanel(
                         )
                     }
                 }
+            }
+        }
+        val hasTranslations = remember(lines) { lines.any { !it.subText.isNullOrBlank() } }
+        if (hasTranslations) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 8.dp, end = 20.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color.White.copy(alpha = if (showTranslations) 0.24f else 0.12f))
+                    .clickable { showTranslations = !showTranslations }
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+            ) {
+                Text(
+                    text = if (showTranslations) "Aa · On" else "Aa · Off",
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
             }
         }
         if (!controlsVisible) {

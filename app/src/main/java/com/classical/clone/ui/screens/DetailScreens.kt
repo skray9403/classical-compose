@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -46,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import com.classical.clone.AppUiState
 import com.classical.clone.ClassicalRoute
 import com.classical.clone.R
+import com.classical.clone.data.ArtistPageStyle
 import com.classical.clone.data.AudioTrait
 import com.classical.clone.data.ClassicalPlaylist
 import com.classical.clone.data.Composer
@@ -78,6 +81,8 @@ fun ComposerDetailScreen(
     onPlayTracks: (List<MovementTrack>, Int) -> Unit = { _, _ -> },
     onPlayNext: (MovementTrack) -> Unit = {},
     onToggleFavoriteTrack: (String) -> Unit = {},
+    onToggleFollowArtist: (Composer) -> Unit = {},
+    onSetArtistPageStyle: (ArtistPageStyle) -> Unit = {},
     onShowEditorial: (String, String) -> Unit,
     onMessage: (String) -> Unit = {},
     modifier: Modifier = Modifier,
@@ -102,11 +107,13 @@ fun ComposerDetailScreen(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(bottom = 160.dp),
         ) {
-            item(key = "comp_header") {
+            val isAppleStyle = uiState.artistPageStyle == ArtistPageStyle.APPLE_MUSIC
+            val isFollowing = uiState.followedArtists.any { it.id == composer.id }
+            item(key = if (isAppleStyle) "am_comp_header" else "cl_comp_header") {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(ClassicalDimens.ComposerHeaderHeight + 70.dp),
+                        .height(if (isAppleStyle) 390.dp else ClassicalDimens.ComposerHeaderHeight + 70.dp),
                 ) {
                     ClassicalArtwork(
                         palette = composer.artwork,
@@ -119,28 +126,67 @@ fun ComposerDetailScreen(
                             .fillMaxSize()
                             .background(
                                 Brush.verticalGradient(
-                                    0.0f to Color.Black.copy(alpha = 0.25f),
-                                    0.55f to Color.Transparent,
-                                    1.0f to Color.Black.copy(alpha = 0.80f),
+                                    0.0f to Color.Black.copy(alpha = 0.30f),
+                                    0.50f to Color.Transparent,
+                                    1.0f to Color.Black.copy(alpha = 0.86f),
                                 ),
                             ),
                     )
-                    Column(
+                    Row(
                         modifier = Modifier
                             .align(Alignment.BottomStart)
+                            .fillMaxWidth()
                             .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 18.dp),
+                        verticalAlignment = Alignment.Bottom,
                     ) {
-                        Text(
-                            text = composer.eraYears,
-                            style = typo.caption2Bold,
-                            color = Color.White.copy(alpha = 0.82f),
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = composer.name,
-                            style = typo.largeTitleSerif,
-                            color = Color.White,
-                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = composer.eraYears.ifBlank { "Artist" },
+                                style = typo.caption2Bold,
+                                color = Color.White.copy(alpha = 0.82f),
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = composer.name,
+                                style = if (isAppleStyle) typo.largeTitle else typo.largeTitleSerif,
+                                color = Color.White,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .background(if (isFollowing) colors.accentPink else Color.White.copy(alpha = 0.22f))
+                                    .clickable { onToggleFollowArtist(composer) }
+                                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = if (isFollowing) "Following" else "Follow",
+                                    style = typo.caption2Bold,
+                                    color = Color.White,
+                                )
+                            }
+                        }
+                        if (isAppleStyle && liveTopSongs.isNotEmpty()) {
+                            Spacer(Modifier.width(12.dp))
+                            Box(
+                                modifier = Modifier
+                                    .size(54.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.accentPink)
+                                    .clickable { onPlayTracks(liveTopSongs, 0) },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_play),
+                                    contentDescription = "Play Top Songs",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(26.dp),
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -311,26 +357,67 @@ fun ComposerDetailScreen(
             if (composerRecordings.isNotEmpty()) {
                 item(key = "comp_recs_hdr") {
                     Spacer(Modifier.height(12.dp))
-                    ClassicalSectionHeading("Albums", showChevron = false)
+                    ClassicalSectionHeading(
+                        title = if (uiState.artistPageStyle == ArtistPageStyle.APPLE_MUSIC) "Albums" else "Recordings",
+                        showChevron = false,
+                    )
                 }
-                items(composerRecordings, key = { it.id }) { rec ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(80.dp)
-                            .classicalRowPress { onNavigate(ClassicalRoute.RecordingDetail(rec.id)) }
-                            .padding(horizontal = ClassicalDimens.ScreenSideMargin),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ClassicalArtwork(rec.artwork, modifier = Modifier.size(56.dp), shape = RoundedCornerShape(7.dp), monogramSizeSp = 18)
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(rec.title, style = typo.headline, color = colors.labelPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("${rec.artists} · ${rec.year}", style = typo.footnote, color = colors.labelSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (uiState.artistPageStyle == ArtistPageStyle.APPLE_MUSIC) {
+                    item(key = "am_albums_carousel") {
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = ClassicalDimens.ScreenSideMargin),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            items(composerRecordings, key = { "am_alb_${it.id}" }) { rec ->
+                                Column(
+                                    modifier = Modifier
+                                        .width(156.dp)
+                                        .classicalRowPress { onNavigate(ClassicalRoute.RecordingDetail(rec.id)) },
+                                ) {
+                                    ClassicalArtwork(
+                                        palette = rec.artwork,
+                                        modifier = Modifier.size(156.dp),
+                                        shape = RoundedCornerShape(10.dp),
+                                        monogramSizeSp = 26,
+                                    )
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(
+                                        text = rec.title,
+                                        style = typo.subhead.copy(fontWeight = FontWeight.SemiBold),
+                                        color = colors.labelPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = "${rec.year}",
+                                        style = typo.footnote,
+                                        color = colors.labelSecondary,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
                         }
-                        Icon(painterResource(R.drawable.ic_chevron_small), contentDescription = null, tint = colors.labelTertiary)
                     }
-                    ClassicalDivider(startIndent = 84.dp)
+                } else {
+                    items(composerRecordings, key = { "cl_alb_${it.id}" }) { rec ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(80.dp)
+                                .classicalRowPress { onNavigate(ClassicalRoute.RecordingDetail(rec.id)) }
+                                .padding(horizontal = ClassicalDimens.ScreenSideMargin),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            ClassicalArtwork(rec.artwork, modifier = Modifier.size(56.dp), shape = RoundedCornerShape(7.dp), monogramSizeSp = 18)
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(rec.title, style = typo.headline, color = colors.labelPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("${rec.artists} · ${rec.year}", style = typo.footnote, color = colors.labelSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            Icon(painterResource(R.drawable.ic_chevron_small), contentDescription = null, tint = colors.labelTertiary)
+                        }
+                        ClassicalDivider(startIndent = 84.dp)
+                    }
                 }
             }
         }
@@ -347,6 +434,28 @@ fun ComposerDetailScreen(
         ) {
             ClassicalPressIconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
                 Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back", tint = Color.White)
+            }
+            Row(
+                modifier = Modifier
+                    .padding(end = 10.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Color.Black.copy(alpha = 0.48f))
+                    .clickable {
+                        val next = if (uiState.artistPageStyle == ArtistPageStyle.APPLE_MUSIC) {
+                            ArtistPageStyle.CLASSICAL
+                        } else {
+                            ArtistPageStyle.APPLE_MUSIC
+                        }
+                        onSetArtistPageStyle(next)
+                    }
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = if (uiState.artistPageStyle == ArtistPageStyle.APPLE_MUSIC) "Apple Style ⇄" else "Classical Style ⇄",
+                    style = typo.caption2Bold,
+                    color = Color.White,
+                )
             }
         }
     }

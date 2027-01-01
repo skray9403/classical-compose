@@ -17,7 +17,12 @@ import com.classical.clone.data.LocalLibrarySnapshot
 import com.classical.clone.data.MovementTrack
 import com.classical.clone.data.PlayerTabMode
 import com.classical.clone.data.Recording
+import com.classical.clone.data.AppFontStyle
+import com.classical.clone.data.ArtistPageStyle
 import com.classical.clone.data.ThemeMode
+import com.classical.clone.data.db.FollowedArtistEntity
+import com.classical.clone.data.db.SavedAlbumEntity
+import com.classical.clone.data.offline.OfflineDownloadManager
 import com.classical.clone.data.Work
 import com.classical.clone.data.db.ClassicalDatabase
 import com.classical.clone.data.db.FavoriteTrackEntity
@@ -104,6 +109,13 @@ data class AppUiState(
     val libraryFilter: LibraryFilter = LibraryFilter.ALL,
     val librarySort: LibrarySort = LibrarySort.RECENTLY_ADDED,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val fontStyle: AppFontStyle = AppFontStyle.CLASSICAL_SERIF,
+    val artistPageStyle: ArtistPageStyle = ArtistPageStyle.APPLE_MUSIC,
+    val downloadedTracks: List<MovementTrack> = emptyList(),
+    val downloadingTrackIds: Set<String> = emptySet(),
+    val favoriteTracks: List<MovementTrack> = emptyList(),
+    val followedArtists: List<Composer> = emptyList(),
+    val savedAlbums: List<Recording> = emptyList(),
     val animatedArtEnabled: Boolean = true,
     val losslessAudioEnabled: Boolean = true,
     val bitPerfectUsbDacEnabled: Boolean = false,
@@ -122,7 +134,7 @@ data class AppUiState(
         get() = currentStack.lastOrNull() ?: ClassicalRoute.Root
 
     val allRecordings: List<Recording>
-        get() = (localLibrary.recordings + homeFeed.topAlbums + onlineSearchAlbums + cachedAlbums.values + loadedArtistAlbums.values.flatten())
+        get() = (localLibrary.recordings + homeFeed.topAlbums + savedAlbums + onlineSearchAlbums + cachedAlbums.values + loadedArtistAlbums.values.flatten())
             .distinctBy { it.id }
             .map { rec ->
                 val fetched = loadedAlbumTracks[rec.id]
@@ -130,14 +142,14 @@ data class AppUiState(
             }
 
     val allTracks: List<MovementTrack>
-        get() = (recentTracks + homeFeed.allTracks + onlineSearchResults + localLibrary.tracks + loadedAlbumTracks.values.flatten() + loadedArtistTopSongs.values.flatten())
+        get() = (downloadedTracks + favoriteTracks + recentTracks + homeFeed.allTracks + onlineSearchResults + localLibrary.tracks + loadedAlbumTracks.values.flatten() + loadedArtistTopSongs.values.flatten())
             .distinctBy { it.id }
 
     val allPlaylists: List<ClassicalPlaylist>
         get() = homeFeed.heroPlaylists
 
     val allComposers: List<Composer>
-        get() = (localLibrary.composers + onlineSearchArtists + cachedArtists.values).distinctBy { it.id }
+        get() = (followedArtists + localLibrary.composers + onlineSearchArtists + cachedArtists.values).distinctBy { it.id }
 }
 
 class ClassicalAppViewModel(application: Application) : AndroidViewModel(application) {
@@ -147,12 +159,14 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
     private val appleClient = AppleMusicMetadataClient(dao)
     private val homeRepo = HomeFeedRepository(appleClient)
     private val localRepo = LocalAudioRepository(application.applicationContext)
+    val offlineManager = OfflineDownloadManager(application.applicationContext, dao)
     val playbackController = ClassicalPlaybackController(
         application.applicationContext,
         viewModelScope,
         dao,
         appleClient,
         isLosslessEnabled = { _uiState.value.losslessAudioEnabled },
+        offlineFileResolver = offlineManager::getLocalAudioFile,
     )
 
     val outputRoute: StateFlow<AudioOutputRouteState> = LosslessOutputMonitor.state
@@ -324,6 +338,8 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
                         animatedArtEnabled = snap.animatedArtEnabled,
                         losslessAudioEnabled = snap.losslessAudioEnabled,
                         bitPerfectUsbDacEnabled = snap.bitPerfectUsbDacEnabled,
+                        fontStyle = snap.fontStyle,
+                        artistPageStyle = snap.artistPageStyle,
                     )
                 }
             }
@@ -361,8 +377,113 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
             }
         }
         viewModelScope.launch {
-            dao.observeFavoriteIds().collect { ids ->
-                _uiState.update { it.copy(favoriteTrackIds = ids.toSet()) }
+            dao.observeFavoriteTracks().collect { favs ->
+                val tracks = favs.map { f ->
+                    MovementTrack(
+                        id = f.trackId,
+                        recordingId = "fav_rec_${f.trackId}",
+                        workId = "fav_work_${f.trackId}",
+                        workTitle = "",
+                        composerName = f.artist,
+                        composerShort = f.artist.uppercase().take(18),
+                        catalogNumber = "",
+                        title = f.title,
+                        artists = f.artist,
+                        durationMs = 210_000L,
+                        artwork = ArtworkPalette(
+                            primary = Color(0xFF282830),
+                            secondary = Color(0xFF42424E),
+                            accent = Color(0xFFFA2D48),
+                            monogram = f.title.take(2).uppercase(),
+                            uri = f.artworkUri,
+                        ),
+                        recordLabel = "Favorite",
+                    )
+                }
+                _uiState.update { it.copy(favoriteTrackIds = favs.map { f -> f.trackId }.toSet(), favoriteTracks = tracks) }
+            }
+        }
+        viewModelScope.launch {
+            dao.observeDownloadedTracks().collect { dls ->
+                val tracks = dls.map { d ->
+                    MovementTrack(
+                        id = d.trackId,
+                        recordingId = "dl_rec_${d.trackId}",
+                        workId = "dl_work_${d.trackId}",
+                        workTitle = d.album,
+                        composerName = d.artist,
+                        composerShort = d.artist.uppercase().take(18),
+                        catalogNumber = "",
+                        title = d.title,
+                        artists = d.artist,
+                        durationMs = d.durationMs,
+                        artwork = ArtworkPalette(
+                            primary = Color(0xFF282830),
+                            secondary = Color(0xFF42424E),
+                            accent = Color(0xFFFA2D48),
+                            monogram = d.title.take(2).uppercase(),
+                            uri = d.artworkUri,
+                        ),
+                        recordLabel = d.codecLabel,
+                    )
+                }
+                _uiState.update { it.copy(downloadedTracks = tracks) }
+            }
+        }
+        viewModelScope.launch {
+            offlineManager.downloadingIds.collect { ids ->
+                _uiState.update { it.copy(downloadingTrackIds = ids) }
+            }
+        }
+        viewModelScope.launch {
+            dao.observeFollowedArtists().collect { list ->
+                val comps = list.map { a ->
+                    Composer(
+                        id = a.artistId,
+                        name = a.name,
+                        shortName = a.name.uppercase().take(18),
+                        role = "Artist",
+                        eraYears = a.genre,
+                        period = a.genre,
+                        bio = "Explore top songs and albums by ${a.name}.",
+                        artwork = ArtworkPalette(
+                            primary = Color(0xFF282830),
+                            secondary = Color(0xFF42424E),
+                            accent = Color(0xFFFA2D48),
+                            monogram = a.name.take(2).uppercase(),
+                            uri = a.artworkUri,
+                        ),
+                    )
+                }
+                _uiState.update { it.copy(followedArtists = comps) }
+            }
+        }
+        viewModelScope.launch {
+            dao.observeSavedAlbums().collect { list ->
+                val recs = list.map { a ->
+                    Recording(
+                        id = a.albumId,
+                        workId = "saved_work_${a.albumId}",
+                        composerId = a.artistId,
+                        composerName = a.artistName,
+                        composerShort = a.artistName.uppercase().take(18),
+                        title = a.title,
+                        catalogNumber = "",
+                        artists = a.artistName,
+                        year = a.year,
+                        recordLabel = "Saved Album",
+                        artwork = ArtworkPalette(
+                            primary = Color(0xFF282830),
+                            secondary = Color(0xFF42424E),
+                            accent = Color(0xFFFA2D48),
+                            monogram = a.title.take(2).uppercase(),
+                            uri = a.artworkUri,
+                        ),
+                        traits = listOf(AudioTrait.LOSSLESS),
+                        tracks = emptyList(),
+                    )
+                }
+                _uiState.update { it.copy(savedAlbums = recs, libraryRecordingIds = list.map { x -> x.albumId }.toSet()) }
             }
         }
         viewModelScope.launch {
@@ -692,6 +813,100 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
 
     fun setLibrarySort(sort: LibrarySort) {
         _uiState.update { it.copy(librarySort = sort) }
+    }
+
+
+    fun setFontStyle(style: AppFontStyle) {
+        _uiState.update { it.copy(fontStyle = style) }
+        viewModelScope.launch { prefs.setFontStyle(style) }
+    }
+
+    fun setArtistPageStyle(style: ArtistPageStyle) {
+        _uiState.update { it.copy(artistPageStyle = style) }
+        viewModelScope.launch { prefs.setArtistPageStyle(style) }
+    }
+
+    fun toggleDownloadTrack(track: MovementTrack) {
+        val alreadyDownloaded = _uiState.value.downloadedTracks.any { it.id == track.id }
+        if (alreadyDownloaded) {
+            viewModelScope.launch {
+                offlineManager.removeDownload(track.id)
+                showMessage("Removed offline download")
+            }
+        } else {
+            showMessage("Downloading ${track.title}…")
+            viewModelScope.launch {
+                val res = offlineManager.downloadTrack(track, _uiState.value.losslessAudioEnabled)
+                if (res.isSuccess) {
+                    showMessage("Downloaded ${track.title} for offline playback")
+                } else {
+                    showMessage("Download failed: ${res.exceptionOrNull()?.message ?: "try again"}")
+                }
+            }
+        }
+    }
+
+    fun toggleFollowArtist(composer: Composer) {
+        val isFollowing = _uiState.value.followedArtists.any { it.id == composer.id }
+        viewModelScope.launch(Dispatchers.IO) {
+            if (isFollowing) {
+                dao.deleteFollowedArtist(composer.id)
+                showMessage("Unfollowed ${composer.name}")
+            } else {
+                dao.upsertFollowedArtist(
+                    FollowedArtistEntity(
+                        artistId = composer.id,
+                        name = composer.name,
+                        genre = composer.eraYears.ifBlank { "Artist" },
+                        artworkUri = composer.artwork.uri,
+                    ),
+                )
+                showMessage("Following ${composer.name}")
+            }
+        }
+    }
+
+    fun openAlbumForTrack(track: MovementTrack) {
+        val existing = findRecording(track.recordingId)
+        if (existing != null) {
+            navigate(ClassicalRoute.RecordingDetail(existing.id))
+            return
+        }
+        val query = "${track.workTitle} ${track.artists}".trim().ifBlank { track.title }
+        showMessage("Opening album…")
+        viewModelScope.launch(Dispatchers.IO) {
+            val catalog = runCatching { appleClient.searchCatalog(query) }.getOrNull()
+            val match = catalog?.albums?.firstOrNull()
+            if (match != null) {
+                val rec = Recording(
+                    id = "am_album_${match.id}",
+                    workId = "am_work_${match.id}",
+                    composerId = "am_artist_${match.artistId}",
+                    composerName = match.artistName,
+                    composerShort = match.artistName.uppercase().take(18),
+                    title = match.title,
+                    catalogNumber = "",
+                    artists = match.artistName,
+                    year = match.year,
+                    recordLabel = "Apple Music",
+                    artwork = ArtworkPalette(
+                        primary = Color(0xFF282830),
+                        secondary = Color(0xFF42424E),
+                        accent = Color(0xFFFA2D48),
+                        monogram = match.title.take(2).uppercase(),
+                        uri = match.artworkUrl ?: track.artwork.uri,
+                    ),
+                    traits = listOf(AudioTrait.LOSSLESS),
+                    tracks = emptyList(),
+                )
+                _uiState.update { cur -> cur.copy(cachedAlbums = cur.cachedAlbums + (rec.id to rec)) }
+                kotlinx.coroutines.withContext(Dispatchers.Main) {
+                    navigate(ClassicalRoute.RecordingDetail(rec.id))
+                }
+            } else {
+                showMessage("Album not found")
+            }
+        }
     }
 
     fun setThemeMode(mode: ThemeMode) {

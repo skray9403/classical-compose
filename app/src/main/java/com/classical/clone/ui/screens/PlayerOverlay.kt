@@ -250,6 +250,12 @@ fun ExpandedNowPlayingOverlay(
     onCycleRepeat: () -> Unit,
     onPlayQueueIndex: (Int) -> Unit,
     onMoveQueueItem: (Int, Int) -> Unit,
+    isTrackDownloaded: Boolean = false,
+    isTrackDownloading: Boolean = false,
+    offlineLyricsResolver: (String) -> com.classical.clone.data.lyrics.LyricsFetchResult? = { null },
+    onOpenArtist: (MovementTrack) -> Unit = {},
+    onOpenAlbum: (MovementTrack) -> Unit = {},
+    onToggleDownload: (MovementTrack) -> Unit = {},
     onNavigateFromPlayer: (ClassicalRoute) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -741,6 +747,11 @@ fun ExpandedNowPlayingOverlay(
                                         track = track,
                                         onDismiss = { showMoreMenu = false },
                                         onToggleFavorite = onToggleFavorite,
+                                        isTrackDownloaded = isTrackDownloaded,
+                                        isTrackDownloading = isTrackDownloading,
+                                        onOpenArtist = onOpenArtist,
+                                        onOpenAlbum = onOpenAlbum,
+                                        onToggleDownload = onToggleDownload,
                                         onNavigateFromPlayer = onNavigateFromPlayer,
                                     )
                                 }
@@ -770,6 +781,7 @@ fun ExpandedNowPlayingOverlay(
                                 SweptLyricsPanel(
                                     track = track,
                                     positionMs = playback.positionMs,
+                                    offlineLyricsResolver = offlineLyricsResolver,
                                     isPlaying = playback.isPlaying,
                                     controlsVisible = lyricsControlsVisible,
                                     onRevealControls = {
@@ -1470,8 +1482,13 @@ private fun PlayerOverflowMenu(
     isFavorite: Boolean,
     canOpenAlbum: Boolean,
     track: MovementTrack,
+    isTrackDownloaded: Boolean = false,
+    isTrackDownloading: Boolean = false,
     onDismiss: () -> Unit,
     onToggleFavorite: () -> Unit,
+    onOpenArtist: (MovementTrack) -> Unit = {},
+    onOpenAlbum: (MovementTrack) -> Unit = {},
+    onToggleDownload: (MovementTrack) -> Unit = {},
     onNavigateFromPlayer: (ClassicalRoute) -> Unit,
 ) {
     val colors = LocalClassicalColors.current
@@ -1496,17 +1513,37 @@ private fun PlayerOverflowMenu(
             onClick = { onDismiss(); onToggleFavorite() },
         )
         HorizontalDivider(color = colors.darkMenuDivider, thickness = 1.dp)
-        if (canOpenAlbum) {
+        val snapshot = track
+        DropdownMenuItem(
+            text = {
+                val dlLabel = when {
+                    isTrackDownloading -> "Downloading…"
+                    isTrackDownloaded -> "Remove Download"
+                    else -> "Download"
+                }
+                Text(dlLabel, style = typo.body, color = Color.White)
+            },
+            trailingIcon = {
+                Icon(
+                    painter = painterResource(if (isTrackDownloaded) R.drawable.ic_added_to_library else R.drawable.ic_add),
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp),
+                )
+            },
+            onClick = { onDismiss(); if (!isTrackDownloading) onToggleDownload(snapshot) },
+        )
+        if (canOpenAlbum || snapshot.workTitle.isNotBlank()) {
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.action_go_to_album), style = typo.body, color = Color.White) },
                 trailingIcon = { Icon(painterResource(R.drawable.ic_albums_small), contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp)) },
-                onClick = { onDismiss(); onNavigateFromPlayer(ClassicalRoute.RecordingDetail(track.recordingId)) },
+                onClick = { onDismiss(); onOpenAlbum(snapshot) },
             )
         }
         DropdownMenuItem(
-            text = { Text("Search Artist", style = typo.body, color = Color.White) },
+            text = { Text("Go to Artist", style = typo.body, color = Color.White) },
             trailingIcon = { Icon(painterResource(R.drawable.ic_artists_small), contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp)) },
-            onClick = { onDismiss(); onNavigateFromPlayer(ClassicalRoute.BrowseCategoryList("artist", track.artists.ifBlank { track.title })) },
+            onClick = { onDismiss(); onOpenArtist(snapshot) },
         )
     }
 }

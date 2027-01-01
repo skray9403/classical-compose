@@ -76,6 +76,7 @@ fun LibraryScreen(
     uiState: AppUiState,
     onNavigate: (ClassicalRoute) -> Unit,
     onRequestLocalScan: () -> Unit,
+    onPlayTracks: (List<com.classical.clone.data.MovementTrack>, Int) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalClassicalColors.current
@@ -190,6 +191,111 @@ fun LibraryScreen(
                         )
                     }
                     ClassicalDivider(startIndent = 61.dp)
+                }
+            }
+
+
+            // Offline Downloaded Tracks
+            if (uiState.downloadedTracks.isNotEmpty()) {
+                item(key = "lib_downloads_hdr") {
+                    Spacer(Modifier.height(18.dp))
+                    ClassicalSectionHeading(title = "Downloaded (${uiState.downloadedTracks.size})", showChevron = false)
+                }
+                items(uiState.downloadedTracks.take(10), key = { "dl_${it.id}" }) { trk ->
+                    val idx = uiState.downloadedTracks.indexOfFirst { it.id == trk.id }.coerceAtLeast(0)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .classicalRowPress { onPlayTracks(uiState.downloadedTracks, idx) }
+                            .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ClassicalArtwork(trk.artwork, modifier = Modifier.size(48.dp), shape = RoundedCornerShape(6.dp), monogramSizeSp = 15)
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(trk.title, style = typo.callout, color = colors.labelPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("${trk.artists} · ${trk.recordLabel}", style = typo.footnote, color = colors.labelSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    ClassicalDivider(startIndent = 76.dp)
+                }
+            }
+
+            // Favorited Tracks
+            if (uiState.favoriteTracks.isNotEmpty()) {
+                item(key = "lib_favs_hdr") {
+                    Spacer(Modifier.height(18.dp))
+                    ClassicalSectionHeading(title = "Favorites (${uiState.favoriteTracks.size})", showChevron = false)
+                }
+                items(uiState.favoriteTracks.take(10), key = { "fav_${it.id}" }) { trk ->
+                    val idx = uiState.favoriteTracks.indexOfFirst { it.id == trk.id }.coerceAtLeast(0)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .classicalRowPress { onPlayTracks(uiState.favoriteTracks, idx) }
+                            .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ClassicalArtwork(trk.artwork, modifier = Modifier.size(48.dp), shape = RoundedCornerShape(6.dp), monogramSizeSp = 15)
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(trk.title, style = typo.callout, color = colors.labelPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(trk.artists, style = typo.footnote, color = colors.labelSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                    ClassicalDivider(startIndent = 76.dp)
+                }
+            }
+
+            // Followed Artists
+            if (uiState.followedArtists.isNotEmpty()) {
+                item(key = "lib_artists_hdr") {
+                    Spacer(Modifier.height(18.dp))
+                    ClassicalSectionHeading(title = "Followed Artists", showChevron = false)
+                }
+                items(uiState.followedArtists, key = { "fol_${it.id}" }) { artist ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .classicalRowPress { onNavigate(ClassicalRoute.ComposerDetail(artist.id)) }
+                            .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ClassicalArtwork(artist.artwork, modifier = Modifier.size(48.dp), shape = CircleShape, monogramSizeSp = 16)
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(artist.name, style = typo.callout, color = colors.labelPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(artist.eraYears.ifBlank { "Artist" }, style = typo.footnote, color = colors.labelSecondary, maxLines = 1)
+                        }
+                        Icon(painterResource(R.drawable.ic_chevron_small), contentDescription = null, tint = colors.labelTertiary)
+                    }
+                    ClassicalDivider(startIndent = 76.dp)
+                }
+            }
+
+            // Saved Albums
+            if (uiState.savedAlbums.isNotEmpty()) {
+                item(key = "lib_saved_albums_hdr") {
+                    Spacer(Modifier.height(18.dp))
+                    ClassicalSectionHeading(title = "Saved Albums", showChevron = false)
+                }
+                items(uiState.savedAlbums, key = { "salb_${it.id}" }) { rec ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .classicalRowPress { onNavigate(ClassicalRoute.RecordingDetail(rec.id)) }
+                            .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ClassicalArtwork(rec.artwork, modifier = Modifier.size(48.dp), shape = RoundedCornerShape(6.dp), monogramSizeSp = 15)
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(rec.title, style = typo.callout, color = colors.labelPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("${rec.artists} · ${rec.year}", style = typo.footnote, color = colors.labelSecondary, maxLines = 1)
+                        }
+                        Icon(painterResource(R.drawable.ic_chevron_small), contentDescription = null, tint = colors.labelTertiary)
+                    }
+                    ClassicalDivider(startIndent = 76.dp)
                 }
             }
 

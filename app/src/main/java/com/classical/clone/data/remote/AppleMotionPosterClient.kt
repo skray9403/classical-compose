@@ -43,6 +43,7 @@ object AppleMotionPosterClient {
 
     private val cache = ConcurrentHashMap<String, MotionPosterResult>()
     private val songIdCache = ConcurrentHashMap<String, String>()
+    private val artistPortraitCache = ConcurrentHashMap<String, String>()
     private val tokenLock = Any()
     private val rejectedTokens = mutableSetOf<String>()
 
@@ -139,6 +140,60 @@ object AppleMotionPosterClient {
 
         songIdCache[key] = found
         found.ifBlank { null }
+    }
+
+
+    /**
+     * Fetches the real Apple Music editorial artist portrait (1000x1000bb.jpg) via amp-api
+     * using the cached anonymous web player JWT. Falls back cleanly to null on any error.
+     */
+    suspend fun fetchArtistPortrait(
+        artistId: String? = null,
+        artistName: String = "",
+    ): String? = withContext(Dispatchers.IO) {
+        val numericId = artistId?.removePrefix("am_artist_")?.takeIf { it.isNotBlank() && it.all(Char::isDigit) }
+        val key = numericId ?: artistName.trim().lowercase(Locale.ROOT)
+        if (key.isBlank()) return@withContext null
+        artistPortraitCache[key]?.let { return@withContext it.ifBlank { null } }
+
+        val resolved = runCatching {
+            val bearer = getWebPlayerToken() ?: return@runCatching null
+            val storefront = Locale.getDefault().country.lowercase(Locale.ROOT)
+                .takeIf { it.length == 2 } ?: "us"
+            val rawUrl = if (numericId != null) {
+                val url = "$AMP_BASE/$storefront/artists/$numericId"
+                val body = ampGet(url, bearer) ?: return@runCatching null
+                JSONObject(body)
+                    .optJSONArray("data")
+                    ?.optJSONObject(0)
+                    ?.optJSONObject("attributes")
+                    ?.optJSONObject("artwork")
+                    ?.optString("url", "")
+            } else {
+                val url = "$AMP_BASE/$storefront/search".toHttpUrl().newBuilder()
+                    .addQueryParameter("term", artistName.trim())
+                    .addQueryParameter("types", "artists")
+                    .addQueryParameter("limit", "3")
+                    .build()
+                    .toString()
+                val body = ampGet(url, bearer) ?: return@runCatching null
+                JSONObject(body)
+                    .optJSONObject("results")
+                    ?.optJSONObject("artists")
+                    ?.optJSONArray("data")
+                    ?.optJSONObject(0)
+                    ?.optJSONObject("attributes")
+                    ?.optJSONObject("artwork")
+                    ?.optString("url", "")
+            }
+            rawUrl?.takeIf { it.isNotBlank() }
+                ?.replace("{w}", "1000")
+                ?.replace("{h}", "1000")
+                ?.replace("{f}", "jpg")
+        }.getOrNull().orEmpty()
+
+        artistPortraitCache[key] = resolved
+        resolved.ifBlank { null }
     }
 
     private fun fetchMotionPoster(

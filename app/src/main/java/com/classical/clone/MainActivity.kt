@@ -155,7 +155,7 @@ private fun ClassicalCloneRoot(
         vm.popBack()
     }
 
-    ClassicalTheme(themeMode = uiState.themeMode) {
+    ClassicalTheme(themeMode = uiState.themeMode, fontStyle = uiState.fontStyle) {
         val colors = LocalClassicalColors.current
         val typo = LocalClassicalTypography.current
         val density = LocalDensity.current
@@ -228,6 +228,7 @@ private fun ClassicalCloneRoot(
                             uiState = uiState,
                             onNavigate = vm::navigate,
                             onRequestLocalScan = requestLocalScan,
+                            onPlayTracks = vm::playTracks,
                         )
                         RootTab.SEARCH -> SearchScreen(
                             uiState = uiState,
@@ -259,6 +260,8 @@ private fun ClassicalCloneRoot(
                             onPlayTracks = vm::playTracks,
                             onPlayNext = vm.playbackController::playNextInQueue,
                             onToggleFavoriteTrack = vm::toggleFavoriteTrack,
+                            onToggleFollowArtist = vm::toggleFollowArtist,
+                            onSetArtistPageStyle = vm::setArtistPageStyle,
                             onShowEditorial = vm::showEditorialSheet,
                             onMessage = vm::showMessage,
                         )
@@ -351,6 +354,8 @@ private fun ClassicalCloneRoot(
                         onRequestLocalScan = requestLocalScan,
                         onSetAnimatedArt = vm::setAnimatedArt,
                         onSetThemeMode = vm::setThemeMode,
+                        onSetFontStyle = vm::setFontStyle,
+                        onSetArtistPageStyle = vm::setArtistPageStyle,
                     )
                 }
                 ClassicalRoute.AudioQualitySettings -> {

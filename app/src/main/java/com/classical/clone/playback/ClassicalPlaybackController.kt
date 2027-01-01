@@ -60,6 +60,7 @@ class ClassicalPlaybackController(
     private val dao: ClassicalDao,
     private val appleClient: AppleMusicMetadataClient,
     private val isLosslessEnabled: () -> Boolean = { true },
+    private val offlineFileResolver: (String) -> java.io.File? = { null },
 ) {
     companion object {
         private const val TAG = "ClassicalPlayback"
@@ -525,6 +526,23 @@ class ClassicalPlaybackController(
                 return@launch
             }
             if (gen != loadGeneration || _state.value.currentTrack?.id != track.id) return@launch
+
+            val offlineFile = withContext(Dispatchers.IO) {
+                offlineFileResolver(track.id)?.takeIf { it.exists() && it.length() > 4_096L }
+            }
+            if (offlineFile != null) {
+                val isFlac = offlineFile.extension.equals("flac", ignoreCase = true)
+                val bundle = StreamBundle(
+                    uri = Uri.fromFile(offlineFile),
+                    codec = if (isFlac) "FLAC · Offline" else "Offline Audio",
+                    bitrate = if (isFlac) 1411 else 160,
+                    sampleRate = if (isFlac) 44100 else 48000,
+                    lossless = isFlac,
+                    source = "Offline Download",
+                )
+                startPlayback(mc, track, track.youtubeVideoId, bundle)
+                return@launch
+            }
 
             if (!track.audioUri.isNullOrBlank()) {
                 val bundle = StreamBundle(Uri.parse(track.audioUri), "Local", 0, 48000, true, "Local Library")
