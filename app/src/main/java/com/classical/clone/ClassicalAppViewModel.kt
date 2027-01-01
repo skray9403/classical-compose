@@ -252,8 +252,10 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
                     composerName = a.artistName,
                     composerShort = a.artistName.uppercase().take(18),
                     title = a.title,
+                    catalogNumber = "",
                     artists = a.artistName,
                     year = a.year,
+                    recordLabel = "Apple Music",
                     artwork = ArtworkPalette(
                         primary = Color(0xFF282830),
                         secondary = Color(0xFF42424E),
@@ -297,7 +299,9 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
             id = syntheticId,
             name = clean,
             shortName = clean.uppercase().take(18),
+            role = "Artist",
             eraYears = "Artist",
+            period = "Artist",
             bio = "Explore top songs and albums by $clean.",
             artwork = ArtworkPalette(
                 primary = Color(0xFF282830),
@@ -580,7 +584,9 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
                     id = "am_artist_${a.id}",
                     name = a.name,
                     shortName = a.name.uppercase().take(18),
+                    role = "Artist",
                     eraYears = a.genre,
+                    period = a.genre,
                     bio = "Explore top songs and albums by ${a.name}.",
                     artwork = ArtworkPalette(
                         primary = Color(0xFF282830),
@@ -600,8 +606,10 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
                     composerName = a.artistName,
                     composerShort = a.artistName.uppercase().take(18),
                     title = a.title,
+                    catalogNumber = "",
                     artists = a.artistName,
                     year = a.year,
+                    recordLabel = "Apple Music",
                     artwork = ArtworkPalette(
                         primary = Color(0xFF282830),
                         secondary = Color(0xFF42424E),
