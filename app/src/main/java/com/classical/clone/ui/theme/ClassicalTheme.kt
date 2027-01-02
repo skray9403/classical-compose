@@ -219,7 +219,7 @@ object ClassicalDimens {
     val PlayerSideMargin = 24.dp
     val PlayerMetaSideMargin = 32.dp
     val MiniPlayerHeight = 64.dp
-    val BottomBarHeight = 80.dp
+    val BottomBarHeight = 64.dp
     val ListItemHeight = 66.dp
     val LibraryRowHeight = 44.dp
     val ShelfCardWidth = 170.dp

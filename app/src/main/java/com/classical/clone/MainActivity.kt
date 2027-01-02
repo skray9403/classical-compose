@@ -38,6 +38,12 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.SnackbarHost
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Surface
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -668,7 +674,9 @@ private fun ClassicalCloneRoot(
 
             if (!hideChrome) {
                 val navBarSlidePx = with(density) { 120.dp.toPx() }
-                Column(
+                Surface(
+                    color = colors.navBarBackground,
+                    tonalElevation = 0.dp,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
@@ -676,59 +684,95 @@ private fun ClassicalCloneRoot(
                             // Matches Apple video (1000150148.mp4 1.12s-1.38s & 4.62s-4.75s): enters in bottom third
                             val navT = ((expandFractionProvider() - 0.04f) / 0.32f).coerceIn(0f, 1f)
                             translationY = navT * navBarSlidePx
-                        }
-                        .background(colors.navBarBackground)
-                        .navigationBarsPadding(),
+                        },
                 ) {
-                    ClassicalDivider(startIndent = 0.dp)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(ClassicalDimens.BottomBarHeight),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        val navHaptic = LocalHapticFeedback.current
-                        RootTab.entries.forEach { tab ->
-                            val selected = uiState.activeTab == tab
-                            val tint by animateColorAsState(
-                                targetValue = if (selected) colors.systemBlue else colors.labelSecondary,
-                                animationSpec = tween(160),
-                                label = "navTabTint",
-                            )
-                            val iconRes = when (tab) {
-                                RootTab.HOME -> R.drawable.ic_tab_home
-                                RootTab.LIBRARY -> R.drawable.ic_tab_library
-                                RootTab.SEARCH -> R.drawable.ic_tab_search
-                            }
-                            val interactionSource = remember { MutableInteractionSource() }
-                            val isPressed by interactionSource.collectIsPressedAsState()
-                            val tabScale by animateFloatAsState(
-                                targetValue = if (isPressed) 0.92f else 1f,
-                                animationSpec = ClassicalMotion.crispSpring(),
-                                label = "navTabScale",
-                            )
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(ClassicalDimens.BottomBarHeight)
-                                    .graphicsLayer {
-                                        scaleX = tabScale
-                                        scaleY = tabScale
+                    Column(modifier = Modifier.navigationBarsPadding()) {
+                        ClassicalDivider(startIndent = 0.dp)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(ClassicalDimens.BottomBarHeight)
+                                .selectableGroup(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            val navHaptic = LocalHapticFeedback.current
+                            RootTab.entries.forEach { tab ->
+                                val selected = uiState.activeTab == tab
+                                val tint by animateColorAsState(
+                                    targetValue = if (selected) colors.systemBlue else colors.labelSecondary,
+                                    animationSpec = tween(160),
+                                    label = "navTabTint",
+                                )
+                                val pillProgress by animateFloatAsState(
+                                    targetValue = if (selected) 1f else 0f,
+                                    animationSpec = ClassicalMotion.crispSpring(),
+                                    label = "navPillProgress",
+                                )
+                                val iconRes = when (tab) {
+                                    RootTab.HOME -> R.drawable.ic_tab_home
+                                    RootTab.LIBRARY -> R.drawable.ic_tab_library
+                                    RootTab.SEARCH -> R.drawable.ic_tab_search
+                                }
+                                val interactionSource = remember { MutableInteractionSource() }
+                                val isPressed by interactionSource.collectIsPressedAsState()
+                                val tabScale by animateFloatAsState(
+                                    targetValue = if (isPressed) 0.93f else 1f,
+                                    animationSpec = ClassicalMotion.crispSpring(),
+                                    label = "navTabScale",
+                                )
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(ClassicalDimens.BottomBarHeight)
+                                        .graphicsLayer {
+                                            scaleX = tabScale
+                                            scaleY = tabScale
+                                        }
+                                        .selectable(
+                                            selected = selected,
+                                            interactionSource = interactionSource,
+                                            indication = null,
+                                            role = Role.Tab,
+                                            onClick = {
+                                                if (!selected) navHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                vm.selectTab(tab)
+                                            },
+                                        ),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center,
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(width = 56.dp, height = 30.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .graphicsLayer {
+                                                    scaleX = 0.65f + 0.35f * pillProgress
+                                                    alpha = pillProgress
+                                                }
+                                                .clip(CircleShape)
+                                                .background(colors.systemBlue.copy(alpha = 0.16f)),
+                                        )
+                                        Icon(
+                                            painter = painterResource(iconRes),
+                                            contentDescription = null,
+                                            tint = tint,
+                                            modifier = Modifier.size(24.dp),
+                                        )
                                     }
-                                    .clickable(
-                                        interactionSource = interactionSource,
-                                        indication = null,
-                                        onClick = {
-                                            if (!selected) navHaptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            vm.selectTab(tab)
-                                        },
-                                    ),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center,
-                            ) {
-                                Icon(painterResource(iconRes), contentDescription = tab.label, tint = tint, modifier = Modifier.size(28.dp))
-                                Spacer(Modifier.height(4.dp))
-                                Text(tab.label, style = typo.caption2, color = tint)
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        text = tab.label,
+                                        style = typo.caption2.copy(
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                        ),
+                                        color = tint,
+                                        maxLines = 1,
+                                    )
+                                }
                             }
                         }
                     }
@@ -739,7 +783,7 @@ private fun ClassicalCloneRoot(
                 hostState = snackbarHostState,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = 152.dp),
+                    .padding(bottom = 136.dp),
             )
         }
 

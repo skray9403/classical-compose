@@ -34,6 +34,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -349,36 +351,35 @@ fun SearchScreen(
                 ) {
                     items(SearchResultFilter.entries, key = { it.name }) { filter ->
                         val selected = activeFilter == filter
-                        Box(
-                            modifier = Modifier
-                                .heightIn(min = 36.dp)
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(
-                                    if (selected) colors.labelPrimary else colors.surfaceElevated,
+                        FilterChip(
+                            selected = selected,
+                            onClick = {
+                                onFilterChange(filter)
+                                scope.launch { listState.scrollToItem(0) }
+                            },
+                            label = {
+                                Text(
+                                    text = filter.label,
+                                    style = typo.footnote.copy(fontWeight = FontWeight.SemiBold),
+                                    maxLines = 1,
                                 )
-                                .border(
-                                    width = 1.dp,
-                                    color = if (selected) colors.labelPrimary else colors.labelTertiary.copy(alpha = 0.28f),
-                                    shape = RoundedCornerShape(18.dp),
-                                )
-                                .selectable(
-                                    selected = selected,
-                                    role = Role.Tab,
-                                    onClick = {
-                                        onFilterChange(filter)
-                                        scope.launch { listState.scrollToItem(0) }
-                                    },
-                                )
-                                .padding(horizontal = 14.dp, vertical = 7.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = filter.label,
-                                style = typo.footnote.copy(fontWeight = FontWeight.SemiBold),
-                                color = if (selected) colors.background else colors.labelPrimary,
-                                maxLines = 1,
-                            )
-                        }
+                            },
+                            shape = RoundedCornerShape(18.dp),
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = colors.surfaceElevated,
+                                labelColor = colors.labelPrimary,
+                                selectedContainerColor = colors.labelPrimary,
+                                selectedLabelColor = colors.background,
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = selected,
+                                borderColor = colors.labelTertiary.copy(alpha = 0.28f),
+                                selectedBorderColor = colors.labelPrimary,
+                                borderWidth = 1.dp,
+                                selectedBorderWidth = 1.dp,
+                            ),
+                        )
                     }
                 }
             }
