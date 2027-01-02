@@ -234,7 +234,7 @@ fun SearchScreen(
                 Row(
                     modifier = Modifier
                         .weight(1f)
-                        .height(44.dp)
+                        .height(styleTokens.searchBarHeight)
                         .clip(RoundedCornerShape(styleTokens.searchBarCornerRadius))
                         .background(styleTokens.searchBarContainerColor)
                         .then(

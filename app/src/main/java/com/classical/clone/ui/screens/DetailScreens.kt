@@ -98,7 +98,11 @@ import com.classical.clone.data.Work
 import com.classical.clone.ui.components.AudioTraitsInlineRow
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import com.classical.clone.ui.theme.isFullPageDetailSurface
 import com.classical.clone.data.remote.AppleMotionPosterClient
 import com.classical.clone.ui.components.ClassicalArtwork
 import com.classical.clone.ui.components.MotionPosterVideo
@@ -133,6 +137,7 @@ fun ComposerDetailScreen(
     onSetScrollTopBarMode: (ScrollTopBarMode) -> Unit = {},
     onShowEditorial: (String, String) -> Unit,
     onMessage: (String) -> Unit = {},
+    onDetailChromeColorChange: (Color?) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     if (uiState.artistPageStyle == ArtistPageStyle.APPLE_MUSIC) {
@@ -152,6 +157,7 @@ fun ComposerDetailScreen(
             onSetScrollTopBarMode = onSetScrollTopBarMode,
             onShowEditorial = onShowEditorial,
             onMessage = onMessage,
+            onDetailChromeColorChange = onDetailChromeColorChange,
             modifier = modifier,
         )
     } else {
@@ -192,10 +198,17 @@ private fun AppleMusicArtistDetailScreen(
     onSetScrollTopBarMode: (ScrollTopBarMode) -> Unit = {},
     onShowEditorial: (String, String) -> Unit,
     onMessage: (String) -> Unit,
+    onDetailChromeColorChange: (Color?) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalClassicalColors.current
     val typo = LocalClassicalTypography.current
+    val detailStyleTokens = LocalClassicalStyleTokens.current
+    val useImmersiveFullPage = isFullPageDetailSurface(uiState.detailPageSurface, detailStyleTokens.designStyle)
+    val bodyIsLight = !useImmersiveFullPage && !colors.isDark
+    val bodyCanvas = if (bodyIsLight) detailStyleTokens.pageCanvas else AppleMusicTokens.PageCanvasDark
+    val bodyPrimaryText = if (bodyIsLight) colors.labelPrimary else Color.White
+    val bodySecondaryText = if (bodyIsLight) colors.labelSecondary else Color.White.copy(alpha = 0.65f)
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
 
@@ -231,6 +244,13 @@ private fun AppleMusicArtistDetailScreen(
     }
     val artistHeroPalette = rememberExtractedBackdropPalette(composer.artwork)
     val artistWarmTint = artistHeroPalette.dominantDeep
+    val artistChromeTint = if (!bodyIsLight) lerp(artistWarmTint, AppleMusicTokens.PageCanvasDark, 0.50f) else null
+    LaunchedEffect(artistChromeTint) {
+        onDetailChromeColorChange(artistChromeTint)
+    }
+    DisposableEffect(Unit) {
+        onDispose { onDetailChromeColorChange(null) }
+    }
 
     val overscrollConnection = remember(listState, maxOverscrollPx) {
         object : NestedScrollConnection {
@@ -338,7 +358,7 @@ private fun AppleMusicArtistDetailScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(AppleMusicTokens.PageCanvasDark)
+            .background(bodyCanvas)
             .nestedScroll(overscrollConnection),
     ) {
         // Full-bleed elastic portrait backdrop: stretches on pull-down & hold, darkens & fades smoothly on scroll (ZERO blur!)
@@ -385,7 +405,7 @@ private fun AppleMusicArtistDetailScreen(
                 }
             }
             val blendedCanvasTint = lerp(artistWarmTint, AppleMusicTokens.PageCanvasDark, 0.55f)
-            // Seamless Apple Music warm-to-charcoal fade so hero melts into the canvas with zero cut-off
+            // Seamless hero dissolve into either dark immersive canvas or Light Hero-to-Surface body
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -394,17 +414,17 @@ private fun AppleMusicArtistDetailScreen(
                             0.00f to Color.Black.copy(alpha = 0.20f),
                             0.36f to Color.Transparent,
                             0.62f to blendedCanvasTint.copy(alpha = 0.56f),
-                            0.84f to blendedCanvasTint.copy(alpha = 0.92f),
-                            1.00f to AppleMusicTokens.PageCanvasDark,
+                            0.86f to blendedCanvasTint.copy(alpha = 0.92f),
+                            1.00f to bodyCanvas,
                         ),
                     ),
             )
-            // Progressive darken veil as user scrolls up
+            // Progressive fade veil as user scrolls up
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer { alpha = (collapseProgress * 0.94f).coerceIn(0f, 0.96f) }
-                    .background(AppleMusicTokens.PageCanvasDark),
+                    .background(bodyCanvas),
             )
         }
 
@@ -497,7 +517,7 @@ private fun AppleMusicArtistDetailScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp),
-                        useDarkSurface = true,
+                        useDarkSurface = !bodyIsLight,
                         onClick = { onNavigate(ClassicalRoute.RecordingDetail(latestRelease.id)) },
                     ) {
                     Row(
@@ -518,13 +538,13 @@ private fun AppleMusicArtistDetailScreen(
                             Text(
                                 text = enrichedLatest.releaseDateLabel.ifBlank { enrichedLatest.year.toString() },
                                 style = typo.caption2Bold,
-                                color = colors.labelSecondary,
+                                color = bodySecondaryText,
                             )
                             Spacer(Modifier.height(2.dp))
                             Text(
                                 text = latestRelease.title,
                                 style = typo.callout.copy(fontWeight = FontWeight.SemiBold),
-                                color = Color.White,
+                                color = bodyPrimaryText,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -537,20 +557,20 @@ private fun AppleMusicArtistDetailScreen(
                                     else -> "Latest Release"
                                 },
                                 style = typo.footnote,
-                                color = colors.labelSecondary,
+                                color = bodySecondaryText,
                                 maxLines = 1,
                             )
                         }
                         Spacer(Modifier.width(10.dp))
                         AppleArtistCircleButton(
                             size = 36.dp,
-                            containerColor = Color(0xFF26262B),
+                            containerColor = if (bodyIsLight) detailStyleTokens.actionCircleBg else Color(0xFF26262B),
                             onClick = { onNavigate(ClassicalRoute.RecordingDetail(latestRelease.id)) },
                         ) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_add),
                                 contentDescription = "Open Release",
-                                tint = Color.White,
+                                tint = bodyPrimaryText,
                                 modifier = Modifier.size(18.dp),
                             )
                         }
@@ -593,7 +613,7 @@ private fun AppleMusicArtistDetailScreen(
                         Text(
                             text = "Top Songs",
                             style = typo.title2.copy(fontWeight = FontWeight.Bold),
-                            color = Color.White,
+                            color = bodyPrimaryText,
                         )
                         Spacer(Modifier.width(4.dp))
                         Icon(
@@ -633,7 +653,7 @@ private fun AppleMusicArtistDetailScreen(
                             Text(
                                 text = track.title,
                                 style = typo.callout,
-                                color = if (isActive) colors.accentPink else Color.White,
+                                color = if (isActive) colors.accentPink else bodyPrimaryText,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -641,7 +661,7 @@ private fun AppleMusicArtistDetailScreen(
                             Text(
                                 text = track.workTitle.ifBlank { track.artists },
                                 style = typo.footnote,
-                                color = colors.labelSecondary,
+                                color = bodySecondaryText,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -684,7 +704,7 @@ private fun AppleMusicArtistDetailScreen(
                     Text(
                         text = "Essential Albums",
                         style = typo.title2.copy(fontWeight = FontWeight.Bold),
-                        color = Color.White,
+                        color = bodyPrimaryText,
                         modifier = Modifier.padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 8.dp),
                     )
                 }
@@ -707,7 +727,7 @@ private fun AppleMusicArtistDetailScreen(
                             Text(
                                 text = rec.title,
                                 style = typo.callout.copy(fontWeight = FontWeight.Medium),
-                                color = Color.White,
+                                color = bodyPrimaryText,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -715,7 +735,7 @@ private fun AppleMusicArtistDetailScreen(
                             Text(
                                 text = "${rec.year}",
                                 style = typo.footnote,
-                                color = colors.labelSecondary,
+                                color = bodySecondaryText,
                             )
                         }
                         Icon(
@@ -737,7 +757,7 @@ private fun AppleMusicArtistDetailScreen(
         val shareButtonAlpha = (1f - effectivePinnedAlpha * 1.4f).coerceIn(0f, 1f)
         val artistTopBarBgColor = when (uiState.scrollTopBarMode) {
             ScrollTopBarMode.FLOATING_ONLY -> Color.Transparent
-            ScrollTopBarMode.SOLID_BAR -> if (collapseProgress >= 0.72f) AppleMusicTokens.TopBarSolidBg else Color.Transparent
+            ScrollTopBarMode.SOLID_BAR -> if (collapseProgress >= 0.72f) bodyCanvas else Color.Transparent
             ScrollTopBarMode.PINNED_CONTROLS -> if (collapseProgress >= 0.72f) AppleMusicTokens.TopBarSolidBg else Color.Transparent
         }
         if (collapseProgress > 0.25f && uiState.scrollTopBarMode == ScrollTopBarMode.FLOATING_ONLY) {
@@ -1417,6 +1437,7 @@ fun RecordingDetailScreen(
     onSetAlbumPageStyle: (AlbumPageStyle) -> Unit = {},
     onSetScrollTopBarMode: (ScrollTopBarMode) -> Unit = {},
     onMessage: (String) -> Unit,
+    onDetailChromeColorChange: (Color?) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     if (uiState.albumPageStyle == AlbumPageStyle.APPLE_MUSIC) {
@@ -1438,6 +1459,7 @@ fun RecordingDetailScreen(
             onSetAlbumPageStyle = onSetAlbumPageStyle,
             onSetScrollTopBarMode = onSetScrollTopBarMode,
             onMessage = onMessage,
+            onDetailChromeColorChange = onDetailChromeColorChange,
             modifier = modifier,
         )
     } else {
@@ -1518,10 +1540,18 @@ private fun AppleMusicAlbumDetailScreen(
     onSetAlbumPageStyle: (AlbumPageStyle) -> Unit,
     onSetScrollTopBarMode: (ScrollTopBarMode) -> Unit,
     onMessage: (String) -> Unit,
+    onDetailChromeColorChange: (Color?) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalClassicalColors.current
     val typo = LocalClassicalTypography.current
+    val albumPageStyleTokens = LocalClassicalStyleTokens.current
+    val useImmersiveFullPage = isFullPageDetailSurface(uiState.detailPageSurface, albumPageStyleTokens.designStyle)
+    val bodyIsLight = !useImmersiveFullPage && !colors.isDark
+    val bodyPrimaryText = if (bodyIsLight) colors.labelPrimary else Color.White
+    val bodySecondaryText = if (bodyIsLight) colors.labelSecondary else Color.White.copy(alpha = 0.58f)
+    val bodyNumberText = if (bodyIsLight) colors.labelSecondary else Color.White.copy(alpha = 0.50f)
+    val bodyDividerColor = if (bodyIsLight) colors.divider.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.12f)
     val inLibrary = uiState.libraryRecordingIds.contains(recording.id)
     var showTopMore by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
@@ -1559,6 +1589,13 @@ private fun AppleMusicAlbumDetailScreen(
         if (!canonical.isNullOrBlank()) recording.artwork.copy(uri = canonical) else recording.artwork
     }
     val extracted = rememberExtractedBackdropPalette(effectiveAlbumArt)
+    val albumChromeTint = if (!bodyIsLight) lerp(extracted.scrimBottom, Color.Black, 0.28f) else null
+    LaunchedEffect(albumChromeTint) {
+        onDetailChromeColorChange(albumChromeTint)
+    }
+    DisposableEffect(Unit) {
+        onDispose { onDetailChromeColorChange(null) }
+    }
     val coverPastPx = with(density) { (AppleMusicTokens.AlbumHeaderTopPadding + posterSize + 36.dp).toPx() }
     val actionRowPastPx = with(density) { (AppleMusicTokens.AlbumHeaderTopPadding + posterSize + 185.dp).toPx() }
 
@@ -1600,20 +1637,26 @@ private fun AppleMusicAlbumDetailScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(
-                if (useFullBleedAlbumMotion) {
-                    // 1:1 Apple Music tinted deep album canvas below motion hero (zero horizontal cutoff seam)
-                    Brush.verticalGradient(
-                        0.00f to extracted.scrimBottom,
-                        0.68f to extracted.scrimBottom,
-                        1.00f to lerp(extracted.scrimBottom, Color.Black, 0.32f),
-                    )
+            .then(
+                if (bodyIsLight) {
+                    Modifier.background(albumPageStyleTokens.pageCanvas)
                 } else {
-                    Brush.verticalGradient(
-                        0.00f to extracted.dominantDeep,
-                        0.46f to extracted.scrimBottom,
-                        0.78f to Color(0xFF0A0A0C),
-                        1.00f to Color.Black,
+                    Modifier.background(
+                        if (useFullBleedAlbumMotion) {
+                            // 1:1 Apple Music tinted deep album canvas below motion hero (zero horizontal cutoff seam)
+                            Brush.verticalGradient(
+                                0.00f to extracted.scrimBottom,
+                                0.68f to extracted.scrimBottom,
+                                1.00f to lerp(extracted.scrimBottom, Color.Black, 0.32f),
+                            )
+                        } else {
+                            Brush.verticalGradient(
+                                0.00f to extracted.dominantDeep,
+                                0.46f to extracted.scrimBottom,
+                                0.78f to Color(0xFF0A0A0C),
+                                1.00f to Color.Black,
+                            )
+                        },
                     )
                 },
             ),
@@ -1686,6 +1729,19 @@ private fun AppleMusicAlbumDetailScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .then(
+                            if (bodyIsLight) {
+                                Modifier.background(
+                                    Brush.verticalGradient(
+                                        0.00f to extracted.dominantDeep,
+                                        0.78f to extracted.scrimBottom,
+                                        1.00f to extracted.scrimBottom,
+                                    ),
+                                )
+                            } else {
+                                Modifier
+                            },
+                        )
                         .statusBarsPadding()
                         .padding(
                             top = if (useFullBleedAlbumMotion) (albumMotionHeroHeightDp * 0.64f) else AppleMusicTokens.AlbumHeaderTopPadding,
@@ -1804,30 +1860,56 @@ private fun AppleMusicAlbumDetailScreen(
                                 modifier = Modifier.size(20.dp),
                             )
                         }
-                        Box(
-                            modifier = Modifier
-                                .width(164.dp)
-                                .height(46.dp)
-                                .clip(RoundedCornerShape(albumStyleTokens.albumPlayButtonCornerRadius))
-                                .background(albumStyleTokens.albumPlayButtonBg)
-                                .classicalPressScale(targetScale = 0.95f, haptic = true, onClick = { onPlayTrackIndex(0) }),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        if (albumStyleTokens.designStyle == AppDesignStyle.APPLE_MUSIC_M3_EXPRESSIVE) {
+                            FilledTonalButton(
+                                onClick = { onPlayTrackIndex(0) },
+                                modifier = Modifier
+                                    .width(164.dp)
+                                    .height(46.dp),
+                                shape = RoundedCornerShape(albumStyleTokens.albumPlayButtonCornerRadius),
+                                colors = ButtonDefaults.filledTonalButtonColors(
+                                    containerColor = albumStyleTokens.albumPlayButtonBg,
+                                    contentColor = albumStyleTokens.albumPlayButtonContentColor,
+                                ),
+                                contentPadding = PaddingValues(horizontal = 20.dp),
                             ) {
                                 Icon(
                                     painter = painterResource(R.drawable.ic_play),
                                     contentDescription = "Play",
-                                    tint = albumStyleTokens.albumPlayButtonContentColor,
                                     modifier = Modifier.size(18.dp),
                                 )
+                                Spacer(Modifier.width(8.dp))
                                 Text(
                                     text = "Play",
                                     style = typo.headlineBold.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold),
-                                    color = albumStyleTokens.albumPlayButtonContentColor,
                                 )
+                            }
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .width(164.dp)
+                                    .height(46.dp)
+                                    .clip(RoundedCornerShape(albumStyleTokens.albumPlayButtonCornerRadius))
+                                    .background(albumStyleTokens.albumPlayButtonBg)
+                                    .classicalPressScale(targetScale = 0.95f, haptic = true, onClick = { onPlayTrackIndex(0) }),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_play),
+                                        contentDescription = "Play",
+                                        tint = albumStyleTokens.albumPlayButtonContentColor,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Text(
+                                        text = "Play",
+                                        style = typo.headlineBold.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold),
+                                        color = albumStyleTokens.albumPlayButtonContentColor,
+                                    )
+                                }
                             }
                         }
                         AppleArtistCircleButton(
@@ -1937,7 +2019,7 @@ private fun AppleMusicAlbumDetailScreen(
                     Text(
                         text = "Disc ${track.discNumber}",
                         style = typo.headlineBold.copy(fontSize = 17.sp, fontWeight = FontWeight.Bold),
-                        color = Color.White,
+                        color = bodyPrimaryText,
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(
@@ -1991,7 +2073,7 @@ private fun AppleMusicAlbumDetailScreen(
                             Text(
                                 text = "$displayNumber",
                                 style = typo.subhead.copy(fontSize = 15.sp),
-                                color = Color.White.copy(alpha = 0.50f),
+                                color = bodyNumberText,
                             )
                         }
                     }
@@ -2000,7 +2082,7 @@ private fun AppleMusicAlbumDetailScreen(
                             text = trackTitleAnnotated,
                             inlineContent = if (track.isExplicit) trackExplicitInline else emptyMap(),
                             style = typo.callout.copy(fontSize = 16.sp, fontWeight = FontWeight.Normal),
-                            color = if (isActive) colors.accentPink else Color.White,
+                            color = if (isActive) colors.accentPink else bodyPrimaryText,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -2009,7 +2091,7 @@ private fun AppleMusicAlbumDetailScreen(
                             Text(
                                 text = track.artists,
                                 style = typo.footnote.copy(fontSize = 13.sp),
-                                color = Color.White.copy(alpha = 0.58f),
+                                color = bodySecondaryText,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -2020,7 +2102,7 @@ private fun AppleMusicAlbumDetailScreen(
                             Icon(
                                 painter = painterResource(R.drawable.ic_more),
                                 contentDescription = "Track options",
-                                tint = Color.White.copy(alpha = 0.62f),
+                                tint = bodySecondaryText,
                                 modifier = Modifier.size(18.dp),
                             )
                         }
@@ -2046,7 +2128,7 @@ private fun AppleMusicAlbumDetailScreen(
                 HorizontalDivider(
                     modifier = Modifier.padding(start = 46.dp, end = 20.dp),
                     thickness = 0.5.dp,
-                    color = Color.White.copy(alpha = 0.12f),
+                    color = bodyDividerColor,
                 )
             }
 
@@ -2061,14 +2143,14 @@ private fun AppleMusicAlbumDetailScreen(
                             Icon(
                                 painter = painterResource(R.drawable.ic_audio_trait_apple_digital_master),
                                 contentDescription = "Apple Digital Master",
-                                tint = Color.White.copy(alpha = 0.62f),
+                                tint = bodySecondaryText,
                                 modifier = Modifier.size(16.dp),
                             )
                             Spacer(Modifier.width(6.dp))
                             Text(
                                 text = "Apple Digital Master",
                                 style = typo.footnote.copy(fontSize = 14.sp),
-                                color = Color.White.copy(alpha = 0.62f),
+                                color = bodySecondaryText,
                             )
                         }
                         Spacer(Modifier.height(14.dp))
@@ -2079,17 +2161,17 @@ private fun AppleMusicAlbumDetailScreen(
                         Text(
                             text = recording.releaseDateLabel.ifBlank { "${recording.year}" },
                             style = typo.footnote.copy(fontSize = 13.sp),
-                            color = Color.White.copy(alpha = 0.58f),
+                            color = bodySecondaryText,
                         )
                         Text(
                             text = "${recording.tracks.size} ${if (recording.tracks.size == 1) "song" else "songs"}, $totalMinutes ${if (totalMinutes == 1L) "minute" else "minutes"}",
                             style = typo.footnote.copy(fontSize = 13.sp),
-                            color = Color.White.copy(alpha = 0.58f),
+                            color = bodySecondaryText,
                         )
                         Text(
                             text = copyrightLine,
                             style = typo.footnote.copy(fontSize = 13.sp),
-                            color = Color.White.copy(alpha = 0.58f),
+                            color = bodySecondaryText,
                         )
                     }
                 }

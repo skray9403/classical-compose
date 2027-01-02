@@ -23,6 +23,7 @@ import com.classical.clone.data.Recording
 import com.classical.clone.data.AppDesignStyle
 import com.classical.clone.data.AppFontStyle
 import com.classical.clone.data.AlbumPageStyle
+import com.classical.clone.data.DetailPageSurface
 import com.classical.clone.data.PlayerArtworkStyle
 import com.classical.clone.data.ScrollTopBarMode
 import com.classical.clone.data.ArtistPageStyle
@@ -180,6 +181,7 @@ data class AppUiState(
     val fontStyle: AppFontStyle = AppFontStyle.FOLLOW_STYLE,
     val artistPageStyle: ArtistPageStyle = ArtistPageStyle.APPLE_MUSIC,
     val albumPageStyle: AlbumPageStyle = AlbumPageStyle.APPLE_MUSIC,
+    val detailPageSurface: DetailPageSurface = DetailPageSurface.MATCH_STYLE,
     val playerArtworkStyle: PlayerArtworkStyle = PlayerArtworkStyle.FULL_BLEED,
     val scrollTopBarMode: ScrollTopBarMode = ScrollTopBarMode.PINNED_CONTROLS,
     val downloadedTracks: List<MovementTrack> = emptyList(),
@@ -462,6 +464,7 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
                         fontStyle = snap.fontStyle,
                         artistPageStyle = snap.artistPageStyle,
                         albumPageStyle = snap.albumPageStyle,
+                        detailPageSurface = snap.detailPageSurface,
                         playerArtworkStyle = snap.playerArtworkStyle,
                         scrollTopBarMode = snap.scrollTopBarMode,
                         crossfadeSeconds = snap.crossfadeSeconds,
@@ -1422,6 +1425,11 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
     fun setAlbumPageStyle(style: AlbumPageStyle) {
         _uiState.update { it.copy(albumPageStyle = style) }
         viewModelScope.launch { prefs.setAlbumPageStyle(style) }
+    }
+
+    fun setDetailPageSurface(surface: DetailPageSurface) {
+        _uiState.update { it.copy(detailPageSurface = surface) }
+        viewModelScope.launch { prefs.setDetailPageSurface(surface) }
     }
 
     fun setPlayerArtworkStyle(style: PlayerArtworkStyle) {

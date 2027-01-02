@@ -58,6 +58,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -194,16 +195,22 @@ private fun ClassicalCloneRoot(
         val typo = LocalClassicalTypography.current
         val density = LocalDensity.current
         val route = uiState.currentRoute
+        var activeDetailChromeColor by remember { mutableStateOf<Color?>(null) }
+        LaunchedEffect(route) {
+            if (route !is ClassicalRoute.ComposerDetail && route !is ClassicalRoute.RecordingDetail) {
+                activeDetailChromeColor = null
+            }
+        }
         val isDarkOverlayScreen = uiState.isPlayerExpanded ||
             route is ClassicalRoute.ComposerDetail ||
             route is ClassicalRoute.RecordingDetail
-        LaunchedEffect(styleTokens.isLightCanvas, isDarkOverlayScreen, uiState.isPlayerExpanded) {
+        LaunchedEffect(styleTokens.isLightCanvas, isDarkOverlayScreen, uiState.isPlayerExpanded, activeDetailChromeColor) {
             if (!view.isInEditMode) {
                 val window = (view.context as? android.app.Activity)?.window
                 if (window != null) {
                     val controller = WindowCompat.getInsetsController(window, view)
                     controller.isAppearanceLightStatusBars = styleTokens.isLightCanvas && !isDarkOverlayScreen
-                    controller.isAppearanceLightNavigationBars = styleTokens.isLightCanvas && !uiState.isPlayerExpanded
+                    controller.isAppearanceLightNavigationBars = styleTokens.isLightCanvas && !uiState.isPlayerExpanded && activeDetailChromeColor == null
                 }
             }
         }
@@ -216,8 +223,8 @@ private fun ClassicalCloneRoot(
         ) {
             val screenHeightPx = constraints.maxHeight.toFloat().coerceAtLeast(1f)
             val navBarBottomPx = with(density) { WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding().toPx() }
-            val bottomBarPx = with(density) { ClassicalDimens.BottomBarHeight.toPx() }
-            val miniPlayerPx = with(density) { ClassicalDimens.MiniPlayerHeight.toPx() }
+            val bottomBarPx = with(density) { styleTokens.bottomBarHeight.toPx() }
+            val miniPlayerPx = with(density) { styleTokens.miniPlayerHeight.toPx() }
             // Sheet top edge travels strictly 0f (Expanded) <-> collapsedSheetY (exact Mini-Player top edge)
             val collapsedSheetY = (screenHeightPx - navBarBottomPx - bottomBarPx - miniPlayerPx).coerceAtLeast(1f)
             val flingThresholdPx = with(density) { ClassicalMotion.SheetFlingVelocityThreshold.toPx() }
@@ -321,6 +328,7 @@ private fun ClassicalCloneRoot(
                             onSetScrollTopBarMode = vm::setScrollTopBarMode,
                             onShowEditorial = vm::showEditorialSheet,
                             onMessage = vm::showMessage,
+                            onDetailChromeColorChange = { activeDetailChromeColor = it },
                         )
                     }
                 }
@@ -358,6 +366,7 @@ private fun ClassicalCloneRoot(
                             onShowEditorial = vm::showEditorialSheet,
                             onNavigate = vm::navigate,
                             onMessage = vm::showMessage,
+                            onDetailChromeColorChange = { activeDetailChromeColor = it },
                         )
                     }
                 }
@@ -438,6 +447,7 @@ private fun ClassicalCloneRoot(
                         onSetFontStyle = vm::setFontStyle,
                         onSetArtistPageStyle = vm::setArtistPageStyle,
                         onSetAlbumPageStyle = vm::setAlbumPageStyle,
+                        onSetDetailPageSurface = vm::setDetailPageSurface,
                         onSetPlayerArtworkStyle = vm::setPlayerArtworkStyle,
                         onSetScrollTopBarMode = vm::setScrollTopBarMode,
                         onSetCrossfadeSeconds = vm::setCrossfadeSeconds,
@@ -505,13 +515,16 @@ private fun ClassicalCloneRoot(
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .navigationBarsPadding()
-                        .padding(bottom = ClassicalDimens.BottomBarHeight),
+                        .padding(bottom = styleTokens.bottomBarHeight),
                 ) {
                     ClassicalMiniPlayer(
                         playback = playback,
                         onExpand = { vm.openPlayer() },
                         onTogglePlay = vm.playbackController::togglePlayPause,
                         onNext = vm.playbackController::skipNext,
+                        onPrev = vm.playbackController::skipPrevious,
+                        overrideContainerColor = activeDetailChromeColor?.let { lerp(it, Color.White, 0.08f) },
+                        overrideOnDark = activeDetailChromeColor != null,
                         onDragUpDelta = { delta ->
                             isDraggingSheet = true
                             scope.launch {
@@ -702,8 +715,24 @@ private fun ClassicalCloneRoot(
 
             if (!hideChrome) {
                 val navBarSlidePx = with(density) { 120.dp.toPx() }
+                val isDetailTintedNav = activeDetailChromeColor != null
+                val animatedNavBg by animateColorAsState(
+                    targetValue = activeDetailChromeColor ?: styleTokens.navBarContainerColor,
+                    animationSpec = tween(260),
+                    label = "navBarBg",
+                )
+                val navDividerColor = if (isDetailTintedNav) {
+                    Color.White.copy(alpha = 0.10f)
+                } else {
+                    styleTokens.navBarDividerColor
+                }
+                val navPillColor = if (isDetailTintedNav) {
+                    Color.White.copy(alpha = 0.16f)
+                } else {
+                    styleTokens.navBarIndicatorColor
+                }
                 Surface(
-                    color = styleTokens.navBarContainerColor,
+                    color = animatedNavBg,
                     tonalElevation = 0.dp,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
@@ -715,21 +744,23 @@ private fun ClassicalCloneRoot(
                         },
                 ) {
                     Column(modifier = Modifier.navigationBarsPadding()) {
-                        if (styleTokens.navBarDividerColor != Color.Transparent) {
-                            HorizontalDivider(thickness = 0.5.dp, color = styleTokens.navBarDividerColor)
+                        if (navDividerColor != Color.Transparent) {
+                            HorizontalDivider(thickness = 0.5.dp, color = navDividerColor)
                         }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(ClassicalDimens.BottomBarHeight)
+                                .height(styleTokens.bottomBarHeight)
                                 .selectableGroup(),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             val navHaptic = LocalHapticFeedback.current
                             RootTab.entries.forEach { tab ->
                                 val selected = uiState.activeTab == tab
+                                val activeTint = if (isDetailTintedNav) Color.White else styleTokens.navBarActiveContentColor
+                                val inactiveTint = if (isDetailTintedNav) Color.White.copy(alpha = 0.62f) else styleTokens.navBarInactiveContentColor
                                 val tint by animateColorAsState(
-                                    targetValue = if (selected) styleTokens.navBarActiveContentColor else styleTokens.navBarInactiveContentColor,
+                                    targetValue = if (selected) activeTint else inactiveTint,
                                     animationSpec = tween(160),
                                     label = "navTabTint",
                                 )
@@ -785,7 +816,7 @@ private fun ClassicalCloneRoot(
                                                         alpha = pillProgress
                                                     }
                                                     .clip(CircleShape)
-                                                    .background(styleTokens.navBarIndicatorColor),
+                                                    .background(navPillColor),
                                             )
                                         }
                                         Icon(

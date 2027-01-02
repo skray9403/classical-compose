@@ -66,6 +66,8 @@ import com.classical.clone.ui.theme.LocalClassicalColors
 import com.classical.clone.ui.theme.LocalClassicalTypography
 import com.classical.clone.ui.components.ClassicalPressIconButton
 import com.classical.clone.ui.components.classicalRowPress
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import com.classical.clone.data.AppDesignStyle
 import com.classical.clone.ui.components.ClassicalSurfaceCard
@@ -185,7 +187,7 @@ fun LibraryScreen(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(ClassicalDimens.LibraryRowHeight)
+                                        .height(styleTokens.libraryRowHeight)
                                         .classicalRowPress { onNavigate(ClassicalRoute.LibraryCategoryList(category)) }
                                         .padding(horizontal = ClassicalDimens.ScreenSideMargin),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -226,7 +228,7 @@ fun LibraryScreen(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(50.dp)
+                                        .height(styleTokens.libraryRowHeight)
                                         .classicalRowPress { onNavigate(ClassicalRoute.LibraryCategoryList(category)) }
                                         .padding(horizontal = 16.dp),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -263,24 +265,26 @@ fun LibraryScreen(
                     }
                     AppDesignStyle.APPLE_MUSIC_M3_EXPRESSIVE -> {
                         val m3Scheme = MaterialTheme.colorScheme
-                        Column(
+                        Card(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 4.dp)
-                                .clip(RoundedCornerShape(24.dp))
-                                .background(styleTokens.settingsCardColor),
+                                .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 4.dp),
+                            shape = RoundedCornerShape(24.dp),
+                            colors = CardDefaults.cardColors(containerColor = styleTokens.settingsCardColor),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                         ) {
                             categories.forEachIndexed { idx, category ->
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .height(styleTokens.libraryRowHeight)
                                         .classicalRowPress { onNavigate(ClassicalRoute.LibraryCategoryList(category)) }
-                                        .padding(horizontal = 16.dp, vertical = 13.dp),
+                                        .padding(horizontal = 16.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .size(40.dp)
+                                            .size(34.dp)
                                             .clip(CircleShape)
                                             .background(m3Scheme.primaryContainer),
                                         contentAlignment = Alignment.Center,
@@ -289,7 +293,7 @@ fun LibraryScreen(
                                             painter = painterResource(iconResForCategory(category)),
                                             contentDescription = null,
                                             tint = m3Scheme.onPrimaryContainer,
-                                            modifier = Modifier.size(20.dp),
+                                            modifier = Modifier.size(18.dp),
                                         )
                                     }
                                     Spacer(Modifier.width(14.dp))
@@ -308,7 +312,7 @@ fun LibraryScreen(
                                 }
                                 if (idx < categories.lastIndex) {
                                     HorizontalDivider(
-                                        modifier = Modifier.padding(start = 70.dp, end = 16.dp),
+                                        modifier = Modifier.padding(start = 64.dp, end = 16.dp),
                                         thickness = 0.5.dp,
                                         color = styleTokens.settingsDividerColor,
                                     )

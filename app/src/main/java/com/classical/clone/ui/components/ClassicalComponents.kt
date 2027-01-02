@@ -784,11 +784,11 @@ fun SettingsStyleGroup(
         AppDesignStyle.APPLE_MUSIC_M3_EXPRESSIVE -> {
             val shape = RoundedCornerShape(24.dp)
             Column(modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp)) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(shape)
-                        .background(tokens.settingsCardColor),
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = shape,
+                    colors = CardDefaults.cardColors(containerColor = tokens.settingsCardColor),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                     content = content,
                 )
                 if (!footer.isNullOrBlank()) {
@@ -829,7 +829,7 @@ fun SettingsStyleRow(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .defaultMinSize(minHeight = 56.dp)
+                    .defaultMinSize(minHeight = tokens.settingsRowMinHeight)
                     .classicalRowPress(onClick = onClick)
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -853,7 +853,7 @@ fun SettingsStyleRow(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .defaultMinSize(minHeight = 56.dp)
+                        .defaultMinSize(minHeight = tokens.settingsRowMinHeight)
                         .classicalRowPress(onClick = onClick)
                         .padding(horizontal = 16.dp, vertical = 13.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -888,13 +888,13 @@ fun SettingsStyleRow(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable(onClick = onClick)
-                        .defaultMinSize(minHeight = 64.dp)
-                        .padding(horizontal = 16.dp, vertical = 13.dp),
+                        .defaultMinSize(minHeight = tokens.settingsRowMinHeight)
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(40.dp)
+                            .size(36.dp)
                             .clip(CircleShape)
                             .background(badgeBg),
                         contentAlignment = Alignment.Center,

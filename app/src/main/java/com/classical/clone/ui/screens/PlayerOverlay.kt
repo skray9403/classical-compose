@@ -47,6 +47,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -167,6 +168,9 @@ fun ClassicalMiniPlayer(
     onExpand: () -> Unit,
     onTogglePlay: () -> Unit,
     onNext: () -> Unit,
+    onPrev: () -> Unit = {},
+    overrideContainerColor: Color? = null,
+    overrideOnDark: Boolean = false,
     onDragUpDelta: (Float) -> Unit = {},
     onDragUpEnd: (Float) -> Unit = {},
     onDragUpCancel: () -> Unit = {},
@@ -176,41 +180,107 @@ fun ClassicalMiniPlayer(
     val colors = LocalClassicalColors.current
     val typo = LocalClassicalTypography.current
     val styleTokens = LocalClassicalStyleTokens.current
+    val haptic = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val swipeThresholdPx = with(density) { 56.dp.toPx() }
+    var horizontalDragPx by remember { mutableFloatStateOf(0f) }
+    val animatedHorizontalOffset by animateFloatAsState(
+        targetValue = horizontalDragPx,
+        animationSpec = ClassicalMotion.crispSpring(),
+        label = "miniHorizontalSwipe",
+    )
+    val animatedBg by animateColorAsState(
+        targetValue = overrideContainerColor ?: styleTokens.miniPlayerContainerColor,
+        animationSpec = tween(260),
+        label = "miniPlayerBg",
+    )
+    val useLightTextOnTint = overrideContainerColor != null && overrideOnDark
+    val primaryTint by animateColorAsState(
+        targetValue = if (useLightTextOnTint) Color.White else colors.labelPrimary,
+        animationSpec = tween(220),
+        label = "miniPrimaryTint",
+    )
+    val secondaryTint by animateColorAsState(
+        targetValue = if (useLightTextOnTint) Color.White.copy(alpha = 0.72f) else colors.labelSecondary,
+        animationSpec = tween(220),
+        label = "miniSecondaryTint",
+    )
     val miniShape = if (styleTokens.designStyle == AppDesignStyle.APPLE_MUSIC_CLASSICAL) {
         RoundedCornerShape(0.dp)
     } else {
         RoundedCornerShape(topStart = styleTokens.miniPlayerCornerRadius, topEnd = styleTokens.miniPlayerCornerRadius)
     }
+    val currentOnNext by rememberUpdatedState(onNext)
+    val currentOnPrev by rememberUpdatedState(onPrev)
 
     Column(
         modifier = modifier
             .fillMaxWidth()
             .clip(miniShape)
-            .background(styleTokens.miniPlayerContainerColor)
-            .pointerInput(Unit) {
+            .background(animatedBg)
+            .pointerInput(swipeThresholdPx) {
                 val tracker = VelocityTracker()
-                detectVerticalDragGestures(
-                    onDragStart = { tracker.resetTracking() },
-                    onVerticalDrag = { change, dragAmount ->
+                var lockAxis = 0 // 0=undecided, 1=horizontal, 2=vertical
+                var accumX = 0f
+                var accumY = 0f
+                detectDragGestures(
+                    onDragStart = {
+                        tracker.resetTracking()
+                        lockAxis = 0
+                        accumX = 0f
+                        accumY = 0f
+                        horizontalDragPx = 0f
+                    },
+                    onDrag = { change, dragAmount ->
                         tracker.addPosition(change.uptimeMillis, change.position)
-                        onDragUpDelta(dragAmount)
+                        accumX += dragAmount.x
+                        accumY += dragAmount.y
+                        if (lockAxis == 0 && (abs(accumX) > 10f || abs(accumY) > 10f)) {
+                            lockAxis = if (abs(accumX) > abs(accumY) * 1.15f) 1 else 2
+                        }
+                        if (lockAxis == 1) {
+                            change.consume()
+                            horizontalDragPx = (horizontalDragPx + dragAmount.x * 0.55f).coerceIn(-swipeThresholdPx * 1.4f, swipeThresholdPx * 1.4f)
+                        } else if (lockAxis == 2) {
+                            onDragUpDelta(dragAmount.y)
+                        }
                     },
                     onDragEnd = {
-                        val velY = tracker.calculateVelocity().y
-                        onDragUpEnd(velY)
+                        if (lockAxis == 1) {
+                            if (horizontalDragPx <= -swipeThresholdPx) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                currentOnNext()
+                            } else if (horizontalDragPx >= swipeThresholdPx) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                currentOnPrev()
+                            }
+                            horizontalDragPx = 0f
+                        } else if (lockAxis == 2) {
+                            val velY = tracker.calculateVelocity().y
+                            onDragUpEnd(velY)
+                        }
+                        lockAxis = 0
                     },
-                    onDragCancel = { onDragUpCancel() },
+                    onDragCancel = {
+                        if (lockAxis == 2) onDragUpCancel()
+                        horizontalDragPx = 0f
+                        lockAxis = 0
+                    },
                 )
             },
     ) {
-        ClassicalDivider(startIndent = 0.dp)
+        if (!useLightTextOnTint) {
+            ClassicalDivider(startIndent = 0.dp)
+        } else {
+            HorizontalDivider(thickness = 0.5.dp, color = Color.White.copy(alpha = 0.14f))
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(ClassicalDimens.MiniPlayerHeight)
+                .height(styleTokens.miniPlayerHeight)
                 .classicalRowPress(
                     targetScale = 0.985f,
-                    highlightColor = colors.labelPrimary,
+                    highlightColor = primaryTint,
                     haptic = true,
                     onClick = onExpand,
                 )
@@ -231,25 +301,32 @@ fun ClassicalMiniPlayer(
                     track.artwork
                 }
             }
+            val artSize = if (styleTokens.designStyle == AppDesignStyle.APPLE_MUSIC_CLASSICAL) 48.dp else 44.dp
             ClassicalArtwork(
                 palette = miniCanonicalArt,
-                modifier = Modifier.size(48.dp),
+                modifier = Modifier
+                    .size(artSize)
+                    .graphicsLayer { translationX = animatedHorizontalOffset * 0.35f },
                 shape = RoundedCornerShape(6.dp),
                 monogramSizeSp = 15,
             )
             Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .graphicsLayer { translationX = animatedHorizontalOffset },
+            ) {
                 Text(
                     text = track.title,
                     style = typo.subhead,
-                    color = colors.labelPrimary,
+                    color = primaryTint,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = track.artists.ifBlank { track.composerName },
                     style = typo.footnote,
-                    color = colors.labelSecondary,
+                    color = secondaryTint,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -266,7 +343,7 @@ fun ClassicalMiniPlayer(
                     Icon(
                         painter = painterResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play),
                         contentDescription = if (playing) "Pause" else "Play",
-                        tint = colors.labelPrimary,
+                        tint = primaryTint,
                         modifier = Modifier.size(28.dp),
                     )
                 }
@@ -275,7 +352,7 @@ fun ClassicalMiniPlayer(
                 Icon(
                     painter = painterResource(R.drawable.ic_forward_small),
                     contentDescription = "Next track",
-                    tint = colors.labelPrimary,
+                    tint = primaryTint,
                     modifier = Modifier.size(28.dp),
                 )
             }

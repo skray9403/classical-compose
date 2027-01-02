@@ -30,6 +30,7 @@ import com.classical.clone.R
 import androidx.compose.runtime.remember
 import com.classical.clone.data.AppDesignStyle
 import com.classical.clone.data.AppFontStyle
+import com.classical.clone.data.DetailPageSurface
 import com.classical.clone.data.ThemeMode
 
 /**
@@ -369,7 +370,21 @@ data class ClassicalStyleTokens(
     val albumSideButtonTint: Color,
     val playerToggleActiveBg: Color,
     val playerToggleActiveTint: Color,
+    val libraryRowHeight: Dp,
+    val settingsRowMinHeight: Dp,
+    val searchBarHeight: Dp,
+    val miniPlayerHeight: Dp,
+    val bottomBarHeight: Dp,
 )
+
+fun isFullPageDetailSurface(
+    detailPageSurface: DetailPageSurface,
+    designStyle: AppDesignStyle,
+): Boolean = when (detailPageSurface) {
+    DetailPageSurface.MATCH_STYLE -> designStyle == AppDesignStyle.APPLE_MUSIC
+    DetailPageSurface.FULL_PAGE_IMMERSIVE -> true
+    DetailPageSurface.HERO_TO_SURFACE -> false
+}
 
 private val M3ExpressiveCrimsonDarkFallback = darkColorScheme(
     primary = Color(0xFFFFB2B9),
@@ -478,6 +493,11 @@ private fun resolveStyleTokens(
         albumSideButtonTint = Color.White,
         playerToggleActiveBg = Color.White.copy(alpha = 0.22f),
         playerToggleActiveTint = Color.White,
+        libraryRowHeight = 44.dp,
+        settingsRowMinHeight = 56.dp,
+        searchBarHeight = 44.dp,
+        miniPlayerHeight = 64.dp,
+        bottomBarHeight = 64.dp,
     )
 
     AppDesignStyle.APPLE_MUSIC -> {
@@ -531,6 +551,11 @@ private fun resolveStyleTokens(
             albumSideButtonTint = Color.White,
             playerToggleActiveBg = redAccent.copy(alpha = 0.28f),
             playerToggleActiveTint = Color.White,
+            libraryRowHeight = 52.dp,
+            settingsRowMinHeight = 58.dp,
+            searchBarHeight = 46.dp,
+            miniPlayerHeight = 60.dp,
+            bottomBarHeight = 64.dp,
         )
     }
 
@@ -583,6 +608,11 @@ private fun resolveStyleTokens(
         albumSideButtonTint = m3Scheme.onSecondaryContainer,
         playerToggleActiveBg = m3Scheme.primaryContainer.copy(alpha = 0.90f),
         playerToggleActiveTint = m3Scheme.onPrimaryContainer,
+        libraryRowHeight = 52.dp,
+        settingsRowMinHeight = 58.dp,
+        searchBarHeight = 46.dp,
+        miniPlayerHeight = 60.dp,
+        bottomBarHeight = 64.dp,
     )
 }
 
