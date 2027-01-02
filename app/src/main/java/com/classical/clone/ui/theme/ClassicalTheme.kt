@@ -4,9 +4,17 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.isSystemInDarkTheme
+import android.content.Context
+import android.os.Build
+import androidx.annotation.RequiresApi
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -20,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.classical.clone.R
 import androidx.compose.runtime.remember
+import com.classical.clone.data.AppDesignStyle
 import com.classical.clone.data.AppFontStyle
 import com.classical.clone.data.ThemeMode
 
@@ -310,24 +319,240 @@ object ClassicalMotion {
     const val BackdropBlurOverlay = 185f
 }
 
+@Immutable
+data class ClassicalStyleTokens(
+    val designStyle: AppDesignStyle,
+    val isLightCanvas: Boolean,
+    val pageCanvas: Color,
+    val cardContainerColor: Color,
+    val cardBorderColor: Color,
+    val cardBorderWidth: Dp,
+    val cardCornerRadius: Dp,
+    val artworkCornerRadius: Dp,
+    val useGlassCard: Boolean,
+    val miniPlayerContainerColor: Color,
+    val miniPlayerBorderColor: Color,
+    val miniPlayerCornerRadius: Dp,
+    val navBarContainerColor: Color,
+    val navBarDividerColor: Color,
+    val navBarShowIndicatorPill: Boolean,
+    val navBarIndicatorColor: Color,
+    val navBarActiveContentColor: Color,
+    val navBarInactiveContentColor: Color,
+    val actionCircleBg: Color,
+    val topBarCircleBg: Color,
+    val mediaScrimColor: Color,
+    val onMediaScrimColor: Color,
+    val chipSelectedContainer: Color,
+    val chipSelectedLabel: Color,
+    val chipUnselectedContainer: Color,
+    val chipBorderColor: Color,
+    val settingsCanvasColor: Color,
+    val settingsCardColor: Color,
+    val settingsDividerColor: Color,
+    val settingsAccentColor: Color,
+)
+
+private val M3ExpressiveCrimsonDarkFallback = darkColorScheme(
+    primary = Color(0xFFFFB2B9),
+    onPrimary = Color(0xFF670016),
+    primaryContainer = Color(0xFF8F0023),
+    onPrimaryContainer = Color(0xFFFFD9DC),
+    secondary = Color(0xFFE5BDC0),
+    onSecondary = Color(0xFF43292C),
+    secondaryContainer = Color(0xFF5C3F42),
+    onSecondaryContainer = Color(0xFFFFD9DC),
+    background = Color(0xFF121316),
+    onBackground = Color(0xFFE6E7EC),
+    surface = Color(0xFF121316),
+    onSurface = Color(0xFFE6E7EC),
+    surfaceVariant = Color(0xFF282A30),
+    onSurfaceVariant = Color(0xFF9FA3B0),
+    surfaceContainerLowest = Color(0xFF0E0F12),
+    surfaceContainerLow = Color(0xFF1A1B1F),
+    surfaceContainer = Color(0xFF1E1F23),
+    surfaceContainerHigh = Color(0xFF282A30),
+    surfaceContainerHighest = Color(0xFF32353D),
+    outline = Color(0xFF8C8F99),
+    outlineVariant = Color(0xFF3E414A),
+)
+
+private val M3ExpressiveCrimsonLightFallback = lightColorScheme(
+    primary = Color(0xFFC91832),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFFFD9DC),
+    onPrimaryContainer = Color(0xFF40000B),
+    secondary = Color(0xFF765659),
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFFFD9DC),
+    onSecondaryContainer = Color(0xFF2C1518),
+    background = Color(0xFFF5F6FA),
+    onBackground = Color(0xFF1A1C20),
+    surface = Color(0xFFF5F6FA),
+    onSurface = Color(0xFF1A1C20),
+    surfaceVariant = Color(0xFFE9ECF3),
+    onSurfaceVariant = Color(0xFF5A5F6B),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFF8F9FC),
+    surfaceContainer = Color(0xFFFFFFFF),
+    surfaceContainerHigh = Color(0xFFE7EBF4),
+    surfaceContainerHighest = Color(0xFFDDE2EE),
+    outline = Color(0xFF737782),
+    outlineVariant = Color(0xFFC5C9D4),
+)
+
+@RequiresApi(Build.VERSION_CODES.S)
+private fun resolveDynamicM3Scheme(context: Context, isDark: Boolean): ColorScheme =
+    if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+
+private fun resolveStyleTokens(
+    designStyle: AppDesignStyle,
+    isDark: Boolean,
+    palette: ClassicalColorPalette,
+    m3Scheme: ColorScheme,
+): ClassicalStyleTokens = when (designStyle) {
+    AppDesignStyle.APPLE_MUSIC_CLASSICAL -> ClassicalStyleTokens(
+        designStyle = designStyle,
+        isLightCanvas = !isDark,
+        pageCanvas = palette.background,
+        cardContainerColor = palette.groupedFill,
+        cardBorderColor = palette.divider.copy(alpha = 0.25f),
+        cardBorderWidth = 0.5.dp,
+        cardCornerRadius = 14.dp,
+        artworkCornerRadius = 12.dp,
+        useGlassCard = false,
+        miniPlayerContainerColor = palette.miniPlayerBackground,
+        miniPlayerBorderColor = palette.divider.copy(alpha = 0.35f),
+        miniPlayerCornerRadius = 14.dp,
+        navBarContainerColor = palette.navBarBackground,
+        navBarDividerColor = palette.divider,
+        navBarShowIndicatorPill = false,
+        navBarIndicatorColor = Color.Transparent,
+        navBarActiveContentColor = palette.systemBlue,
+        navBarInactiveContentColor = palette.labelSecondary,
+        actionCircleBg = if (isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.07f),
+        topBarCircleBg = if (isDark) Color(0xFF222226).copy(alpha = 0.78f) else Color.White.copy(alpha = 0.86f),
+        mediaScrimColor = Color(0x88000000),
+        onMediaScrimColor = Color.White,
+        chipSelectedContainer = palette.systemBlue,
+        chipSelectedLabel = Color.White,
+        chipUnselectedContainer = palette.groupedFill,
+        chipBorderColor = palette.divider.copy(alpha = 0.35f),
+        settingsCanvasColor = palette.background,
+        settingsCardColor = palette.background,
+        settingsDividerColor = palette.divider,
+        settingsAccentColor = palette.systemBlue,
+    )
+
+    AppDesignStyle.APPLE_MUSIC -> {
+        val redAccent = if (isDark) Color(0xFFFA2D48) else Color(0xFFD70015)
+        ClassicalStyleTokens(
+            designStyle = designStyle,
+            isLightCanvas = !isDark,
+            pageCanvas = if (isDark) Color(0xFF000000) else Color(0xFFF2F2F7),
+            cardContainerColor = if (isDark) Color.White.copy(alpha = 0.075f) else Color.White.copy(alpha = 0.78f),
+            cardBorderColor = if (isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f),
+            cardBorderWidth = 1.dp,
+            cardCornerRadius = 18.dp,
+            artworkCornerRadius = 14.dp,
+            useGlassCard = true,
+            miniPlayerContainerColor = if (isDark) Color(0xFF222226).copy(alpha = 0.90f) else Color.White.copy(alpha = 0.92f),
+            miniPlayerBorderColor = if (isDark) Color.White.copy(alpha = 0.11f) else Color.Black.copy(alpha = 0.08f),
+            miniPlayerCornerRadius = 16.dp,
+            navBarContainerColor = if (isDark) Color(0xFF161618).copy(alpha = 0.94f) else Color(0xFFF2F2F7).copy(alpha = 0.94f),
+            navBarDividerColor = if (isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.10f),
+            navBarShowIndicatorPill = false,
+            navBarIndicatorColor = Color.Transparent,
+            navBarActiveContentColor = redAccent,
+            navBarInactiveContentColor = palette.labelSecondary,
+            actionCircleBg = if (isDark) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.07f),
+            topBarCircleBg = if (isDark) Color(0xFF222226).copy(alpha = 0.82f) else Color.White.copy(alpha = 0.88f),
+            mediaScrimColor = Color(0x88000000),
+            onMediaScrimColor = Color.White,
+            chipSelectedContainer = redAccent,
+            chipSelectedLabel = Color.White,
+            chipUnselectedContainer = if (isDark) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.85f),
+            chipBorderColor = if (isDark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f),
+            settingsCanvasColor = if (isDark) Color(0xFF000000) else Color(0xFFF2F2F7),
+            settingsCardColor = if (isDark) Color(0xFF161618) else Color(0xFFFFFFFF),
+            settingsDividerColor = if (isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.10f),
+            settingsAccentColor = redAccent,
+        )
+    }
+
+    AppDesignStyle.APPLE_MUSIC_M3_EXPRESSIVE -> ClassicalStyleTokens(
+        designStyle = designStyle,
+        isLightCanvas = !isDark,
+        pageCanvas = m3Scheme.background,
+        cardContainerColor = m3Scheme.surfaceContainer,
+        cardBorderColor = Color.Transparent,
+        cardBorderWidth = 0.dp,
+        cardCornerRadius = 24.dp,
+        artworkCornerRadius = 16.dp,
+        useGlassCard = false,
+        miniPlayerContainerColor = m3Scheme.surfaceContainerHigh,
+        miniPlayerBorderColor = Color.Transparent,
+        miniPlayerCornerRadius = 18.dp,
+        navBarContainerColor = m3Scheme.surfaceContainerLow,
+        navBarDividerColor = Color.Transparent,
+        navBarShowIndicatorPill = true,
+        navBarIndicatorColor = m3Scheme.secondaryContainer,
+        navBarActiveContentColor = m3Scheme.onSecondaryContainer,
+        navBarInactiveContentColor = m3Scheme.onSurfaceVariant,
+        actionCircleBg = m3Scheme.surfaceContainerHigh,
+        topBarCircleBg = m3Scheme.surfaceContainerHigh.copy(alpha = 0.92f),
+        mediaScrimColor = Color(0x88000000),
+        onMediaScrimColor = Color.White,
+        chipSelectedContainer = m3Scheme.secondaryContainer,
+        chipSelectedLabel = m3Scheme.onSecondaryContainer,
+        chipUnselectedContainer = m3Scheme.surfaceContainerHigh,
+        chipBorderColor = Color.Transparent,
+        settingsCanvasColor = m3Scheme.background,
+        settingsCardColor = m3Scheme.surfaceContainer,
+        settingsDividerColor = Color.Transparent,
+        settingsAccentColor = m3Scheme.primary,
+    )
+}
+
 val LocalClassicalColors = staticCompositionLocalOf { ClassicalLightPalette }
 val LocalClassicalTypography = staticCompositionLocalOf { ClassicalTypography }
+val LocalClassicalStyleTokens = staticCompositionLocalOf {
+    resolveStyleTokens(
+        designStyle = AppDesignStyle.APPLE_MUSIC_CLASSICAL,
+        isDark = false,
+        palette = ClassicalLightPalette,
+        m3Scheme = M3ExpressiveCrimsonLightFallback,
+    )
+}
 
-
-fun buildClassicalTypography(style: AppFontStyle): ClassicalTypeRoles {
-    val displayFamily = when (style) {
+fun buildClassicalTypography(
+    style: AppFontStyle,
+    designStyle: AppDesignStyle = AppDesignStyle.APPLE_MUSIC_CLASSICAL,
+): ClassicalTypeRoles {
+    val effectiveStyle = if (style == AppFontStyle.FOLLOW_STYLE) {
+        when (designStyle) {
+            AppDesignStyle.APPLE_MUSIC_CLASSICAL -> AppFontStyle.CLASSICAL_SERIF
+            AppDesignStyle.APPLE_MUSIC -> AppFontStyle.MODERN_SANS
+            AppDesignStyle.APPLE_MUSIC_M3_EXPRESSIVE -> AppFontStyle.MODERN_SANS
+        }
+    } else {
+        style
+    }
+    val displayFamily = when (effectiveStyle) {
+        AppFontStyle.FOLLOW_STYLE,
         AppFontStyle.CLASSICAL_SERIF -> NewYorkSerifFamily
         AppFontStyle.MODERN_SANS -> SfProFamily
         AppFontStyle.EDITORIAL_DISPLAY -> FontFamily.Serif
         AppFontStyle.MONOSPACE -> FontFamily.Monospace
     }
-    val uiFamily = when (style) {
+    val uiFamily = when (effectiveStyle) {
+        AppFontStyle.FOLLOW_STYLE,
         AppFontStyle.CLASSICAL_SERIF -> SfProFamily
         AppFontStyle.MODERN_SANS -> SfProFamily
         AppFontStyle.EDITORIAL_DISPLAY -> FontFamily.Serif
         AppFontStyle.MONOSPACE -> SfProFamily
     }
-    val letterSpacingDelta = if (style == AppFontStyle.MONOSPACE) (-0.3).sp else 0.sp
+    val letterSpacingDelta = if (effectiveStyle == AppFontStyle.MONOSPACE) (-0.3).sp else 0.sp
     return ClassicalTypeRoles(
         largeTitle = TextStyle(fontFamily = displayFamily, fontWeight = FontWeight.Bold, fontSize = 34.sp, lineHeight = 41.sp, letterSpacing = letterSpacingDelta),
         largeTitleSerif = TextStyle(fontFamily = displayFamily, fontWeight = FontWeight.Bold, fontSize = 34.sp, lineHeight = 41.sp, letterSpacing = letterSpacingDelta),
@@ -355,51 +580,156 @@ fun buildClassicalTypography(style: AppFontStyle): ClassicalTypeRoles {
 @Composable
 fun ClassicalTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
-    fontStyle: AppFontStyle = AppFontStyle.CLASSICAL_SERIF,
+    fontStyle: AppFontStyle = AppFontStyle.FOLLOW_STYLE,
+    designStyle: AppDesignStyle = AppDesignStyle.APPLE_MUSIC_CLASSICAL,
     content: @Composable () -> Unit,
 ) {
-    val resolvedTypography = remember(fontStyle) { buildClassicalTypography(fontStyle) }
+    val context = LocalContext.current
+    val resolvedTypography = remember(fontStyle, designStyle) {
+        buildClassicalTypography(fontStyle, designStyle)
+    }
     val isDark = when (themeMode) {
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
     }
-    val palette = if (isDark) ClassicalDarkPalette else ClassicalLightPalette
-    val m3Scheme = if (isDark) {
-        darkColorScheme(
-            primary = palette.systemBlue,
-            onPrimary = Color.White,
-            secondary = palette.accentPink,
-            onSecondary = Color.White,
-            error = palette.systemRed,
-            background = palette.background,
-            onBackground = palette.labelPrimary,
-            surface = palette.surface,
-            onSurface = palette.labelPrimary,
-            surfaceVariant = palette.groupedFill,
-            onSurfaceVariant = palette.labelSecondary,
-            outline = palette.divider,
-        )
-    } else {
-        lightColorScheme(
-            primary = palette.systemBlue,
-            onPrimary = Color.White,
-            secondary = palette.accentPink,
-            onSecondary = Color.White,
-            error = palette.systemRed,
-            background = palette.background,
-            onBackground = palette.labelPrimary,
-            surface = palette.surface,
-            onSurface = palette.labelPrimary,
-            surfaceVariant = palette.groupedFill,
-            onSurfaceVariant = palette.labelSecondary,
-            outline = palette.divider,
-        )
+
+    val m3Scheme = remember(designStyle, isDark, context) {
+        when (designStyle) {
+            AppDesignStyle.APPLE_MUSIC_M3_EXPRESSIVE -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    resolveDynamicM3Scheme(context, isDark)
+                } else if (isDark) {
+                    M3ExpressiveCrimsonDarkFallback
+                } else {
+                    M3ExpressiveCrimsonLightFallback
+                }
+            }
+            AppDesignStyle.APPLE_MUSIC -> {
+                val base = if (isDark) ClassicalDarkPalette else ClassicalLightPalette
+                val redAccent = if (isDark) Color(0xFFFA2D48) else Color(0xFFD70015)
+                if (isDark) {
+                    darkColorScheme(
+                        primary = redAccent,
+                        onPrimary = Color.White,
+                        secondary = redAccent,
+                        onSecondary = Color.White,
+                        error = base.systemRed,
+                        background = Color(0xFF000000),
+                        onBackground = Color.White,
+                        surface = Color(0xFF000000),
+                        onSurface = Color.White,
+                        surfaceVariant = Color(0xFF161618),
+                        onSurfaceVariant = base.labelSecondary,
+                        surfaceContainerLow = Color(0xFF161618),
+                        surfaceContainer = Color(0xFF1C1C1E),
+                        surfaceContainerHigh = Color(0xFF222226),
+                        outline = base.divider,
+                    )
+                } else {
+                    lightColorScheme(
+                        primary = redAccent,
+                        onPrimary = Color.White,
+                        secondary = redAccent,
+                        onSecondary = Color.White,
+                        error = base.systemRed,
+                        background = Color(0xFFF2F2F7),
+                        onBackground = Color.Black,
+                        surface = Color(0xFFF2F2F7),
+                        onSurface = Color.Black,
+                        surfaceVariant = Color(0xFFFFFFFF),
+                        onSurfaceVariant = base.labelSecondary,
+                        surfaceContainerLow = Color(0xFFF8F8FB),
+                        surfaceContainer = Color(0xFFFFFFFF),
+                        surfaceContainerHigh = Color(0xFFFFFFFF),
+                        outline = base.divider,
+                    )
+                }
+            }
+            AppDesignStyle.APPLE_MUSIC_CLASSICAL -> {
+                val base = if (isDark) ClassicalDarkPalette else ClassicalLightPalette
+                val blueAccent = if (isDark) Color(0xFF0091FF) else Color(0xFF0066CC)
+                if (isDark) {
+                    darkColorScheme(
+                        primary = blueAccent,
+                        onPrimary = Color.White,
+                        secondary = base.accentPink,
+                        onSecondary = Color.White,
+                        error = base.systemRed,
+                        background = base.background,
+                        onBackground = base.labelPrimary,
+                        surface = base.surface,
+                        onSurface = base.labelPrimary,
+                        surfaceVariant = base.groupedFill,
+                        onSurfaceVariant = base.labelSecondary,
+                        outline = base.divider,
+                    )
+                } else {
+                    lightColorScheme(
+                        primary = blueAccent,
+                        onPrimary = Color.White,
+                        secondary = base.accentPink,
+                        onSecondary = Color.White,
+                        error = base.systemRed,
+                        background = base.background,
+                        onBackground = base.labelPrimary,
+                        surface = base.surface,
+                        onSurface = base.labelPrimary,
+                        surfaceVariant = base.groupedFill,
+                        onSurfaceVariant = base.labelSecondary,
+                        outline = base.divider,
+                    )
+                }
+            }
+        }
+    }
+
+    val palette = remember(designStyle, isDark, m3Scheme) {
+        val base = if (isDark) ClassicalDarkPalette else ClassicalLightPalette
+        when (designStyle) {
+            AppDesignStyle.APPLE_MUSIC_CLASSICAL -> base.copy(
+                systemBlue = if (isDark) Color(0xFF0091FF) else Color(0xFF0066CC),
+            )
+            AppDesignStyle.APPLE_MUSIC -> {
+                val redAccent = if (isDark) Color(0xFFFA2D48) else Color(0xFFD70015)
+                base.copy(
+                    background = if (isDark) Color(0xFF000000) else Color(0xFFF2F2F7),
+                    surface = if (isDark) Color(0xFF000000) else Color(0xFFF2F2F7),
+                    surfaceElevated = if (isDark) Color(0xFF161618) else Color(0xFFFFFFFF),
+                    groupedFill = if (isDark) Color(0xFF161618) else Color(0xFFFFFFFF),
+                    groupedBackground = if (isDark) Color(0xFF000000) else Color(0xFFF2F2F7),
+                    systemBlue = redAccent,
+                    accentPink = redAccent,
+                    navBarBackground = if (isDark) Color(0xFF161618) else Color(0xFFF2F2F7),
+                    miniPlayerBackground = if (isDark) Color(0xFF222226) else Color(0xFFFFFFFF),
+                )
+            }
+            AppDesignStyle.APPLE_MUSIC_M3_EXPRESSIVE -> base.copy(
+                background = m3Scheme.background,
+                surface = m3Scheme.surface,
+                surfaceElevated = m3Scheme.surfaceContainer,
+                tertiaryBackground = m3Scheme.surfaceContainerHigh,
+                elevatedBackground = m3Scheme.surfaceContainerHighest,
+                groupedFill = m3Scheme.surfaceContainer,
+                groupedBackground = m3Scheme.background,
+                labelPrimary = m3Scheme.onSurface,
+                labelSecondary = m3Scheme.onSurfaceVariant,
+                systemBlue = m3Scheme.primary,
+                navBarBackground = m3Scheme.surfaceContainerLow,
+                miniPlayerBackground = m3Scheme.surfaceContainerHigh,
+                divider = m3Scheme.outlineVariant,
+            )
+        }
+    }
+
+    val styleTokens = remember(designStyle, isDark, palette, m3Scheme) {
+        resolveStyleTokens(designStyle, isDark, palette, m3Scheme)
     }
 
     CompositionLocalProvider(
         LocalClassicalColors provides palette,
         LocalClassicalTypography provides resolvedTypography,
+        LocalClassicalStyleTokens provides styleTokens,
     ) {
         MaterialTheme(
             colorScheme = m3Scheme,
