@@ -138,6 +138,7 @@ fun ComposerDetailScreen(
     onShowEditorial: (String, String) -> Unit,
     onMessage: (String) -> Unit = {},
     onDetailChromeColorChange: (Color?) -> Unit = {},
+    onDetailLightStatusBarChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     if (uiState.artistPageStyle == ArtistPageStyle.APPLE_MUSIC) {
@@ -158,9 +159,14 @@ fun ComposerDetailScreen(
             onShowEditorial = onShowEditorial,
             onMessage = onMessage,
             onDetailChromeColorChange = onDetailChromeColorChange,
+            onDetailLightStatusBarChange = onDetailLightStatusBarChange,
             modifier = modifier,
         )
     } else {
+        LaunchedEffect(Unit) {
+            onDetailChromeColorChange(null)
+            onDetailLightStatusBarChange(false)
+        }
         ClassicalArtistDetailScreen(
             composer = composer,
             uiState = uiState,
@@ -199,6 +205,7 @@ private fun AppleMusicArtistDetailScreen(
     onShowEditorial: (String, String) -> Unit,
     onMessage: (String) -> Unit,
     onDetailChromeColorChange: (Color?) -> Unit = {},
+    onDetailLightStatusBarChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalClassicalColors.current
@@ -247,9 +254,6 @@ private fun AppleMusicArtistDetailScreen(
     val artistChromeTint = if (!bodyIsLight) lerp(artistWarmTint, AppleMusicTokens.PageCanvasDark, 0.50f) else null
     LaunchedEffect(artistChromeTint) {
         onDetailChromeColorChange(artistChromeTint)
-    }
-    DisposableEffect(Unit) {
-        onDispose { onDetailChromeColorChange(null) }
     }
 
     val overscrollConnection = remember(listState, maxOverscrollPx) {
@@ -755,10 +759,18 @@ private fun AppleMusicArtistDetailScreen(
         // Collapsed: [ ← ]  [ (i) ] [ ▶ ] [ (☆) ]  [ Share ] [ ⋮ ] over solid black fade
         val effectivePinnedAlpha = if (uiState.scrollTopBarMode == ScrollTopBarMode.PINNED_CONTROLS) pinnedControlsAlpha else 0f
         val shareButtonAlpha = (1f - effectivePinnedAlpha * 1.4f).coerceIn(0f, 1f)
+        val artistTopBarLightBg = bodyIsLight && collapseProgress >= 0.72f && uiState.scrollTopBarMode != ScrollTopBarMode.FLOATING_ONLY
+        LaunchedEffect(artistTopBarLightBg) {
+            onDetailLightStatusBarChange(artistTopBarLightBg)
+        }
         val artistTopBarBgColor = when (uiState.scrollTopBarMode) {
             ScrollTopBarMode.FLOATING_ONLY -> Color.Transparent
             ScrollTopBarMode.SOLID_BAR -> if (collapseProgress >= 0.72f) bodyCanvas else Color.Transparent
-            ScrollTopBarMode.PINNED_CONTROLS -> if (collapseProgress >= 0.72f) AppleMusicTokens.TopBarSolidBg else Color.Transparent
+            ScrollTopBarMode.PINNED_CONTROLS -> if (collapseProgress >= 0.72f) {
+                if (bodyIsLight) bodyCanvas else AppleMusicTokens.TopBarSolidBg
+            } else {
+                Color.Transparent
+            }
         }
         if (collapseProgress > 0.25f && uiState.scrollTopBarMode == ScrollTopBarMode.FLOATING_ONLY) {
             Box(
@@ -768,7 +780,7 @@ private fun AppleMusicArtistDetailScreen(
                     .height(24.dp)
                     .background(
                         Brush.verticalGradient(
-                            0.0f to AppleMusicTokens.PageCanvasDark.copy(alpha = 0.92f),
+                            0.0f to bodyCanvas.copy(alpha = 0.92f),
                             1.0f to Color.Transparent,
                         ),
                     ),
@@ -1438,6 +1450,7 @@ fun RecordingDetailScreen(
     onSetScrollTopBarMode: (ScrollTopBarMode) -> Unit = {},
     onMessage: (String) -> Unit,
     onDetailChromeColorChange: (Color?) -> Unit = {},
+    onDetailLightStatusBarChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     if (uiState.albumPageStyle == AlbumPageStyle.APPLE_MUSIC) {
@@ -1460,9 +1473,14 @@ fun RecordingDetailScreen(
             onSetScrollTopBarMode = onSetScrollTopBarMode,
             onMessage = onMessage,
             onDetailChromeColorChange = onDetailChromeColorChange,
+            onDetailLightStatusBarChange = onDetailLightStatusBarChange,
             modifier = modifier,
         )
     } else {
+        LaunchedEffect(Unit) {
+            onDetailChromeColorChange(null)
+            onDetailLightStatusBarChange(false)
+        }
         ClassicalAlbumDetailScreen(
             recording = recording,
             uiState = uiState,
@@ -1541,6 +1559,7 @@ private fun AppleMusicAlbumDetailScreen(
     onSetScrollTopBarMode: (ScrollTopBarMode) -> Unit,
     onMessage: (String) -> Unit,
     onDetailChromeColorChange: (Color?) -> Unit = {},
+    onDetailLightStatusBarChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalClassicalColors.current
@@ -1593,9 +1612,6 @@ private fun AppleMusicAlbumDetailScreen(
     LaunchedEffect(albumChromeTint) {
         onDetailChromeColorChange(albumChromeTint)
     }
-    DisposableEffect(Unit) {
-        onDispose { onDetailChromeColorChange(null) }
-    }
     val coverPastPx = with(density) { (AppleMusicTokens.AlbumHeaderTopPadding + posterSize + 36.dp).toPx() }
     val actionRowPastPx = with(density) { (AppleMusicTokens.AlbumHeaderTopPadding + posterSize + 185.dp).toPx() }
 
@@ -1615,10 +1631,19 @@ private fun AppleMusicAlbumDetailScreen(
         }
     }
     val shareAlpha = if (pinnedControlsAlpha > 0.5f) 0f else 1f
+    val albumTopBarLightBg = bodyIsLight && when (uiState.scrollTopBarMode) {
+        ScrollTopBarMode.FLOATING_ONLY -> false
+        ScrollTopBarMode.SOLID_BAR -> isPastCover
+        ScrollTopBarMode.PINNED_CONTROLS -> isPastActions
+    }
+    LaunchedEffect(albumTopBarLightBg) {
+        onDetailLightStatusBarChange(albumTopBarLightBg)
+    }
+    val albumScrolledBarColor = if (bodyIsLight) albumPageStyleTokens.pageCanvas else extracted.scrimBottom
     val albumTopBarBgColor = when (uiState.scrollTopBarMode) {
         ScrollTopBarMode.FLOATING_ONLY -> Color.Transparent
-        ScrollTopBarMode.SOLID_BAR -> if (isPastCover) extracted.scrimBottom else Color.Transparent
-        ScrollTopBarMode.PINNED_CONTROLS -> if (isPastActions) extracted.scrimBottom else Color.Transparent
+        ScrollTopBarMode.SOLID_BAR -> if (isPastCover) albumScrolledBarColor else Color.Transparent
+        ScrollTopBarMode.PINNED_CONTROLS -> if (isPastActions) albumScrolledBarColor else Color.Transparent
     }
 
     val totalDurationMs = remember(recording.tracks) { recording.tracks.sumOf { it.durationMs } }

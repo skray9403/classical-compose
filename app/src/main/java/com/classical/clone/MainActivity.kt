@@ -196,14 +196,15 @@ private fun ClassicalCloneRoot(
         val density = LocalDensity.current
         val route = uiState.currentRoute
         var activeDetailChromeColor by remember { mutableStateOf<Color?>(null) }
+        var activeDetailLightStatusBar by remember { mutableStateOf(false) }
         LaunchedEffect(route) {
             if (route !is ClassicalRoute.ComposerDetail && route !is ClassicalRoute.RecordingDetail) {
                 activeDetailChromeColor = null
+                activeDetailLightStatusBar = false
             }
         }
         val isDarkOverlayScreen = uiState.isPlayerExpanded ||
-            route is ClassicalRoute.ComposerDetail ||
-            route is ClassicalRoute.RecordingDetail
+            ((route is ClassicalRoute.ComposerDetail || route is ClassicalRoute.RecordingDetail) && !activeDetailLightStatusBar)
         LaunchedEffect(styleTokens.isLightCanvas, isDarkOverlayScreen, uiState.isPlayerExpanded, activeDetailChromeColor) {
             if (!view.isInEditMode) {
                 val window = (view.context as? android.app.Activity)?.window
@@ -329,6 +330,7 @@ private fun ClassicalCloneRoot(
                             onShowEditorial = vm::showEditorialSheet,
                             onMessage = vm::showMessage,
                             onDetailChromeColorChange = { activeDetailChromeColor = it },
+                            onDetailLightStatusBarChange = { activeDetailLightStatusBar = it },
                         )
                     }
                 }
@@ -367,6 +369,7 @@ private fun ClassicalCloneRoot(
                             onNavigate = vm::navigate,
                             onMessage = vm::showMessage,
                             onDetailChromeColorChange = { activeDetailChromeColor = it },
+                            onDetailLightStatusBarChange = { activeDetailLightStatusBar = it },
                         )
                     }
                 }

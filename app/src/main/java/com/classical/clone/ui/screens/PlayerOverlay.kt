@@ -221,6 +221,7 @@ fun ClassicalMiniPlayer(
             .pointerInput(swipeThresholdPx) {
                 val tracker = VelocityTracker()
                 var lockAxis = 0 // 0=undecided, 1=horizontal, 2=vertical
+                val axisLockSlop = viewConfiguration.touchSlop.coerceAtLeast(10f)
                 var accumX = 0f
                 var accumY = 0f
                 detectDragGestures(
@@ -235,7 +236,7 @@ fun ClassicalMiniPlayer(
                         tracker.addPosition(change.uptimeMillis, change.position)
                         accumX += dragAmount.x
                         accumY += dragAmount.y
-                        if (lockAxis == 0 && (abs(accumX) > 10f || abs(accumY) > 10f)) {
+                        if (lockAxis == 0 && (abs(accumX) > axisLockSlop || abs(accumY) > axisLockSlop)) {
                             lockAxis = if (abs(accumX) > abs(accumY) * 1.15f) 1 else 2
                         }
                         if (lockAxis == 1) {
