@@ -12,11 +12,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.FloatState
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
@@ -30,16 +30,16 @@ import kotlin.math.sin
 
 /**
  * Empirically-calibrated AGSL RuntimeShader (API 33+) reproducing Apple Music Lyrics &
- * Apple Music Classical fluid moving backgrounds:
+ * Apple Music Classical fluid moving backgrounds with ZERO per-frame recompositions:
  * - 4 layered rotating/orbiting copies of the pre-blurred album artwork (125%, 80%, 50%, 25%)
  * - Quadratic radial twist warp (derived from Apple Music Web LyricsScene)
  * - Dual measured angular speeds: slow base (~5.7 deg/s) + fast orbiting lobes (~21.5 deg/s Lyrics,
  *   ~30 deg/s = 12s anti-phase breathing cycle in Classical)
  * - Paused speed slowdown (~0.25x, matching 1000151293.mp4)
  * - Mode-specific luminance shaping:
- *   - Lyrics: luminous pastel L in [0.48, 0.64] with zero black veil
- *   - Classical: concert-hall upper L in [0.17, 0.275] + lower vignette L in [0.11, 0.17]
- *   - Standard Player: rich L in [0.22, 0.42]
+ *   - Lyrics: luminous pastel L in [0.36, 0.56] (safe >=3.1:1 large-text contrast even on pure white covers)
+ *   - Classical: concert-hall upper L in [0.16, 0.27] + lower vignette L in [0.10, 0.16]
+ *   - Standard Player: rich L in [0.20, 0.40]
  */
 private const val FLUID_ARTWORK_AGSL = """
 uniform shader uArt;
@@ -57,7 +57,7 @@ float2 rot2d(float2 p, float a) {
 
 half3 sampleLayer(float2 uvCentered, float scale, float angle, float2 orbit) {
     float2 q = rot2d(uvCentered - orbit, angle) / scale + float2(0.5, 0.5);
-    // Mirror-wrap UV cleanly inside [0.04, 0.96] to avoid border seam artifacts
+    // Mirror-wrap UV cleanly inside [0.03, 0.97] to avoid border seam artifacts
     float2 wrapped = abs(mod(q, 2.0) - 1.0);
     float2 texCoord = clamp(wrapped, float2(0.03), float2(0.97)) * uArtSize;
     return uArt.eval(texCoord).rgb;
@@ -105,23 +105,21 @@ half4 main(float2 fragCoord) {
     col = clamp(mix(half3(luma), col, half(satBoost)), half3(0.0), half3(1.0));
 
     // Mode-specific perceptual luminance shaping (calibrated to 1000151293.mp4 & 1000151294.mp4)
-    float curL = dot(col, half3(0.2126, 0.7152, 0.0722));
+    half3 safeCol = max(col, half3(0.05));
+    float curL = max(dot(safeCol, half3(0.2126, 0.7152, 0.0722)), 0.05);
 
-    // Target 1: Lyrics mode -> luminous pastel L in [0.48, 0.63], slightly deeper at bottom
-    float lyricsTargetL = clamp(curL * 0.52 + 0.34, 0.44, 0.63) * mix(1.04, 0.90, uv.y);
-    half3 lyricsCol = col * half(lyricsTargetL / max(curL, 0.04));
-    // Gentle pastel lift so very dark covers still glow softly in Lyrics
-    lyricsCol = mix(lyricsCol, half3(lyricsTargetL), half(0.08));
-    lyricsCol = clamp(lyricsCol, half3(0.0), half3(0.86));
+    // Target 1: Lyrics mode -> luminous pastel L in [0.36, 0.56], safe contrast even on pure white/black art
+    float lyricsTargetL = clamp(curL * 0.44 + 0.28, 0.36, 0.56) * mix(1.02, 0.90, uv.y);
+    half3 lyricsCol = clamp(safeCol * half(lyricsTargetL / curL), half3(0.0), half3(0.78));
 
-    // Target 2: Classical mode -> concert-hall dark upper [0.16..0.28], anchored lower vignette [0.09..0.15]
+    // Target 2: Classical mode -> concert-hall dark upper [0.15..0.27], anchored lower vignette [0.09..0.15]
     float lowerVignette = smoothstep(0.42, 0.95, uv.y);
     float classicalTargetL = clamp(curL * 0.30 + 0.09, 0.13, 0.27) * mix(1.06, 0.56, lowerVignette);
-    half3 classicalCol = clamp(col * half(classicalTargetL / max(curL, 0.04)), half3(0.04), half3(0.55));
+    half3 classicalCol = clamp(safeCol * half(classicalTargetL / curL), half3(0.04), half3(0.55));
 
-    // Target 3: Standard Apple Music / M3E square-art player -> rich mid-dark [0.20..0.38]
-    float stdTargetL = clamp(curL * 0.40 + 0.14, 0.18, 0.40) * mix(1.04, 0.72, lowerVignette);
-    half3 stdCol = clamp(col * half(stdTargetL / max(curL, 0.04)), half3(0.05), half3(0.68));
+    // Target 3: Standard Apple Music / M3E square-art player -> rich mid-dark [0.18..0.38]
+    float stdTargetL = clamp(curL * 0.40 + 0.14, 0.18, 0.38) * mix(1.04, 0.72, lowerVignette);
+    half3 stdCol = clamp(safeCol * half(stdTargetL / curL), half3(0.05), half3(0.66));
 
     half3 nonLyrics = mix(stdCol, classicalCol, half(uClassicalWeight));
     half3 finalCol = mix(nonLyrics, lyricsCol, half(uLyricsWeight));
@@ -143,20 +141,19 @@ fun FluidArtworkBackground(
 ) {
     val blurredBitmap = rememberPreBlurredArtworkBitmap(artworkUri)
 
-    val lyricsWeight by animateFloatAsState(
+    val lyricsWeightState = animateFloatAsState(
         targetValue = if (isLyricsOrQueue) 1f else 0f,
         animationSpec = tween(durationMillis = 520),
         label = "fluidLyricsWeight",
     )
-    val classicalWeight by animateFloatAsState(
+    val classicalWeightState = animateFloatAsState(
         targetValue = if (isClassicalStyle) 1f else 0f,
         animationSpec = tween(durationMillis = 420),
         label = "fluidClassicalWeight",
     )
 
-    // Accumulated continuous shader clock: 1.0x playing, 0.25x paused (measured from 1000151293.mp4),
-    // paused completely when collapsed or animatedArtEnabled is OFF. Throttled to ~30fps for thermal efficiency.
-    var shaderTimeSec by remember { mutableFloatStateOf(0f) }
+    // Accumulated continuous shader clock read ONLY inside draw phase (0 recompositions/sec!)
+    val shaderTimeSecState = remember { mutableFloatStateOf(0f) }
     LaunchedEffect(isExpanded, isPlaying, animatedArtEnabled) {
         if (!isExpanded || !animatedArtEnabled) return@LaunchedEffect
         var lastNanos = -1L
@@ -170,10 +167,10 @@ fun FluidArtworkBackground(
                     val dtNanos = (frameNanos - lastNanos).coerceIn(0L, 100_000_000L)
                     lastNanos = frameNanos
                     accumStepNanos += dtNanos
-                    // ~30fps uniform update (33ms) — buttery smooth for slow fluid motion
                     if (accumStepNanos >= 33_000_000L) {
-                        shaderTimeSec += (accumStepNanos / 1_000_000_000f) * speedMultiplier
-                        if (shaderTimeSec > 3600f) shaderTimeSec -= 3600f
+                        var next = shaderTimeSecState.floatValue + (accumStepNanos / 1_000_000_000f) * speedMultiplier
+                        if (next > 3600f) next -= 3600f
+                        shaderTimeSecState.floatValue = next
                         accumStepNanos = 0L
                     }
                 }
@@ -184,17 +181,19 @@ fun FluidArtworkBackground(
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && blurredBitmap != null) {
         AgslFluidBackground(
             bitmap = blurredBitmap,
-            shaderTimeSec = shaderTimeSec,
-            lyricsWeight = lyricsWeight,
-            classicalWeight = classicalWeight,
+            shaderTimeSecState = shaderTimeSecState,
+            lyricsWeightState = lyricsWeightState,
+            classicalWeightState = classicalWeightState,
             modifier = modifier,
         )
     } else {
         FallbackMeshBackground(
             palette = palette,
-            shaderTimeSec = shaderTimeSec,
-            lyricsWeight = lyricsWeight,
-            classicalWeight = classicalWeight,
+            shaderTimeSecState = shaderTimeSecState,
+            lyricsWeightState = lyricsWeightState,
+            classicalWeightState = classicalWeightState,
+            isClassicalStyle = isClassicalStyle,
+            isLyricsOrQueue = isLyricsOrQueue,
             animatedArtEnabled = animatedArtEnabled,
             modifier = modifier,
         )
@@ -205,9 +204,9 @@ fun FluidArtworkBackground(
 @Composable
 private fun AgslFluidBackground(
     bitmap: Bitmap,
-    shaderTimeSec: Float,
-    lyricsWeight: Float,
-    classicalWeight: Float,
+    shaderTimeSecState: FloatState,
+    lyricsWeightState: State<Float>,
+    classicalWeightState: State<Float>,
     modifier: Modifier = Modifier,
 ) {
     val runtimeShader = remember { RuntimeShader(FLUID_ARTWORK_AGSL) }
@@ -224,9 +223,9 @@ private fun AgslFluidBackground(
                 runtimeShader.setFloatUniform("uArtSize", bitmap.width.toFloat(), bitmap.height.toFloat())
                 onDrawBehind {
                     runtimeShader.setFloatUniform("uResolution", size.width, size.height)
-                    runtimeShader.setFloatUniform("uTime", shaderTimeSec)
-                    runtimeShader.setFloatUniform("uLyricsWeight", lyricsWeight)
-                    runtimeShader.setFloatUniform("uClassicalWeight", classicalWeight)
+                    runtimeShader.setFloatUniform("uTime", shaderTimeSecState.floatValue)
+                    runtimeShader.setFloatUniform("uLyricsWeight", lyricsWeightState.value)
+                    runtimeShader.setFloatUniform("uClassicalWeight", classicalWeightState.value)
                     drawRect(brush = shaderBrush)
                 }
             },
@@ -236,15 +235,17 @@ private fun AgslFluidBackground(
 @Composable
 private fun FallbackMeshBackground(
     palette: ExtractedBackdropPalette,
-    shaderTimeSec: Float,
-    lyricsWeight: Float,
-    classicalWeight: Float,
+    shaderTimeSecState: FloatState,
+    lyricsWeightState: State<Float>,
+    classicalWeightState: State<Float>,
+    isClassicalStyle: Boolean,
+    isLyricsOrQueue: Boolean,
     animatedArtEnabled: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val baseTop = if (classicalWeight > 0.5f && lyricsWeight < 0.5f) palette.classicalTopLobe else palette.vibrantTop
-    val baseMid = if (classicalWeight > 0.5f && lyricsWeight < 0.5f) palette.dominantDeep else palette.dominantDeep
-    val baseBot = if (classicalWeight > 0.5f && lyricsWeight < 0.5f) palette.classicalBottomBase else palette.scrimBottom
+    val baseTop = if (isClassicalStyle && !isLyricsOrQueue) palette.classicalTopLobe else palette.vibrantTop
+    val baseMid = palette.dominantDeep
+    val baseBot = if (isClassicalStyle && !isLyricsOrQueue) palette.classicalBottomBase else palette.scrimBottom
 
     Box(
         modifier = modifier
@@ -273,8 +274,10 @@ private fun FallbackMeshBackground(
                 )
                 onDrawBehind {
                     if (animatedArtEnabled) {
-                        val phase = shaderTimeSec * 0.524f
-                        val intensity = 0.38f + 0.24f * lyricsWeight
+                        val phase = shaderTimeSecState.floatValue * 0.524f
+                        val lw = lyricsWeightState.value
+                        val cw = classicalWeightState.value
+                        val intensity = 0.36f + 0.24f * lw - 0.06f * cw * (1f - lw)
                         translate(
                             left = w * (0.28f + 0.24f * cos(phase)),
                             top = h * (0.22f + 0.16f * sin(phase)),

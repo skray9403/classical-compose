@@ -8,11 +8,6 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode as AnimRepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -22,10 +17,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -36,9 +29,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.zIndex
 import kotlin.math.abs
-import kotlin.math.cos
 import kotlin.math.roundToInt
-import kotlin.math.sin
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.animation.fadeIn
@@ -95,7 +86,6 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -546,26 +536,6 @@ fun ExpandedNowPlayingOverlay(
             if (!preview.isNullOrBlank()) track.artwork.copy(uri = preview) else track.artwork
         }
         val extractedPalette = rememberExtractedBackdropPalette(effectiveBackdropArtwork)
-        val dominantBgColor by animateColorAsState(
-            targetValue = extractedPalette.dominantDeep,
-            animationSpec = tween(durationMillis = 550),
-            label = "dominantBgColor",
-        )
-        val vibrantTopColor by animateColorAsState(
-            targetValue = extractedPalette.vibrantTop,
-            animationSpec = tween(durationMillis = 550),
-            label = "vibrantTopColor",
-        )
-        val secondaryGlowColor by animateColorAsState(
-            targetValue = extractedPalette.secondaryGlow,
-            animationSpec = tween(durationMillis = 550),
-            label = "secondaryGlowColor",
-        )
-        val scrimBottomColor by animateColorAsState(
-            targetValue = extractedPalette.scrimBottom,
-            animationSpec = tween(durationMillis = 550),
-            label = "scrimBottomColor",
-        )
         val fullBleedScrimColor by animateColorAsState(
             targetValue = extractedPalette.fullBleedScrim,
             animationSpec = tween(durationMillis = 550),
