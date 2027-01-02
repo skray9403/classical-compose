@@ -56,6 +56,13 @@ import com.classical.clone.ClassicalRoute
 import com.classical.clone.R
 import com.classical.clone.data.AlbumBooklet
 import com.classical.clone.data.AppFontStyle
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import com.classical.clone.data.AppDesignStyle
+import com.classical.clone.ui.components.SettingsStyleGroup
+import com.classical.clone.ui.components.SettingsStyleRow
+import com.classical.clone.ui.components.SettingsStyleSectionHeader
+import com.classical.clone.ui.theme.LocalClassicalStyleTokens
 import com.classical.clone.data.AlbumPageStyle
 import com.classical.clone.data.PlayerArtworkStyle
 import com.classical.clone.data.ScrollTopBarMode
@@ -80,6 +87,7 @@ fun SettingsScreen(
     onRequestLocalScan: () -> Unit,
     onSetAnimatedArt: (Boolean) -> Unit,
     onSetThemeMode: (ThemeMode) -> Unit,
+    onSetDesignStyle: (AppDesignStyle) -> Unit = {},
     onSetFontStyle: (AppFontStyle) -> Unit = {},
     onSetArtistPageStyle: (ArtistPageStyle) -> Unit = {},
     onSetAlbumPageStyle: (AlbumPageStyle) -> Unit = {},
@@ -104,6 +112,9 @@ fun SettingsScreen(
 ) {
     val colors = LocalClassicalColors.current
     val typo = LocalClassicalTypography.current
+    val styleTokens = LocalClassicalStyleTokens.current
+    val listState = rememberLazyListState()
+    var showDesignStyleDialog by remember { mutableStateOf(false) }
     var showThemeDialog by remember { mutableStateOf(false) }
     var showPlayerArtStyleDialog by remember { mutableStateOf(false) }
     var showListenBrainzDialog by remember { mutableStateOf(false) }
@@ -121,500 +132,519 @@ fun SettingsScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(colors.background)
+            .background(styleTokens.settingsCanvasColor)
             .statusBarsPadding(),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(56.dp)
-                .padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ClassicalPressIconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back", tint = colors.labelPrimary)
-            }
-            Text("Settings", style = typo.title3, color = colors.labelPrimary)
-        }
-        ClassicalDivider(startIndent = 0.dp)
-
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 140.dp),
-        ) {
-            // Section 1: Library / Local Source (System Blue header)
-            item(key = "sec_library") {
-                SettingsSectionHeader("Library & Audio Source")
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .classicalRowPress(onClick = onRequestLocalScan)
-                        .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 14.dp),
-                ) {
-                    Text("Rescan Local Audio Library", style = typo.body, color = colors.labelPrimary)
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        "${uiState.localLibrary.tracks.size} local tracks detected · Curated Classical catalog active as fallback.",
-                        style = typo.footnote,
-                        color = colors.labelSecondary,
-                    )
-                }
-                ClassicalDivider(startIndent = 0.dp)
-            }
-
-            // Section 2: Audio (1000149591: clean single label, NO trailing chevron or "Lossless" text)
-            item(key = "sec_audio") {
-                SettingsSectionHeader(stringResource(R.string.settings_audio))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp)
-                        .classicalRowPress { onNavigate(ClassicalRoute.AudioQualitySettings) }
-                        .padding(horizontal = ClassicalDimens.ScreenSideMargin),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("Audio Quality", style = typo.body, color = colors.labelPrimary, modifier = Modifier.weight(1f))
-                }
-                ClassicalDivider(startIndent = 0.dp)
-            }
-
-            // Section 3: Display Options (1000149591: NO chevrons, clean subtitle rows)
-            item(key = "sec_display") {
-                SettingsSectionHeader(stringResource(R.string.settings_display_options))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(64.dp)
-                        .classicalRowPress { onSetAnimatedArt(!uiState.animatedArtEnabled) }
-                        .padding(horizontal = ClassicalDimens.ScreenSideMargin),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Animated Art", style = typo.body, color = colors.labelPrimary)
-                        Text(if (uiState.animatedArtEnabled) "On" else "Off", style = typo.footnote, color = colors.labelSecondary)
-                    }
-                    Switch(
-                        checked = uiState.animatedArtEnabled,
-                        onCheckedChange = onSetAnimatedArt,
-                        colors = SwitchDefaults.colors(checkedTrackColor = colors.systemBlue),
-                    )
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(64.dp)
-                        .classicalRowPress { showThemeDialog = true }
-                        .padding(horizontal = ClassicalDimens.ScreenSideMargin),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Theme", style = typo.body, color = colors.labelPrimary)
-                        Text(uiState.themeMode.label, style = typo.footnote, color = colors.labelSecondary)
-                    }
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(64.dp)
-                        .classicalRowPress { showFontDialog = true }
-                        .padding(horizontal = ClassicalDimens.ScreenSideMargin),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Font Style", style = typo.body, color = colors.labelPrimary)
-                        Text(uiState.fontStyle.label, style = typo.footnote, color = colors.labelSecondary)
-                    }
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(64.dp)
-                        .classicalRowPress { showArtistStyleDialog = true }
-                        .padding(horizontal = ClassicalDimens.ScreenSideMargin),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Artist Page Layout", style = typo.body, color = colors.labelPrimary)
-                        Text(uiState.artistPageStyle.label, style = typo.footnote, color = colors.labelSecondary)
-                    }
-                }
-                ClassicalDivider(startIndent = ClassicalDimens.ScreenSideMargin)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(64.dp)
-                        .classicalRowPress { showAlbumStyleDialog = true }
-                        .padding(horizontal = ClassicalDimens.ScreenSideMargin),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Album Page Layout", style = typo.body, color = colors.labelPrimary)
-                        Text(uiState.albumPageStyle.label, style = typo.footnote, color = colors.labelSecondary)
-                    }
-                }
-                ClassicalDivider(startIndent = ClassicalDimens.ScreenSideMargin)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(64.dp)
-                        .classicalRowPress { showPlayerArtStyleDialog = true }
-                        .padding(horizontal = ClassicalDimens.ScreenSideMargin),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Player Artwork Style", style = typo.body, color = colors.labelPrimary)
-                        Text(uiState.playerArtworkStyle.label, style = typo.footnote, color = colors.labelSecondary)
-                    }
-                }
-                ClassicalDivider(startIndent = ClassicalDimens.ScreenSideMargin)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(64.dp)
-                        .classicalRowPress { showTopBarModeDialog = true }
-                        .padding(horizontal = ClassicalDimens.ScreenSideMargin),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Scroll Top Bar", style = typo.body, color = colors.labelPrimary)
-                        Text(uiState.scrollTopBarMode.label, style = typo.footnote, color = colors.labelSecondary)
-                    }
-                }
-                ClassicalDivider(startIndent = 0.dp)
-            }
-
-
-            // Section 3b: Playback & Storage (Wave 1)
-            item(key = "sec_playback_storage") {
-                SettingsSectionHeader("Playback & Storage")
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(64.dp)
-                        .classicalRowPress { showCrossfadeDialog = true }
-                        .padding(horizontal = ClassicalDimens.ScreenSideMargin),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Crossfade", style = typo.body, color = colors.labelPrimary)
-                        val cfLabel = if (uiState.crossfadeSeconds <= 0) {
-                            "Off (Bit-Perfect Neutral)"
-                        } else {
-                            "${uiState.crossfadeSeconds}s smooth fade between tracks"
-                        }
-                        Text(cfLabel, style = typo.footnote, color = colors.labelSecondary)
-                    }
-                }
-                ClassicalDivider(startIndent = ClassicalDimens.ScreenSideMargin)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(64.dp)
-                        .classicalRowPress { onNavigate(ClassicalRoute.EqualizerSettings) }
-                        .padding(horizontal = ClassicalDimens.ScreenSideMargin),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("10-Band Equalizer", style = typo.body, color = colors.labelPrimary)
-                        val eqSummary = if (!uiState.eqEnabled) {
-                            "Off (Bit-Perfect Neutral)"
-                        } else {
-                            "On · ${uiState.eqPresetName}"
-                        }
-                        Text(eqSummary, style = typo.footnote, color = colors.labelSecondary)
-                    }
-                    Icon(
-                        Icons.Rounded.ChevronRight,
-                        contentDescription = null,
-                        tint = colors.labelTertiary,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-                ClassicalDivider(startIndent = ClassicalDimens.ScreenSideMargin)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(68.dp)
-                        .classicalRowPress { onSetSoundCheck(!uiState.soundCheckEnabled) }
-                        .padding(horizontal = ClassicalDimens.ScreenSideMargin),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Sound Check", style = typo.body, color = colors.labelPrimary)
-                        Text(
-                            if (uiState.soundCheckEnabled) "Loudness leveling active" else "Off (Bit-Perfect Neutral)",
-                            style = typo.footnote,
-                            color = colors.labelSecondary,
-                        )
-                    }
-                    Switch(
-                        checked = uiState.soundCheckEnabled,
-                        onCheckedChange = onSetSoundCheck,
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = colors.systemBlue,
-                        ),
-                    )
-                }
-                ClassicalDivider(startIndent = ClassicalDimens.ScreenSideMargin)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(64.dp)
-                        .classicalRowPress { showSpeedDialog = true }
-                        .padding(horizontal = ClassicalDimens.ScreenSideMargin),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Playback Speed", style = typo.body, color = colors.labelPrimary)
-                        val spdLabel = if (kotlin.math.abs(uiState.playbackSpeed - 1.0f) < 0.01f) {
-                            "1.0× (Normal)"
-                        } else {
-                            String.format(java.util.Locale.US, "%.2g×", uiState.playbackSpeed)
-                        }
-                        Text(spdLabel, style = typo.footnote, color = colors.labelSecondary)
-                    }
-                }
-                ClassicalDivider(startIndent = ClassicalDimens.ScreenSideMargin)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(64.dp)
-                        .classicalRowPress { showSleepTimerDialog = true }
-                        .padding(horizontal = ClassicalDimens.ScreenSideMargin),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Sleep Timer", style = typo.body, color = colors.labelPrimary)
-                        val timerLabel = when {
-                            playbackState.sleepTimerEndOfTrack -> "Stops at end of current track"
-                            playbackState.sleepTimerRemainingMs != null -> {
-                                val totalSec = (playbackState.sleepTimerRemainingMs / 1000L).coerceAtLeast(1L)
-                                val min = totalSec / 60L
-                                val sec = totalSec % 60L
-                                String.format(java.util.Locale.US, "%d:%02d remaining", min, sec)
-                            }
-                            else -> "Off"
-                        }
-                        Text(
-                            timerLabel,
-                            style = typo.footnote,
-                            color = if (playbackState.sleepTimerEndOfTrack || playbackState.sleepTimerRemainingMs != null) {
-                                colors.systemBlue
-                            } else {
-                                colors.labelSecondary
-                            },
-                        )
-                    }
-                }
-                ClassicalDivider(startIndent = ClassicalDimens.ScreenSideMargin)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(64.dp)
-                        .classicalRowPress { showCacheCapDialog = true }
-                        .padding(horizontal = ClassicalDimens.ScreenSideMargin),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Media Disk Cache", style = typo.body, color = colors.labelPrimary)
-                        val usedMb = uiState.mediaCacheUsageBytes / (1024.0 * 1024.0)
-                        val capLabel = if (uiState.mediaCacheCapMb >= 1024) {
-                            "${uiState.mediaCacheCapMb / 1024} GB"
-                        } else {
-                            "${uiState.mediaCacheCapMb} MB"
-                        }
-                        Text(
-                            String.format("%.1f MB / %s used · Audio & Motion Art", usedMb, capLabel),
-                            style = typo.footnote,
-                            color = colors.labelSecondary,
-                        )
-                    }
-                }
-                ClassicalDivider(startIndent = ClassicalDimens.ScreenSideMargin)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(64.dp)
-                        .classicalRowPress { onNavigate(ClassicalRoute.DownloadsManager) }
-                        .padding(horizontal = ClassicalDimens.ScreenSideMargin),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Downloads Manager", style = typo.body, color = colors.labelPrimary)
-                        val dlCount = uiState.downloadedTracks.size
-                        val activeCnt = uiState.downloadingTrackIds.size
-                        val dlSub = if (activeCnt > 0) "$activeCnt downloading · $dlCount saved offline" else "$dlCount songs saved offline"
-                        Text(dlSub, style = typo.footnote, color = colors.labelSecondary)
-                    }
-                    Icon(
-                        Icons.Rounded.ChevronRight,
-                        contentDescription = null,
-                        tint = colors.labelTertiary,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-                ClassicalDivider(startIndent = ClassicalDimens.ScreenSideMargin)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(68.dp)
-                        .classicalRowPress { onSetDownloadWifiOnly(!uiState.downloadWifiOnly) }
-                        .padding(horizontal = ClassicalDimens.ScreenSideMargin),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Download over Wi-Fi only", style = typo.body, color = colors.labelPrimary)
-                        Text(
-                            if (uiState.downloadWifiOnly) "Blocks cellular offline downloads" else "Allows Wi-Fi and cellular downloads",
-                            style = typo.footnote,
-                            color = colors.labelSecondary,
-                        )
-                    }
-                    Switch(
-                        checked = uiState.downloadWifiOnly,
-                        onCheckedChange = onSetDownloadWifiOnly,
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = colors.systemBlue,
-                        ),
-                    )
-                }
-                ClassicalDivider(startIndent = ClassicalDimens.ScreenSideMargin)
+        when (styleTokens.designStyle) {
+            AppDesignStyle.APPLE_MUSIC -> {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(56.dp)
-                        .classicalRowPress(onClick = onClearMediaCache)
-                        .padding(horizontal = ClassicalDimens.ScreenSideMargin),
+                        .padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Clear Media Cache", style = typo.body, color = colors.systemBlue)
+                    ClassicalPressIconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(colors.surfaceElevated),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                painterResource(R.drawable.ic_arrow_back),
+                                contentDescription = "Back",
+                                tint = colors.labelPrimary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        Text(
+                            "Settings",
+                            style = typo.headlineBold,
+                            color = colors.labelPrimary,
+                        )
+                    }
+                    Spacer(Modifier.size(48.dp))
+                }
+            }
+            AppDesignStyle.APPLE_MUSIC_M3_EXPRESSIVE -> {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(60.dp)
+                        .padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ClassicalPressIconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+                        Icon(
+                            painterResource(R.drawable.ic_arrow_back),
+                            contentDescription = "Back",
+                            tint = colors.labelPrimary,
+                        )
+                    }
+                    Text(
+                        "Settings",
+                        style = typo.title2Bold.copy(fontWeight = FontWeight.SemiBold),
+                        color = colors.labelPrimary,
+                    )
+                }
+            }
+            AppDesignStyle.APPLE_MUSIC_CLASSICAL -> {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(56.dp)
+                        .padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ClassicalPressIconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+                        Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back", tint = colors.labelPrimary)
+                    }
+                    Text("Settings", style = typo.title3, color = colors.labelPrimary)
                 }
                 ClassicalDivider(startIndent = 0.dp)
             }
+        }
 
-            // Section 3c: Scrobbling & Backup (Wave 4)
-            item(key = "sec_scrobble_backup") {
-                SettingsSectionHeader("Scrobbling & Backup")
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(68.dp)
-                        .classicalRowPress { onSetListenBrainzEnabled(!uiState.listenBrainzEnabled) }
-                        .padding(horizontal = ClassicalDimens.ScreenSideMargin),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("ListenBrainz Scrobbling", style = typo.body, color = colors.labelPrimary)
-                        val lbSub = when {
-                            !uiState.listenBrainzEnabled -> "Off"
-                            uiState.listenBrainzToken.isBlank() -> "On · Add user token below"
-                            else -> "On · Scrobbling listens"
-                        }
-                        Text(lbSub, style = typo.footnote, color = colors.labelSecondary)
-                    }
-                    Switch(
-                        checked = uiState.listenBrainzEnabled,
-                        onCheckedChange = onSetListenBrainzEnabled,
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = colors.systemBlue,
-                        ),
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 140.dp),
+        ) {
+            // Section 1: Library / Local Source
+            item(key = "sec_library") {
+                SettingsStyleSectionHeader("Library & Audio Source")
+                SettingsStyleGroup {
+                    SettingsStyleRow(
+                        title = "Rescan Local Audio Library",
+                        subtitle = "${uiState.localLibrary.tracks.size} local tracks detected · Curated Classical catalog active as fallback.",
+                        index = 0,
+                        count = 1,
+                        badgeGlyph = "♫",
+                        badgeContainerDark = Color(0xFF7B61FF),
+                        badgeContentDark = Color.White,
+                        badgeContainerLight = Color(0xFFE5DEFF),
+                        badgeContentLight = Color(0xFF28107A),
+                        onClick = onRequestLocalScan,
                     )
                 }
-                ClassicalDivider(startIndent = ClassicalDimens.ScreenSideMargin)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(64.dp)
-                        .classicalRowPress {
+            }
+
+            // Section 2: Audio
+            item(key = "sec_audio") {
+                SettingsStyleSectionHeader(stringResource(R.string.settings_audio))
+                SettingsStyleGroup {
+                    SettingsStyleRow(
+                        title = "Audio Quality",
+                        subtitle = "Lossless, Hi-Res & USB DAC preferences",
+                        index = 0,
+                        count = 1,
+                        badgeGlyph = "≋",
+                        badgeContainerDark = Color(0xFF7CD4FD),
+                        badgeContentDark = Color(0xFF003247),
+                        badgeContainerLight = Color(0xFFCDEEFF),
+                        badgeContentLight = Color(0xFF002D42),
+                        onClick = { onNavigate(ClassicalRoute.AudioQualitySettings) },
+                    )
+                }
+            }
+
+            // Section 3: Display Options (including new Visual Style switcher)
+            item(key = "sec_display") {
+                SettingsStyleSectionHeader(stringResource(R.string.settings_display_options))
+                SettingsStyleGroup(
+                    footer = "Visual Style switches card geometry, surfaces, and accents immediately while keeping layout and animations identical.",
+                ) {
+                    SettingsStyleRow(
+                        title = "Visual Style",
+                        subtitle = uiState.designStyle.label,
+                        index = 0,
+                        count = 7,
+                        badgeGlyph = "◐",
+                        badgeContainerDark = Color(0xFFF5BE7C),
+                        badgeContentDark = Color(0xFF3E2400),
+                        badgeContainerLight = Color(0xFFFFE0B5),
+                        badgeContentLight = Color(0xFF3B2200),
+                        onClick = { showDesignStyleDialog = true },
+                    )
+                    SettingsStyleRow(
+                        title = "Animated Art",
+                        subtitle = if (uiState.animatedArtEnabled) "On" else "Off",
+                        index = 1,
+                        count = 7,
+                        badgeGlyph = "✦",
+                        badgeContainerDark = Color(0xFFF5A7D2),
+                        badgeContentDark = Color(0xFF4A0D30),
+                        badgeContainerLight = Color(0xFFFFD8EE),
+                        badgeContentLight = Color(0xFF46082C),
+                        trailing = {
+                            Switch(
+                                checked = uiState.animatedArtEnabled,
+                                onCheckedChange = onSetAnimatedArt,
+                                colors = SwitchDefaults.colors(checkedTrackColor = styleTokens.settingsAccentColor),
+                            )
+                        },
+                        onClick = { onSetAnimatedArt(!uiState.animatedArtEnabled) },
+                    )
+                    SettingsStyleRow(
+                        title = "Theme",
+                        subtitle = uiState.themeMode.label,
+                        index = 2,
+                        count = 7,
+                        badgeGlyph = "☀",
+                        badgeContainerDark = Color(0xFFFFD369),
+                        badgeContentDark = Color(0xFF3D2B00),
+                        badgeContainerLight = Color(0xFFFFEAB3),
+                        badgeContentLight = Color(0xFF3A2800),
+                        onClick = { showThemeDialog = true },
+                    )
+                    SettingsStyleRow(
+                        title = "Font Style",
+                        subtitle = uiState.fontStyle.label,
+                        index = 3,
+                        count = 7,
+                        badgeGlyph = "Aa",
+                        badgeContainerDark = Color(0xFFB7C9FF),
+                        badgeContentDark = Color(0xFF112352),
+                        badgeContainerLight = Color(0xFFDCE5FF),
+                        badgeContentLight = Color(0xFF0E1F4D),
+                        onClick = { showFontDialog = true },
+                    )
+                    SettingsStyleRow(
+                        title = "Artist Page Layout",
+                        subtitle = uiState.artistPageStyle.label,
+                        index = 4,
+                        count = 7,
+                        badgeGlyph = "◎",
+                        badgeContainerDark = Color(0xFF90D5F5),
+                        badgeContentDark = Color(0xFF002F47),
+                        badgeContainerLight = Color(0xFFD0EFFF),
+                        badgeContentLight = Color(0xFF002C42),
+                        onClick = { showArtistStyleDialog = true },
+                    )
+                    SettingsStyleRow(
+                        title = "Album Page Layout",
+                        subtitle = uiState.albumPageStyle.label,
+                        index = 5,
+                        count = 7,
+                        badgeGlyph = "▣",
+                        badgeContainerDark = Color(0xFFA7E3B8),
+                        badgeContentDark = Color(0xFF06381A),
+                        badgeContainerLight = Color(0xFFD2F5DC),
+                        badgeContentLight = Color(0xFF053317),
+                        onClick = { showAlbumStyleDialog = true },
+                    )
+                    SettingsStyleRow(
+                        title = "Player Artwork & Top Bar",
+                        subtitle = "${uiState.playerArtworkStyle.label} · ${uiState.scrollTopBarMode.label}",
+                        index = 6,
+                        count = 7,
+                        badgeGlyph = "▤",
+                        badgeContainerDark = Color(0xFFF6B0B0),
+                        badgeContentDark = Color(0xFF4F0E0E),
+                        badgeContainerLight = Color(0xFFFFDAD9),
+                        badgeContentLight = Color(0xFF4A0A0A),
+                        onClick = { showPlayerArtStyleDialog = true },
+                    )
+                }
+            }
+
+            // Section 3b: Playback & Storage
+            item(key = "sec_playback_storage") {
+                val cfLabel = if (uiState.crossfadeSeconds <= 0) "Off (Bit-Perfect Neutral)" else "${uiState.crossfadeSeconds}s smooth fade between tracks"
+                val eqSummary = if (!uiState.eqEnabled) "Off (Bit-Perfect Neutral)" else "On · ${uiState.eqPresetName}"
+                val spdLabel = if (kotlin.math.abs(uiState.playbackSpeed - 1.0f) < 0.01f) "1.0× (Normal)" else String.format(java.util.Locale.US, "%.2g×", uiState.playbackSpeed)
+                val timerLabel = when {
+                    playbackState.sleepTimerEndOfTrack -> "Stops at end of current track"
+                    playbackState.sleepTimerRemainingMs != null -> {
+                        val totalSec = (playbackState.sleepTimerRemainingMs / 1000L).coerceAtLeast(1L)
+                        String.format(java.util.Locale.US, "%d:%02d remaining", totalSec / 60L, totalSec % 60L)
+                    }
+                    else -> "Off"
+                }
+                val usedMb = uiState.mediaCacheUsageBytes / (1024.0 * 1024.0)
+                val capLabel = if (uiState.mediaCacheCapMb >= 1024) "${uiState.mediaCacheCapMb / 1024} GB" else "${uiState.mediaCacheCapMb} MB"
+                val dlCount = uiState.downloadedTracks.size
+                val activeCnt = uiState.downloadingTrackIds.size
+                val dlSub = if (activeCnt > 0) "$activeCnt downloading · $dlCount saved offline" else "$dlCount songs saved offline"
+
+                SettingsStyleSectionHeader("Playback & Storage")
+                SettingsStyleGroup {
+                    SettingsStyleRow(
+                        title = "Scroll Top Bar",
+                        subtitle = uiState.scrollTopBarMode.label,
+                        index = 0,
+                        count = 9,
+                        badgeGlyph = "⊤",
+                        badgeContainerDark = Color(0xFFB7C9FF),
+                        badgeContentDark = Color(0xFF112352),
+                        badgeContainerLight = Color(0xFFDCE5FF),
+                        badgeContentLight = Color(0xFF0E1F4D),
+                        onClick = { showTopBarModeDialog = true },
+                    )
+                    SettingsStyleRow(
+                        title = "Crossfade",
+                        subtitle = cfLabel,
+                        index = 1,
+                        count = 9,
+                        badgeGlyph = "⇄",
+                        badgeContainerDark = Color(0xFFF5A7D2),
+                        badgeContentDark = Color(0xFF4A0D30),
+                        badgeContainerLight = Color(0xFFFFD8EE),
+                        badgeContentLight = Color(0xFF46082C),
+                        onClick = { showCrossfadeDialog = true },
+                    )
+                    SettingsStyleRow(
+                        title = "10-Band Equalizer",
+                        subtitle = eqSummary,
+                        index = 2,
+                        count = 9,
+                        badgeGlyph = "≡",
+                        badgeContainerDark = Color(0xFFF5A7D2),
+                        badgeContentDark = Color(0xFF4A0D30),
+                        badgeContainerLight = Color(0xFFFFD8EE),
+                        badgeContentLight = Color(0xFF46082C),
+                        trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = colors.labelTertiary, modifier = Modifier.size(18.dp)) },
+                        onClick = { onNavigate(ClassicalRoute.EqualizerSettings) },
+                    )
+                    SettingsStyleRow(
+                        title = "Sound Check",
+                        subtitle = if (uiState.soundCheckEnabled) "Loudness leveling active" else "Off (Bit-Perfect Neutral)",
+                        index = 3,
+                        count = 9,
+                        badgeGlyph = "♪",
+                        badgeContainerDark = Color(0xFF90D5F5),
+                        badgeContentDark = Color(0xFF002F47),
+                        badgeContainerLight = Color(0xFFD0EFFF),
+                        badgeContentLight = Color(0xFF002C42),
+                        trailing = {
+                            Switch(
+                                checked = uiState.soundCheckEnabled,
+                                onCheckedChange = onSetSoundCheck,
+                                colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = styleTokens.settingsAccentColor),
+                            )
+                        },
+                        onClick = { onSetSoundCheck(!uiState.soundCheckEnabled) },
+                    )
+                    SettingsStyleRow(
+                        title = "Playback Speed",
+                        subtitle = spdLabel,
+                        index = 4,
+                        count = 9,
+                        badgeGlyph = "»",
+                        badgeContainerDark = Color(0xFFA7E3B8),
+                        badgeContentDark = Color(0xFF06381A),
+                        badgeContainerLight = Color(0xFFD2F5DC),
+                        badgeContentLight = Color(0xFF053317),
+                        onClick = { showSpeedDialog = true },
+                    )
+                    SettingsStyleRow(
+                        title = "Sleep Timer",
+                        subtitle = timerLabel,
+                        index = 5,
+                        count = 9,
+                        badgeGlyph = "☾",
+                        badgeContainerDark = Color(0xFFD4B5FF),
+                        badgeContentDark = Color(0xFF2D0A5C),
+                        badgeContainerLight = Color(0xFFEBD9FF),
+                        badgeContentLight = Color(0xFF2B0859),
+                        onClick = { showSleepTimerDialog = true },
+                    )
+                    SettingsStyleRow(
+                        title = "Media Disk Cache",
+                        subtitle = String.format("%.1f MB / %s used · Audio & Motion Art", usedMb, capLabel),
+                        index = 6,
+                        count = 9,
+                        badgeGlyph = "◫",
+                        badgeContainerDark = Color(0xFFFFD369),
+                        badgeContentDark = Color(0xFF3D2B00),
+                        badgeContainerLight = Color(0xFFFFEAB3),
+                        badgeContentLight = Color(0xFF3A2800),
+                        onClick = { showCacheCapDialog = true },
+                    )
+                    SettingsStyleRow(
+                        title = "Downloads Manager",
+                        subtitle = dlSub,
+                        index = 7,
+                        count = 9,
+                        badgeGlyph = "↓",
+                        badgeContainerDark = Color(0xFF7CD4FD),
+                        badgeContentDark = Color(0xFF003247),
+                        badgeContainerLight = Color(0xFFCDEEFF),
+                        badgeContentLight = Color(0xFF002D42),
+                        trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = colors.labelTertiary, modifier = Modifier.size(18.dp)) },
+                        onClick = { onNavigate(ClassicalRoute.DownloadsManager) },
+                    )
+                    SettingsStyleRow(
+                        title = "Download over Wi-Fi only",
+                        subtitle = if (uiState.downloadWifiOnly) "Blocks cellular offline downloads" else "Allows Wi-Fi and cellular downloads",
+                        index = 8,
+                        count = 9,
+                        badgeGlyph = "⌁",
+                        badgeContainerDark = Color(0xFFF5BE7C),
+                        badgeContentDark = Color(0xFF3E2400),
+                        badgeContainerLight = Color(0xFFFFE0B5),
+                        badgeContentLight = Color(0xFF3B2200),
+                        trailing = {
+                            Switch(
+                                checked = uiState.downloadWifiOnly,
+                                onCheckedChange = onSetDownloadWifiOnly,
+                                colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = styleTokens.settingsAccentColor),
+                            )
+                        },
+                        onClick = { onSetDownloadWifiOnly(!uiState.downloadWifiOnly) },
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                SettingsStyleGroup {
+                    SettingsStyleRow(
+                        title = "Clear Media Cache",
+                        subtitle = "Frees cached audio segments & motion posters",
+                        index = 0,
+                        count = 1,
+                        badgeGlyph = "✕",
+                        badgeContainerDark = Color(0xFFF6B0B0),
+                        badgeContentDark = Color(0xFF4F0E0E),
+                        badgeContainerLight = Color(0xFFFFDAD9),
+                        badgeContentLight = Color(0xFF4A0A0A),
+                        onClick = onClearMediaCache,
+                    )
+                }
+            }
+
+            // Section 3c: Scrobbling & Backup
+            item(key = "sec_scrobble_backup") {
+                val lbSub = when {
+                    !uiState.listenBrainzEnabled -> "Off"
+                    uiState.listenBrainzToken.isBlank() -> "On · Add user token below"
+                    else -> "On · Scrobbling listens"
+                }
+                val tokLabel = if (uiState.listenBrainzToken.isBlank()) "Not set" else "Configured (••••••••${uiState.listenBrainzToken.takeLast(4)})"
+                SettingsStyleSectionHeader("Scrobbling & Backup")
+                SettingsStyleGroup {
+                    SettingsStyleRow(
+                        title = "ListenBrainz Scrobbling",
+                        subtitle = lbSub,
+                        index = 0,
+                        count = 4,
+                        badgeGlyph = "◎",
+                        badgeContainerDark = Color(0xFFF5BE7C),
+                        badgeContentDark = Color(0xFF3E2400),
+                        badgeContainerLight = Color(0xFFFFE0B5),
+                        badgeContentLight = Color(0xFF3B2200),
+                        trailing = {
+                            Switch(
+                                checked = uiState.listenBrainzEnabled,
+                                onCheckedChange = onSetListenBrainzEnabled,
+                                colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = styleTokens.settingsAccentColor),
+                            )
+                        },
+                        onClick = { onSetListenBrainzEnabled(!uiState.listenBrainzEnabled) },
+                    )
+                    SettingsStyleRow(
+                        title = "ListenBrainz User Token",
+                        subtitle = tokLabel,
+                        index = 1,
+                        count = 4,
+                        badgeGlyph = "⌘",
+                        badgeContainerDark = Color(0xFFB7C9FF),
+                        badgeContentDark = Color(0xFF112352),
+                        badgeContainerLight = Color(0xFFDCE5FF),
+                        badgeContentLight = Color(0xFF0E1F4D),
+                        trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = colors.labelTertiary, modifier = Modifier.size(18.dp)) },
+                        onClick = {
                             tokenDraft = uiState.listenBrainzToken
                             showListenBrainzDialog = true
-                        }
-                        .padding(horizontal = ClassicalDimens.ScreenSideMargin),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("ListenBrainz User Token", style = typo.body, color = colors.labelPrimary)
-                        val tokLabel = if (uiState.listenBrainzToken.isBlank()) {
-                            "Not set"
-                        } else {
-                            "Configured (••••••••${uiState.listenBrainzToken.takeLast(4)})"
-                        }
-                        Text(tokLabel, style = typo.footnote, color = colors.labelSecondary)
-                    }
-                    Icon(
-                        Icons.Rounded.ChevronRight,
-                        contentDescription = null,
-                        tint = colors.labelTertiary,
-                        modifier = Modifier.size(18.dp),
+                        },
+                    )
+                    SettingsStyleRow(
+                        title = "Export Library Backup (JSON)",
+                        subtitle = "Playlists, favorites, artists, albums & history",
+                        index = 2,
+                        count = 4,
+                        badgeGlyph = "↑",
+                        badgeContainerDark = Color(0xFFA7E3B8),
+                        badgeContentDark = Color(0xFF06381A),
+                        badgeContainerLight = Color(0xFFD2F5DC),
+                        badgeContentLight = Color(0xFF053317),
+                        trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = colors.labelTertiary, modifier = Modifier.size(18.dp)) },
+                        onClick = onExportBackup,
+                    )
+                    SettingsStyleRow(
+                        title = "Restore Library Backup (JSON)",
+                        subtitle = "Prompts to Merge or Replace before restoring",
+                        index = 3,
+                        count = 4,
+                        badgeGlyph = "↓",
+                        badgeContainerDark = Color(0xFF90D5F5),
+                        badgeContentDark = Color(0xFF002F47),
+                        badgeContainerLight = Color(0xFFD0EFFF),
+                        badgeContentLight = Color(0xFF002C42),
+                        trailing = { Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = colors.labelTertiary, modifier = Modifier.size(18.dp)) },
+                        onClick = onImportBackup,
                     )
                 }
-                ClassicalDivider(startIndent = ClassicalDimens.ScreenSideMargin)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(64.dp)
-                        .classicalRowPress(onClick = onExportBackup)
-                        .padding(horizontal = ClassicalDimens.ScreenSideMargin),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Export Library Backup (JSON)", style = typo.body, color = colors.labelPrimary)
-                        Text(
-                            "Playlists, favorites, artists, albums & history",
-                            style = typo.footnote,
-                            color = colors.labelSecondary,
-                        )
-                    }
-                    Icon(
-                        Icons.Rounded.ChevronRight,
-                        contentDescription = null,
-                        tint = colors.labelTertiary,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-                ClassicalDivider(startIndent = ClassicalDimens.ScreenSideMargin)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(64.dp)
-                        .classicalRowPress(onClick = onImportBackup)
-                        .padding(horizontal = ClassicalDimens.ScreenSideMargin),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Restore Library Backup (JSON)", style = typo.body, color = colors.labelPrimary)
-                        Text(
-                            "Prompts to Merge or Replace before restoring",
-                            style = typo.footnote,
-                            color = colors.labelSecondary,
-                        )
-                    }
-                    Icon(
-                        Icons.Rounded.ChevronRight,
-                        contentDescription = null,
-                        tint = colors.labelTertiary,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-                ClassicalDivider(startIndent = 0.dp)
             }
 
-            // Section 4: About (static version info only)
+            // Section 4: About
             item(key = "sec_about") {
-                SettingsSectionHeader(stringResource(R.string.settings_about))
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 14.dp),
-                ) {
-                    Text("Version", style = typo.body, color = colors.labelPrimary)
-                    Text("4.1 (262)", style = typo.footnote, color = colors.labelSecondary)
+                SettingsStyleSectionHeader(stringResource(R.string.settings_about))
+                SettingsStyleGroup {
+                    SettingsStyleRow(
+                        title = "Version",
+                        subtitle = "4.1 (262) · 3-Style Engine",
+                        index = 0,
+                        count = 1,
+                        badgeGlyph = "i",
+                        badgeContainerDark = Color(0xFFD4B5FF),
+                        badgeContentDark = Color(0xFF2D0A5C),
+                        badgeContainerLight = Color(0xFFEBD9FF),
+                        badgeContentLight = Color(0xFF2B0859),
+                        onClick = {},
+                    )
                 }
             }
         }
+    }
+
+    if (showDesignStyleDialog) {
+        AlertDialog(
+            onDismissRequest = { showDesignStyleDialog = false },
+            containerColor = colors.surfaceElevated,
+            title = { Text("Visual Style", style = typo.headlineBold, color = colors.labelPrimary) },
+            text = {
+                Column {
+                    AppDesignStyle.entries.forEach { style ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .classicalRowPress {
+                                    onSetDesignStyle(style)
+                                    showDesignStyleDialog = false
+                                }
+                                .padding(vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(style.label, style = typo.body, color = colors.labelPrimary)
+                                Text(style.subtitle, style = typo.footnote, color = colors.labelSecondary)
+                            }
+                            if (uiState.designStyle == style) {
+                                Icon(Icons.Rounded.Check, contentDescription = null, tint = styleTokens.settingsAccentColor)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showDesignStyleDialog = false }) {
+                    Text("Close", style = typo.headline, color = styleTokens.settingsAccentColor)
+                }
+            },
+        )
     }
 
     if (showPlayerArtStyleDialog) {
