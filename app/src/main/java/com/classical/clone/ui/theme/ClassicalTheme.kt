@@ -360,6 +360,15 @@ data class ClassicalStyleTokens(
     val playerPlayButtonContentColor: Color,
     val artistPlayCircleBg: Color,
     val artistPlayCircleIconTint: Color,
+    val darkCardContainerColor: Color,
+    val darkCardBorderColor: Color,
+    val albumPlayButtonBg: Color,
+    val albumPlayButtonContentColor: Color,
+    val albumPlayButtonCornerRadius: Dp,
+    val albumSideButtonBg: Color,
+    val albumSideButtonTint: Color,
+    val playerToggleActiveBg: Color,
+    val playerToggleActiveTint: Color,
 )
 
 private val M3ExpressiveCrimsonDarkFallback = darkColorScheme(
@@ -452,7 +461,7 @@ private fun resolveStyleTokens(
         settingsDividerColor = palette.divider,
         settingsAccentColor = palette.systemBlue,
         searchBarCornerRadius = 12.dp,
-        searchBarContainerColor = palette.surfaceElevated,
+        searchBarContainerColor = if (isDark) palette.surfaceElevated else Color(0xFFEFEFF4),
         sheetCornerRadius = 16.dp,
         dialogContainerColor = palette.surfaceElevated,
         playerPlayButtonCornerRadius = 36.dp,
@@ -460,6 +469,15 @@ private fun resolveStyleTokens(
         playerPlayButtonContentColor = Color.White,
         artistPlayCircleBg = Color(0xFFEAECEF),
         artistPlayCircleIconTint = Color(0xFF0A0A0C),
+        darkCardContainerColor = Color(0xFF1C1C1E),
+        darkCardBorderColor = Color.White.copy(alpha = 0.12f),
+        albumPlayButtonBg = Color(0xFFEAECEF),
+        albumPlayButtonContentColor = Color(0xFF0A0A0C),
+        albumPlayButtonCornerRadius = 999.dp,
+        albumSideButtonBg = Color.White.copy(alpha = 0.14f),
+        albumSideButtonTint = Color.White,
+        playerToggleActiveBg = Color.White.copy(alpha = 0.22f),
+        playerToggleActiveTint = Color.White,
     )
 
     AppDesignStyle.APPLE_MUSIC -> {
@@ -474,10 +492,10 @@ private fun resolveStyleTokens(
             cardCornerRadius = 18.dp,
             artworkCornerRadius = 14.dp,
             useGlassCard = true,
-            miniPlayerContainerColor = if (isDark) Color(0xFF222226).copy(alpha = 0.90f) else Color.White.copy(alpha = 0.92f),
+            miniPlayerContainerColor = if (isDark) Color(0xFF222226) else Color(0xFFFFFFFF),
             miniPlayerBorderColor = if (isDark) Color.White.copy(alpha = 0.11f) else Color.Black.copy(alpha = 0.08f),
             miniPlayerCornerRadius = 16.dp,
-            navBarContainerColor = if (isDark) Color(0xFF161618).copy(alpha = 0.94f) else Color(0xFFF2F2F7).copy(alpha = 0.94f),
+            navBarContainerColor = if (isDark) Color(0xFF161618) else Color(0xFFF2F2F7),
             navBarDividerColor = if (isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.10f),
             navBarShowIndicatorPill = false,
             navBarIndicatorColor = Color.Transparent,
@@ -502,8 +520,17 @@ private fun resolveStyleTokens(
             playerPlayButtonCornerRadius = 36.dp,
             playerPlayButtonContainerColor = Color.Transparent,
             playerPlayButtonContentColor = Color.White,
-            artistPlayCircleBg = Color(0xFFEAECEF),
-            artistPlayCircleIconTint = Color(0xFF0A0A0C),
+            artistPlayCircleBg = redAccent,
+            artistPlayCircleIconTint = Color.White,
+            darkCardContainerColor = Color(0xFF1C1C1E),
+            darkCardBorderColor = Color.White.copy(alpha = 0.14f),
+            albumPlayButtonBg = redAccent,
+            albumPlayButtonContentColor = Color.White,
+            albumPlayButtonCornerRadius = 999.dp,
+            albumSideButtonBg = Color.White.copy(alpha = 0.16f),
+            albumSideButtonTint = Color.White,
+            playerToggleActiveBg = redAccent.copy(alpha = 0.28f),
+            playerToggleActiveTint = Color.White,
         )
     }
 
@@ -536,7 +563,7 @@ private fun resolveStyleTokens(
         chipBorderColor = Color.Transparent,
         settingsCanvasColor = m3Scheme.background,
         settingsCardColor = m3Scheme.surfaceContainer,
-        settingsDividerColor = Color.Transparent,
+        settingsDividerColor = m3Scheme.outlineVariant.copy(alpha = 0.45f),
         settingsAccentColor = m3Scheme.primary,
         searchBarCornerRadius = 28.dp,
         searchBarContainerColor = m3Scheme.surfaceContainerHigh,
@@ -547,6 +574,15 @@ private fun resolveStyleTokens(
         playerPlayButtonContentColor = m3Scheme.onPrimaryContainer,
         artistPlayCircleBg = m3Scheme.primaryContainer,
         artistPlayCircleIconTint = m3Scheme.onPrimaryContainer,
+        darkCardContainerColor = Color(0xFF1E1F23),
+        darkCardBorderColor = Color.Transparent,
+        albumPlayButtonBg = m3Scheme.primaryContainer,
+        albumPlayButtonContentColor = m3Scheme.onPrimaryContainer,
+        albumPlayButtonCornerRadius = 20.dp,
+        albumSideButtonBg = m3Scheme.secondaryContainer.copy(alpha = 0.85f),
+        albumSideButtonTint = m3Scheme.onSecondaryContainer,
+        playerToggleActiveBg = m3Scheme.primaryContainer.copy(alpha = 0.90f),
+        playerToggleActiveTint = m3Scheme.onPrimaryContainer,
     )
 }
 

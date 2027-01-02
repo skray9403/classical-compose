@@ -29,6 +29,7 @@ import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -261,33 +262,33 @@ fun LibraryScreen(
                         }
                     }
                     AppDesignStyle.APPLE_MUSIC_M3_EXPRESSIVE -> {
+                        val m3Scheme = MaterialTheme.colorScheme
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 4.dp),
-                            verticalArrangement = Arrangement.spacedBy(2.5.dp),
+                                .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 4.dp)
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(styleTokens.settingsCardColor),
                         ) {
                             categories.forEachIndexed { idx, category ->
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clip(segmentedGroupShape(idx, categories.size))
-                                        .background(styleTokens.settingsCardColor)
                                         .classicalRowPress { onNavigate(ClassicalRoute.LibraryCategoryList(category)) }
-                                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                                        .padding(horizontal = 16.dp, vertical = 13.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .size(38.dp)
+                                            .size(40.dp)
                                             .clip(CircleShape)
-                                            .background(styleTokens.settingsAccentColor.copy(alpha = 0.16f)),
+                                            .background(m3Scheme.primaryContainer),
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Icon(
                                             painter = painterResource(iconResForCategory(category)),
                                             contentDescription = null,
-                                            tint = styleTokens.settingsAccentColor,
+                                            tint = m3Scheme.onPrimaryContainer,
                                             modifier = Modifier.size(20.dp),
                                         )
                                     }
@@ -303,6 +304,13 @@ fun LibraryScreen(
                                         contentDescription = null,
                                         tint = colors.labelTertiary,
                                         modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                                if (idx < categories.lastIndex) {
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(start = 70.dp, end = 16.dp),
+                                        thickness = 0.5.dp,
+                                        color = styleTokens.settingsDividerColor,
                                     )
                                 }
                             }

@@ -26,6 +26,32 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronRight
+import com.classical.clone.ui.theme.SfProFamily
+import com.classical.clone.ui.components.ClassicalStyleSwitch
+import androidx.compose.material.icons.rounded.Wifi
+import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.ViewDay
+import androidx.compose.material.icons.rounded.Upload
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.TrackChanges
+import androidx.compose.material.icons.rounded.TextFields
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.AspectRatio
+import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Icon
@@ -163,7 +189,7 @@ fun SettingsScreen(
                     Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
                         Text(
                             "Settings",
-                            style = typo.headlineBold,
+                            style = typo.headlineBold.copy(fontFamily = SfProFamily),
                             color = colors.labelPrimary,
                         )
                     }
@@ -187,7 +213,7 @@ fun SettingsScreen(
                     }
                     Text(
                         "Settings",
-                        style = typo.title2Bold.copy(fontWeight = FontWeight.SemiBold),
+                        style = typo.title2Bold.copy(fontFamily = SfProFamily, fontWeight = FontWeight.Bold),
                         color = colors.labelPrimary,
                     )
                 }
@@ -220,6 +246,7 @@ fun SettingsScreen(
                 SettingsStyleGroup {
                     SettingsStyleRow(
                         title = "Rescan Local Audio Library",
+                        icon = Icons.Rounded.LibraryMusic,
                         subtitle = "${uiState.localLibrary.tracks.size} local tracks detected · Curated Classical catalog active as fallback.",
                         index = 0,
                         count = 1,
@@ -239,6 +266,7 @@ fun SettingsScreen(
                 SettingsStyleGroup {
                     SettingsStyleRow(
                         title = "Audio Quality",
+                        icon = Icons.Rounded.GraphicEq,
                         subtitle = "Lossless, Hi-Res & USB DAC preferences",
                         index = 0,
                         count = 1,
@@ -260,6 +288,7 @@ fun SettingsScreen(
                 ) {
                     SettingsStyleRow(
                         title = "Visual Style",
+                        icon = Icons.Rounded.Palette,
                         subtitle = uiState.designStyle.label,
                         index = 0,
                         count = 7,
@@ -272,6 +301,7 @@ fun SettingsScreen(
                     )
                     SettingsStyleRow(
                         title = "Animated Art",
+                        icon = Icons.Rounded.AutoAwesome,
                         subtitle = if (uiState.animatedArtEnabled) "On" else "Off",
                         index = 1,
                         count = 7,
@@ -281,16 +311,13 @@ fun SettingsScreen(
                         badgeContainerLight = Color(0xFFFFD8EE),
                         badgeContentLight = Color(0xFF46082C),
                         trailing = {
-                            Switch(
-                                checked = uiState.animatedArtEnabled,
-                                onCheckedChange = onSetAnimatedArt,
-                                colors = SwitchDefaults.colors(checkedTrackColor = styleTokens.settingsAccentColor),
-                            )
+                            ClassicalStyleSwitch(checked = uiState.animatedArtEnabled, onCheckedChange = onSetAnimatedArt)
                         },
                         onClick = { onSetAnimatedArt(!uiState.animatedArtEnabled) },
                     )
                     SettingsStyleRow(
                         title = "Theme",
+                        icon = Icons.Rounded.DarkMode,
                         subtitle = uiState.themeMode.label,
                         index = 2,
                         count = 7,
@@ -303,6 +330,7 @@ fun SettingsScreen(
                     )
                     SettingsStyleRow(
                         title = "Font Style",
+                        icon = Icons.Rounded.TextFields,
                         subtitle = uiState.fontStyle.label,
                         index = 3,
                         count = 7,
@@ -315,6 +343,7 @@ fun SettingsScreen(
                     )
                     SettingsStyleRow(
                         title = "Artist Page Layout",
+                        icon = Icons.Rounded.Person,
                         subtitle = uiState.artistPageStyle.label,
                         index = 4,
                         count = 7,
@@ -327,6 +356,7 @@ fun SettingsScreen(
                     )
                     SettingsStyleRow(
                         title = "Album Page Layout",
+                        icon = Icons.Rounded.Album,
                         subtitle = uiState.albumPageStyle.label,
                         index = 5,
                         count = 7,
@@ -338,8 +368,9 @@ fun SettingsScreen(
                         onClick = { showAlbumStyleDialog = true },
                     )
                     SettingsStyleRow(
-                        title = "Player Artwork & Top Bar",
-                        subtitle = "${uiState.playerArtworkStyle.label} · ${uiState.scrollTopBarMode.label}",
+                        title = "Player Artwork Style",
+                        icon = Icons.Rounded.AspectRatio,
+                        subtitle = uiState.playerArtworkStyle.label,
                         index = 6,
                         count = 7,
                         badgeGlyph = "▤",
@@ -375,6 +406,7 @@ fun SettingsScreen(
                 SettingsStyleGroup {
                     SettingsStyleRow(
                         title = "Scroll Top Bar",
+                        icon = Icons.Rounded.ViewDay,
                         subtitle = uiState.scrollTopBarMode.label,
                         index = 0,
                         count = 9,
@@ -387,6 +419,7 @@ fun SettingsScreen(
                     )
                     SettingsStyleRow(
                         title = "Crossfade",
+                        icon = Icons.Rounded.SwapHoriz,
                         subtitle = cfLabel,
                         index = 1,
                         count = 9,
@@ -399,6 +432,7 @@ fun SettingsScreen(
                     )
                     SettingsStyleRow(
                         title = "10-Band Equalizer",
+                        icon = Icons.Rounded.Tune,
                         subtitle = eqSummary,
                         index = 2,
                         count = 9,
@@ -412,6 +446,7 @@ fun SettingsScreen(
                     )
                     SettingsStyleRow(
                         title = "Sound Check",
+                        icon = Icons.Rounded.VolumeUp,
                         subtitle = if (uiState.soundCheckEnabled) "Loudness leveling active" else "Off (Bit-Perfect Neutral)",
                         index = 3,
                         count = 9,
@@ -421,16 +456,13 @@ fun SettingsScreen(
                         badgeContainerLight = Color(0xFFD0EFFF),
                         badgeContentLight = Color(0xFF002C42),
                         trailing = {
-                            Switch(
-                                checked = uiState.soundCheckEnabled,
-                                onCheckedChange = onSetSoundCheck,
-                                colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = styleTokens.settingsAccentColor),
-                            )
+                            ClassicalStyleSwitch(checked = uiState.soundCheckEnabled, onCheckedChange = onSetSoundCheck)
                         },
                         onClick = { onSetSoundCheck(!uiState.soundCheckEnabled) },
                     )
                     SettingsStyleRow(
                         title = "Playback Speed",
+                        icon = Icons.Rounded.Speed,
                         subtitle = spdLabel,
                         index = 4,
                         count = 9,
@@ -443,6 +475,7 @@ fun SettingsScreen(
                     )
                     SettingsStyleRow(
                         title = "Sleep Timer",
+                        icon = Icons.Rounded.Bedtime,
                         subtitle = timerLabel,
                         index = 5,
                         count = 9,
@@ -455,6 +488,7 @@ fun SettingsScreen(
                     )
                     SettingsStyleRow(
                         title = "Media Disk Cache",
+                        icon = Icons.Rounded.Storage,
                         subtitle = String.format("%.1f MB / %s used · Audio & Motion Art", usedMb, capLabel),
                         index = 6,
                         count = 9,
@@ -467,6 +501,7 @@ fun SettingsScreen(
                     )
                     SettingsStyleRow(
                         title = "Downloads Manager",
+                        icon = Icons.Rounded.Download,
                         subtitle = dlSub,
                         index = 7,
                         count = 9,
@@ -480,6 +515,7 @@ fun SettingsScreen(
                     )
                     SettingsStyleRow(
                         title = "Download over Wi-Fi only",
+                        icon = Icons.Rounded.Wifi,
                         subtitle = if (uiState.downloadWifiOnly) "Blocks cellular offline downloads" else "Allows Wi-Fi and cellular downloads",
                         index = 8,
                         count = 9,
@@ -489,11 +525,7 @@ fun SettingsScreen(
                         badgeContainerLight = Color(0xFFFFE0B5),
                         badgeContentLight = Color(0xFF3B2200),
                         trailing = {
-                            Switch(
-                                checked = uiState.downloadWifiOnly,
-                                onCheckedChange = onSetDownloadWifiOnly,
-                                colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = styleTokens.settingsAccentColor),
-                            )
+                            ClassicalStyleSwitch(checked = uiState.downloadWifiOnly, onCheckedChange = onSetDownloadWifiOnly)
                         },
                         onClick = { onSetDownloadWifiOnly(!uiState.downloadWifiOnly) },
                     )
@@ -502,6 +534,7 @@ fun SettingsScreen(
                 SettingsStyleGroup {
                     SettingsStyleRow(
                         title = "Clear Media Cache",
+                        icon = Icons.Rounded.DeleteOutline,
                         subtitle = "Frees cached audio segments & motion posters",
                         index = 0,
                         count = 1,
@@ -527,6 +560,7 @@ fun SettingsScreen(
                 SettingsStyleGroup {
                     SettingsStyleRow(
                         title = "ListenBrainz Scrobbling",
+                        icon = Icons.Rounded.TrackChanges,
                         subtitle = lbSub,
                         index = 0,
                         count = 4,
@@ -536,16 +570,13 @@ fun SettingsScreen(
                         badgeContainerLight = Color(0xFFFFE0B5),
                         badgeContentLight = Color(0xFF3B2200),
                         trailing = {
-                            Switch(
-                                checked = uiState.listenBrainzEnabled,
-                                onCheckedChange = onSetListenBrainzEnabled,
-                                colors = SwitchDefaults.colors(checkedThumbColor = Color.White, checkedTrackColor = styleTokens.settingsAccentColor),
-                            )
+                            ClassicalStyleSwitch(checked = uiState.listenBrainzEnabled, onCheckedChange = onSetListenBrainzEnabled)
                         },
                         onClick = { onSetListenBrainzEnabled(!uiState.listenBrainzEnabled) },
                     )
                     SettingsStyleRow(
                         title = "ListenBrainz User Token",
+                        icon = Icons.Rounded.Key,
                         subtitle = tokLabel,
                         index = 1,
                         count = 4,
@@ -562,6 +593,7 @@ fun SettingsScreen(
                     )
                     SettingsStyleRow(
                         title = "Export Library Backup (JSON)",
+                        icon = Icons.Rounded.Upload,
                         subtitle = "Playlists, favorites, artists, albums & history",
                         index = 2,
                         count = 4,
@@ -575,6 +607,7 @@ fun SettingsScreen(
                     )
                     SettingsStyleRow(
                         title = "Restore Library Backup (JSON)",
+                        icon = Icons.Rounded.Restore,
                         subtitle = "Prompts to Merge or Replace before restoring",
                         index = 3,
                         count = 4,
@@ -598,7 +631,7 @@ fun SettingsScreen(
                         subtitle = "4.1 (262) · 3-Style Engine",
                         index = 0,
                         count = 1,
-                        badgeGlyph = "i",
+                        icon = Icons.Rounded.Info, badgeGlyph = "i",
                         badgeContainerDark = Color(0xFFD4B5FF),
                         badgeContentDark = Color(0xFF2D0A5C),
                         badgeContainerLight = Color(0xFFEBD9FF),

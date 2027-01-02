@@ -49,6 +49,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.Icons
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -495,6 +497,7 @@ private fun AppleMusicArtistDetailScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp),
+                        useDarkSurface = true,
                         onClick = { onNavigate(ClassicalRoute.RecordingDetail(latestRelease.id)) },
                     ) {
                     Row(
@@ -868,13 +871,18 @@ private fun AppleMusicArtistDetailScreen(
                                 modifier = Modifier.size(18.dp),
                             )
                         }
+                        val menuTokens = LocalClassicalStyleTokens.current
                         DropdownMenu(
                             expanded = showArtistMenu,
                             onDismissRequest = { showArtistMenu = false },
-                            containerColor = colors.surfaceElevated,
+                            containerColor = colors.darkMenuSurface,
+                            shape = RoundedCornerShape(menuTokens.sheetCornerRadius.coerceAtMost(20.dp)),
                         ) {
                             DropdownMenuItem(
-                                text = { Text("Switch to Classical Style ⇄", style = typo.body, color = colors.labelPrimary) },
+                                text = { Text("Switch to Classical Style", style = typo.body, color = Color.White) },
+                                trailingIcon = {
+                                    Icon(Icons.Rounded.SwapHoriz, contentDescription = null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(20.dp))
+                                },
                                 onClick = {
                                     showArtistMenu = false
                                     onSetArtistPageStyle(ArtistPageStyle.CLASSICAL)
@@ -883,10 +891,13 @@ private fun AppleMusicArtistDetailScreen(
                             DropdownMenuItem(
                                 text = {
                                     Text(
-                                        "Top Bar: ${uiState.scrollTopBarMode.label} ⇄",
+                                        "Top Bar: ${uiState.scrollTopBarMode.label}",
                                         style = typo.body,
-                                        color = colors.labelPrimary,
+                                        color = Color.White,
                                     )
+                                },
+                                trailingIcon = {
+                                    Icon(Icons.Rounded.SwapHoriz, contentDescription = null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(20.dp))
                                 },
                                 onClick = {
                                     showArtistMenu = false
@@ -896,11 +907,11 @@ private fun AppleMusicArtistDetailScreen(
                                 },
                             )
                             DropdownMenuItem(
-                                text = { Text(if (isFollowing) "Unfollow Artist" else "Follow Artist", style = typo.body, color = colors.labelPrimary) },
+                                text = { Text(if (isFollowing) "Unfollow Artist" else "Follow Artist", style = typo.body, color = Color.White) },
                                 trailingIcon = {
                                     ClassicalMenuIcon(
                                         if (isFollowing) R.drawable.ic_favorite_fill else R.drawable.ic_favorite_empty,
-                                        tint = if (isFollowing) colors.accentPink else colors.labelPrimary,
+                                        tint = if (isFollowing) colors.accentPink else Color.White,
                                     )
                                 },
                                 onClick = {
@@ -909,8 +920,8 @@ private fun AppleMusicArtistDetailScreen(
                                 },
                             )
                             DropdownMenuItem(
-                                text = { Text("Artist Info", style = typo.body, color = colors.labelPrimary) },
-                                trailingIcon = { ClassicalMenuIcon(R.drawable.ic_player_info) },
+                                text = { Text("Artist Info", style = typo.body, color = Color.White) },
+                                trailingIcon = { ClassicalMenuIcon(R.drawable.ic_player_info, tint = Color.White) },
                                 onClick = {
                                     showArtistMenu = false
                                     showArtistBioAction()
@@ -1778,17 +1789,18 @@ private fun AppleMusicAlbumDetailScreen(
                     }
                     Spacer(Modifier.height(20.dp))
                     // Exact Apple Music 3-button action row: [ Shuffle ] [ White ▶ Play ] [ + ]
+                    val albumStyleTokens = LocalClassicalStyleTokens.current
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         AppleArtistCircleButton(
                             size = 46.dp,
-                            containerColor = Color.White.copy(alpha = 0.14f),
+                            containerColor = albumStyleTokens.albumSideButtonBg,
                             onClick = shuffleAction,
                         ) {
                             ShuffleVectorIcon(
-                                tint = Color.White,
+                                tint = albumStyleTokens.albumSideButtonTint,
                                 modifier = Modifier.size(20.dp),
                             )
                         }
@@ -1796,8 +1808,8 @@ private fun AppleMusicAlbumDetailScreen(
                             modifier = Modifier
                                 .width(164.dp)
                                 .height(46.dp)
-                                .clip(CircleShape)
-                                .background(Color.White)
+                                .clip(RoundedCornerShape(albumStyleTokens.albumPlayButtonCornerRadius))
+                                .background(albumStyleTokens.albumPlayButtonBg)
                                 .classicalPressScale(targetScale = 0.95f, haptic = true, onClick = { onPlayTrackIndex(0) }),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -1808,25 +1820,25 @@ private fun AppleMusicAlbumDetailScreen(
                                 Icon(
                                     painter = painterResource(R.drawable.ic_play),
                                     contentDescription = "Play",
-                                    tint = Color(0xFF0A0A0C),
+                                    tint = albumStyleTokens.albumPlayButtonContentColor,
                                     modifier = Modifier.size(18.dp),
                                 )
                                 Text(
                                     text = "Play",
                                     style = typo.headlineBold.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold),
-                                    color = Color(0xFF0A0A0C),
+                                    color = albumStyleTokens.albumPlayButtonContentColor,
                                 )
                             }
                         }
                         AppleArtistCircleButton(
                             size = 46.dp,
-                            containerColor = Color.White.copy(alpha = 0.14f),
+                            containerColor = albumStyleTokens.albumSideButtonBg,
                             onClick = onToggleLibrary,
                         ) {
                             Icon(
                                 painter = painterResource(if (inLibrary) R.drawable.ic_added_to_library else R.drawable.ic_add),
                                 contentDescription = if (inLibrary) "In Library" else "Add to Library",
-                                tint = if (inLibrary) colors.accentPink else Color.White,
+                                tint = if (inLibrary) colors.accentPink else albumStyleTokens.albumSideButtonTint,
                                 modifier = Modifier.size(20.dp),
                             )
                         }
@@ -2189,13 +2201,18 @@ private fun AppleMusicAlbumDetailScreen(
                             modifier = Modifier.size(18.dp),
                         )
                     }
+                    val albumMenuTokens = LocalClassicalStyleTokens.current
                     DropdownMenu(
                         expanded = showTopMore,
                         onDismissRequest = { showTopMore = false },
-                        containerColor = colors.surfaceElevated,
+                        containerColor = colors.darkMenuSurface,
+                        shape = RoundedCornerShape(albumMenuTokens.sheetCornerRadius.coerceAtMost(20.dp)),
                     ) {
                         DropdownMenuItem(
-                            text = { Text("Switch to Classical Style ⇄", style = typo.body, color = colors.labelPrimary) },
+                            text = { Text("Switch to Classical Style", style = typo.body, color = Color.White) },
+                            trailingIcon = {
+                                Icon(Icons.Rounded.SwapHoriz, contentDescription = null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(20.dp))
+                            },
                             onClick = {
                                 showTopMore = false
                                 onSetAlbumPageStyle(AlbumPageStyle.CLASSICAL)
@@ -2204,10 +2221,13 @@ private fun AppleMusicAlbumDetailScreen(
                         DropdownMenuItem(
                             text = {
                                 Text(
-                                    "Top Bar: ${uiState.scrollTopBarMode.label} ⇄",
+                                    "Top Bar: ${uiState.scrollTopBarMode.label}",
                                     style = typo.body,
-                                    color = colors.labelPrimary,
+                                    color = Color.White,
                                 )
+                            },
+                            trailingIcon = {
+                                Icon(Icons.Rounded.SwapHoriz, contentDescription = null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(20.dp))
                             },
                             onClick = {
                                 showTopMore = false
@@ -2217,20 +2237,20 @@ private fun AppleMusicAlbumDetailScreen(
                             },
                         )
                         DropdownMenuItem(
-                            text = { Text(if (inLibrary) "Remove from Library" else "Add to Library", style = typo.body, color = colors.labelPrimary) },
-                            trailingIcon = { ClassicalMenuIcon(if (inLibrary) R.drawable.ic_menu_checkmark else R.drawable.ic_add) },
+                            text = { Text(if (inLibrary) "Remove from Library" else "Add to Library", style = typo.body, color = Color.White) },
+                            trailingIcon = { ClassicalMenuIcon(if (inLibrary) R.drawable.ic_menu_checkmark else R.drawable.ic_add, tint = Color.White) },
                             onClick = { showTopMore = false; onToggleLibrary() },
                         )
                         if (recording.booklet != null) {
                             DropdownMenuItem(
-                                text = { Text("View Album Booklet", style = typo.body, color = colors.labelPrimary) },
-                                trailingIcon = { ClassicalMenuIcon(R.drawable.ic_booklet_menu) },
+                                text = { Text("View Album Booklet", style = typo.body, color = Color.White) },
+                                trailingIcon = { ClassicalMenuIcon(R.drawable.ic_booklet_menu, tint = Color.White) },
                                 onClick = { showTopMore = false; onOpenBooklet() },
                             )
                         }
                         DropdownMenuItem(
-                            text = { Text("Go to Artist", style = typo.body, color = colors.labelPrimary) },
-                            trailingIcon = { ClassicalMenuIcon(R.drawable.ic_composers_small) },
+                            text = { Text("Go to Artist", style = typo.body, color = Color.White) },
+                            trailingIcon = { ClassicalMenuIcon(R.drawable.ic_composers_small, tint = Color.White) },
                             onClick = { showTopMore = false; onNavigate(ClassicalRoute.ComposerDetail(recording.composerId)) },
                         )
                     }

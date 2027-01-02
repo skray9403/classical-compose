@@ -94,6 +94,11 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
@@ -485,7 +490,7 @@ fun ExpandedNowPlayingOverlay(
         val useFullBleedArt = playerArtworkStyle == PlayerArtworkStyle.FULL_BLEED &&
             animatedArtEnabled &&
             !track.isLocal &&
-            (!track.artwork.uri.isNullOrBlank() || activeHeroVideoUrl != null)
+            activeHeroVideoUrl != null
         val fullBleedAlphaState = animateFloatAsState(
             targetValue = if (useFullBleedArt) 1f else 0f,
             animationSpec = tween(durationMillis = AppleMusicTokens.HeroCrossfadeMs),
@@ -938,6 +943,46 @@ fun ExpandedNowPlayingOverlay(
                         Spacer(Modifier.height(26.dp))
                 }
 
+                // Fluid nested-scroll pull-down bridge: when Lyrics/Queue is at top, pulling down drags the player sheet 1:1
+                val sheetPullDownNestedScroll = remember(onSheetDragDelta, onSheetDragEnd) {
+                    var draggingSheet = false
+                    object : NestedScrollConnection {
+                        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                            if (draggingSheet && source == NestedScrollSource.UserInput && available.y < 0f) {
+                                onSheetDragDelta(available.y)
+                                return Offset(0f, available.y)
+                            }
+                            return Offset.Zero
+                        }
+
+                        override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                            if (source == NestedScrollSource.UserInput && available.y > 0f) {
+                                draggingSheet = true
+                                onSheetDragDelta(available.y)
+                                return Offset(0f, available.y)
+                            }
+                            return Offset.Zero
+                        }
+
+                        override suspend fun onPreFling(available: Velocity): Velocity {
+                            if (draggingSheet) {
+                                draggingSheet = false
+                                onSheetDragEnd(available.y)
+                                return available
+                            }
+                            return Velocity.Zero
+                        }
+
+                        override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                            if (draggingSheet) {
+                                draggingSheet = false
+                                onSheetDragEnd(available.y)
+                            }
+                            return Velocity.Zero
+                        }
+                    }
+                }
+
                 // Pre-composed Info / Listening Guide / Queue panel: mounted once, zero 58ms cold-start stall on toggle!
                 AnimatedContent(
                     targetState = lastOverlayMode,
@@ -947,6 +992,7 @@ fun ExpandedNowPlayingOverlay(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(top = 68.dp)
+                        .nestedScroll(sheetPullDownNestedScroll)
                         .graphicsLayer {
                             val cpVal = compactProgressState.value
                             val panelAlpha = ((cpVal - 0.30f) / 0.70f).coerceIn(0f, 1f)
@@ -1815,8 +1861,11 @@ private fun ExpandedPlayerScrubber(
     val isActive = isPressed || isDragging
     val displayValue = if (isDragging) dragValue else value.coerceIn(0f, 1f)
 
+    val styleTokens = LocalClassicalStyleTokens.current
+    val isM3E = styleTokens.designStyle == AppDesignStyle.APPLE_MUSIC_M3_EXPRESSIVE
+    val m3Scheme = MaterialTheme.colorScheme
     // Exact pz1 springs: bouncy (0.63246f, 288f) on expand, crisp (0.78076f, 500f) on release
-    val idleHeight = 6.dp
+    val idleHeight = if (isM3E) 8.dp else 6.dp
     val dragHeight = idleHeight * ClassicalMotion.ScrubberHeightRatio // expands immediately on pointer-down
     val trackHeight by animateDpAsState(
         targetValue = if (isActive) dragHeight else idleHeight,
@@ -1884,7 +1933,14 @@ private fun ExpandedPlayerScrubber(
                         .fillMaxWidth(displayValue.coerceIn(0f, 1f))
                         .fillMaxHeight()
                         .clip(CircleShape)
-                        .background(if (isActive) Color.White else Color.White.copy(alpha = 0.72f)),
+                        .background(
+                            when {
+                                isM3E && isActive -> m3Scheme.primaryContainer
+                                isM3E -> m3Scheme.primaryContainer.copy(alpha = 0.88f)
+                                isActive -> Color.White
+                                else -> Color.White.copy(alpha = 0.72f)
+                            },
+                        ),
                 )
             }
         }
@@ -1902,9 +1958,9 @@ private fun ExpandedPlayerScrubber(
             if (codecBadgeLabel.isNotBlank()) {
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Color.White.copy(alpha = 0.14f))
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                        .clip(RoundedCornerShape(if (isM3E) 999.dp else 6.dp))
+                        .background(if (isM3E) m3Scheme.secondaryContainer.copy(alpha = 0.36f) else Color.White.copy(alpha = 0.14f))
+                        .padding(horizontal = if (isM3E) 10.dp else 8.dp, vertical = 3.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
@@ -1974,17 +2030,35 @@ private fun PlayerBottomToggleIcon(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
+    val styleTokens = LocalClassicalStyleTokens.current
+    val animatedBg by animateColorAsState(
+        targetValue = if (selected) styleTokens.playerToggleActiveBg else Color.Transparent,
+        animationSpec = tween(160),
+        label = "playerBottomToggleBg",
+    )
     val animatedTint by animateColorAsState(
-        targetValue = if (selected) Color.White else Color.White.copy(alpha = 0.72f),
+        targetValue = if (selected) styleTokens.playerToggleActiveTint else Color.White.copy(alpha = 0.72f),
         animationSpec = tween(160),
         label = "playerBottomToggleTint",
     )
-    ClassicalPressIconButton(onClick = onClick, modifier = Modifier.size(48.dp), haptic = true) {
+    val toggleShape = if (styleTokens.designStyle == AppDesignStyle.APPLE_MUSIC_M3_EXPRESSIVE) {
+        RoundedCornerShape(16.dp)
+    } else {
+        RoundedCornerShape(12.dp)
+    }
+    ClassicalPressIconButton(
+        onClick = onClick,
+        modifier = Modifier
+            .size(width = 52.dp, height = 42.dp)
+            .clip(toggleShape)
+            .background(animatedBg),
+        haptic = true,
+    ) {
         Icon(
             painter = painterResource(iconRes),
             contentDescription = contentDescription,
             tint = animatedTint,
-            modifier = Modifier.size(26.dp),
+            modifier = Modifier.size(24.dp),
         )
     }
 }
@@ -2012,11 +2086,12 @@ private fun PlayerOverflowMenu(
 ) {
     val colors = LocalClassicalColors.current
     val typo = LocalClassicalTypography.current
+    val styleTokens = LocalClassicalStyleTokens.current
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
         containerColor = colors.darkMenuSurface,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(styleTokens.sheetCornerRadius.coerceAtMost(20.dp)),
         modifier = Modifier.widthIn(min = 230.dp),
     ) {
         DropdownMenuItem(

@@ -35,6 +35,12 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.Icons
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -659,11 +665,14 @@ fun segmentedGroupShape(index: Int, count: Int): RoundedCornerShape {
 @Composable
 fun ClassicalSurfaceCard(
     modifier: Modifier = Modifier,
+    useDarkSurface: Boolean = false,
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val tokens = LocalClassicalStyleTokens.current
     val shape = RoundedCornerShape(tokens.cardCornerRadius)
+    val bgColor = if (useDarkSurface) tokens.darkCardContainerColor else tokens.cardContainerColor
+    val borderColor = if (useDarkSurface) tokens.darkCardBorderColor else tokens.cardBorderColor
     when (tokens.designStyle) {
         AppDesignStyle.APPLE_MUSIC_M3_EXPRESSIVE -> {
             if (onClick != null) {
@@ -671,7 +680,7 @@ fun ClassicalSurfaceCard(
                     onClick = onClick,
                     modifier = modifier,
                     shape = shape,
-                    colors = CardDefaults.cardColors(containerColor = tokens.cardContainerColor),
+                    colors = CardDefaults.cardColors(containerColor = bgColor),
                     elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                     content = content,
                 )
@@ -679,7 +688,7 @@ fun ClassicalSurfaceCard(
                 Card(
                     modifier = modifier,
                     shape = shape,
-                    colors = CardDefaults.cardColors(containerColor = tokens.cardContainerColor),
+                    colors = CardDefaults.cardColors(containerColor = bgColor),
                     elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                     content = content,
                 )
@@ -689,10 +698,10 @@ fun ClassicalSurfaceCard(
         AppDesignStyle.APPLE_MUSIC_CLASSICAL -> {
             val baseMod = modifier
                 .clip(shape)
-                .background(tokens.cardContainerColor)
+                .background(bgColor)
                 .then(
-                    if (tokens.cardBorderWidth > 0.dp) {
-                        Modifier.border(BorderStroke(tokens.cardBorderWidth, tokens.cardBorderColor), shape)
+                    if (tokens.cardBorderWidth > 0.dp && borderColor != Color.Transparent) {
+                        Modifier.border(BorderStroke(tokens.cardBorderWidth, borderColor), shape)
                     } else {
                         Modifier
                     }
@@ -773,11 +782,24 @@ fun SettingsStyleGroup(
             }
         }
         AppDesignStyle.APPLE_MUSIC_M3_EXPRESSIVE -> {
-            Column(
-                modifier = modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 2.dp),
-                verticalArrangement = Arrangement.spacedBy(2.5.dp),
-                content = content,
-            )
+            val shape = RoundedCornerShape(24.dp)
+            Column(modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp)) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(shape)
+                        .background(tokens.settingsCardColor),
+                    content = content,
+                )
+                if (!footer.isNullOrBlank()) {
+                    Text(
+                        text = footer,
+                        style = typo.footnote,
+                        color = colors.labelSecondary,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    )
+                }
+            }
         }
     }
 }
@@ -788,6 +810,7 @@ fun SettingsStyleRow(
     subtitle: String? = null,
     index: Int = 0,
     count: Int = 1,
+    icon: ImageVector? = null,
     badgeGlyph: String = "•",
     badgeContainerDark: Color = Color(0xFF8AB4F8),
     badgeContentDark: Color = Color(0xFF062E6F),
@@ -858,45 +881,104 @@ fun SettingsStyleRow(
         }
 
         AppDesignStyle.APPLE_MUSIC_M3_EXPRESSIVE -> {
-            val shape = segmentedGroupShape(index, count)
             val badgeBg = if (isDark) badgeContainerDark else badgeContainerLight
             val badgeFg = if (isDark) badgeContentDark else badgeContentLight
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(shape)
-                    .background(tokens.settingsCardColor)
-                    .clickable(onClick = onClick)
-                    .defaultMinSize(minHeight = 64.dp)
-                    .padding(horizontal = 16.dp, vertical = 13.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
                     modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(badgeBg),
-                    contentAlignment = Alignment.Center,
+                        .fillMaxWidth()
+                        .clickable(onClick = onClick)
+                        .defaultMinSize(minHeight = 64.dp)
+                        .padding(horizontal = 16.dp, vertical = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = badgeGlyph,
-                        style = typo.callout.copy(fontWeight = FontWeight.Bold),
-                        color = badgeFg,
-                    )
-                }
-                Spacer(Modifier.width(14.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(title, style = typo.callout.copy(fontWeight = FontWeight.Medium), color = colors.labelPrimary)
-                    if (!subtitle.isNullOrBlank()) {
-                        Spacer(Modifier.height(2.dp))
-                        Text(subtitle, style = typo.footnote, color = colors.labelSecondary)
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(badgeBg),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (icon != null) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = null,
+                                tint = badgeFg,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        } else {
+                            Text(
+                                text = badgeGlyph,
+                                style = typo.callout.copy(fontWeight = FontWeight.Bold),
+                                color = badgeFg,
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(14.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(title, style = typo.callout.copy(fontWeight = FontWeight.Medium), color = colors.labelPrimary)
+                        if (!subtitle.isNullOrBlank()) {
+                            Spacer(Modifier.height(2.dp))
+                            Text(subtitle, style = typo.footnote, color = colors.labelSecondary)
+                        }
+                    }
+                    if (trailing != null) {
+                        Spacer(Modifier.width(12.dp))
+                        trailing()
                     }
                 }
-                if (trailing != null) {
-                    Spacer(Modifier.width(12.dp))
-                    trailing()
+                if (index < count - 1) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 70.dp, end = 16.dp),
+                        thickness = 0.5.dp,
+                        color = tokens.settingsDividerColor,
+                    )
                 }
             }
+        }
+    }
+}
+
+@Composable
+fun ClassicalStyleSwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    val tokens = LocalClassicalStyleTokens.current
+    when (tokens.designStyle) {
+        AppDesignStyle.APPLE_MUSIC_M3_EXPRESSIVE -> {
+            val scheme = MaterialTheme.colorScheme
+            Switch(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+                thumbContent = if (checked) {
+                    {
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = null,
+                            tint = scheme.primary,
+                            modifier = Modifier.size(SwitchDefaults.IconSize),
+                        )
+                    }
+                } else {
+                    null
+                },
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = scheme.onPrimary,
+                    checkedTrackColor = scheme.primary,
+                    checkedIconColor = scheme.primary,
+                ),
+            )
+        }
+        else -> {
+            Switch(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = Color.White,
+                    checkedTrackColor = tokens.settingsAccentColor,
+                ),
+            )
         }
     }
 }

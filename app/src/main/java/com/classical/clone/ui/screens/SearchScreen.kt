@@ -725,10 +725,11 @@ private fun RecentSearchesHeader(onClear: () -> Unit) {
                 .padding(horizontal = 8.dp),
             contentAlignment = Alignment.Center,
         ) {
+            val searchStyleTokens = LocalClassicalStyleTokens.current
             Text(
                 text = "Clear",
                 style = typo.subhead.copy(fontWeight = FontWeight.SemiBold),
-                color = colors.accentPink,
+                color = searchStyleTokens.settingsAccentColor,
             )
         }
     }

@@ -1523,8 +1523,11 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
     }
 
     fun setDesignStyle(style: AppDesignStyle) {
-        _uiState.update { it.copy(designStyle = style) }
-        viewModelScope.launch { prefs.setDesignStyle(style) }
+        _uiState.update { it.copy(designStyle = style, fontStyle = AppFontStyle.FOLLOW_STYLE) }
+        viewModelScope.launch {
+            prefs.setDesignStyle(style)
+            prefs.setFontStyle(AppFontStyle.FOLLOW_STYLE)
+        }
     }
 
     fun setAnimatedArt(enabled: Boolean) {

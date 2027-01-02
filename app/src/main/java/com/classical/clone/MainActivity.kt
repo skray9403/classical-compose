@@ -191,19 +191,22 @@ private fun ClassicalCloneRoot(
         val colors = LocalClassicalColors.current
         val styleTokens = LocalClassicalStyleTokens.current
         val view = LocalView.current
-        LaunchedEffect(styleTokens.isLightCanvas) {
+        val typo = LocalClassicalTypography.current
+        val density = LocalDensity.current
+        val route = uiState.currentRoute
+        val isDarkOverlayScreen = uiState.isPlayerExpanded ||
+            route is ClassicalRoute.ComposerDetail ||
+            route is ClassicalRoute.RecordingDetail
+        LaunchedEffect(styleTokens.isLightCanvas, isDarkOverlayScreen, uiState.isPlayerExpanded) {
             if (!view.isInEditMode) {
                 val window = (view.context as? android.app.Activity)?.window
                 if (window != null) {
                     val controller = WindowCompat.getInsetsController(window, view)
-                    controller.isAppearanceLightStatusBars = styleTokens.isLightCanvas
-                    controller.isAppearanceLightNavigationBars = styleTokens.isLightCanvas
+                    controller.isAppearanceLightStatusBars = styleTokens.isLightCanvas && !isDarkOverlayScreen
+                    controller.isAppearanceLightNavigationBars = styleTokens.isLightCanvas && !uiState.isPlayerExpanded
                 }
             }
         }
-        val typo = LocalClassicalTypography.current
-        val density = LocalDensity.current
-        val route = uiState.currentRoute
         val hideChrome = route is ClassicalRoute.BookletViewer || route is ClassicalRoute.Settings || route is ClassicalRoute.AudioQualitySettings || uiState.isSearchActive
 
         BoxWithConstraints(
@@ -557,8 +560,11 @@ private fun ClassicalCloneRoot(
                 }
                 val handleSheetDragEnd: (Float) -> Unit = { velY ->
                     isDraggingSheet = false
-                    val shouldDismiss = velY > flingThresholdPx ||
-                        sheetOffsetY.value > collapsedSheetY * ClassicalMotion.SheetPositionalThreshold
+                    val isOverlayTab = uiState.playerTabMode != PlayerTabMode.ARTWORK
+                    val activeFlingThreshold = if (isOverlayTab) flingThresholdPx * 0.50f else flingThresholdPx
+                    val activePosThreshold = if (isOverlayTab) ClassicalMotion.SheetPositionalThreshold * 0.55f else ClassicalMotion.SheetPositionalThreshold
+                    val shouldDismiss = velY > activeFlingThreshold ||
+                        sheetOffsetY.value > collapsedSheetY * activePosThreshold
                     if (shouldDismiss) {
                         vm.closePlayer()
                         scope.launch {
