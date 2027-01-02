@@ -175,7 +175,14 @@ data class BrowseCategory(
     val palette: ArtworkPalette,
 )
 
+enum class AppDesignStyle(val label: String, val subtitle: String) {
+    APPLE_MUSIC_CLASSICAL("Apple Music Classical", "Editorial serif, flat hairline rows & System Blue"),
+    APPLE_MUSIC("Apple Music", "Inset grouped cards, frosted glass & Apple Red"),
+    APPLE_MUSIC_M3_EXPRESSIVE("Apple Music Material Expressive", "Android 16 segmented cards, tonal surfaces & Monet"),
+}
+
 enum class AppFontStyle(val label: String, val subtitle: String) {
+    FOLLOW_STYLE("Follow Style", "Automatically matches the active Visual Style"),
     CLASSICAL_SERIF("Classical Serif", "New York serif headings + clean sans"),
     MODERN_SANS("Modern Sans", "Pure Apple Music geometric sans-serif"),
     EDITORIAL_DISPLAY("Editorial Display", "Refined serif throughout titles & cards"),

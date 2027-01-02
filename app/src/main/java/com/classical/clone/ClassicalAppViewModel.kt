@@ -20,6 +20,7 @@ import com.classical.clone.data.LocalLibrarySnapshot
 import com.classical.clone.data.MovementTrack
 import com.classical.clone.data.PlayerTabMode
 import com.classical.clone.data.Recording
+import com.classical.clone.data.AppDesignStyle
 import com.classical.clone.data.AppFontStyle
 import com.classical.clone.data.AlbumPageStyle
 import com.classical.clone.data.PlayerArtworkStyle
@@ -175,7 +176,8 @@ data class AppUiState(
     val libraryFilter: LibraryFilter = LibraryFilter.ALL,
     val librarySort: LibrarySort = LibrarySort.RECENTLY_ADDED,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
-    val fontStyle: AppFontStyle = AppFontStyle.CLASSICAL_SERIF,
+    val designStyle: AppDesignStyle = AppDesignStyle.APPLE_MUSIC_CLASSICAL,
+    val fontStyle: AppFontStyle = AppFontStyle.FOLLOW_STYLE,
     val artistPageStyle: ArtistPageStyle = ArtistPageStyle.APPLE_MUSIC,
     val albumPageStyle: AlbumPageStyle = AlbumPageStyle.APPLE_MUSIC,
     val playerArtworkStyle: PlayerArtworkStyle = PlayerArtworkStyle.FULL_BLEED,
@@ -453,6 +455,7 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
                 _uiState.update {
                     it.copy(
                         themeMode = snap.themeMode,
+                        designStyle = snap.designStyle,
                         animatedArtEnabled = snap.animatedArtEnabled,
                         losslessAudioEnabled = snap.losslessAudioEnabled,
                         bitPerfectUsbDacEnabled = snap.bitPerfectUsbDacEnabled,
@@ -1517,6 +1520,11 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
     fun setThemeMode(mode: ThemeMode) {
         _uiState.update { it.copy(themeMode = mode) }
         viewModelScope.launch { prefs.setThemeMode(mode) }
+    }
+
+    fun setDesignStyle(style: AppDesignStyle) {
+        _uiState.update { it.copy(designStyle = style) }
+        viewModelScope.launch { prefs.setDesignStyle(style) }
     }
 
     fun setAnimatedArt(enabled: Boolean) {
