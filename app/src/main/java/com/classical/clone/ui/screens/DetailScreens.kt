@@ -82,6 +82,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.foundation.Canvas
 import com.classical.clone.ui.components.rememberExtractedBackdropPalette
 import com.classical.clone.data.AlbumPageStyle
+import com.classical.clone.ui.components.ClassicalSurfaceCard
 import com.classical.clone.ui.theme.AppleMusicTokens
 import com.classical.clone.data.ScrollTopBarMode
 import androidx.compose.ui.platform.LocalConfiguration
@@ -485,14 +486,15 @@ private fun AppleMusicArtistDetailScreen(
             if (latestRelease != null) {
                 item(key = "am_latest_release") {
                     Spacer(Modifier.height(AppleMusicTokens.LatestReleaseTopGap))
+                    ClassicalSurfaceCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        onClick = { onNavigate(ClassicalRoute.RecordingDetail(latestRelease.id)) },
+                    ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp)
-                            .clip(RoundedCornerShape(AppleMusicTokens.GlassCardCornerRadius))
-                            .background(AppleMusicTokens.GlassCardBg)
-                            .border(BorderStroke(1.dp, AppleMusicTokens.GlassCardBorder), RoundedCornerShape(AppleMusicTokens.GlassCardCornerRadius))
-                            .clickable { onNavigate(ClassicalRoute.RecordingDetail(latestRelease.id)) }
                             .padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -544,6 +546,7 @@ private fun AppleMusicArtistDetailScreen(
                                 modifier = Modifier.size(18.dp),
                             )
                         }
+                    }
                     }
                     Spacer(Modifier.height(AppleMusicTokens.LatestReleaseBottomGap))
                 }

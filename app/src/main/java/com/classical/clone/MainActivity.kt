@@ -94,6 +94,11 @@ import com.classical.clone.ui.theme.ClassicalDimens
 import com.classical.clone.ui.theme.ClassicalMotion
 import com.classical.clone.ui.theme.ClassicalTheme
 import com.classical.clone.ui.theme.LocalClassicalColors
+import com.classical.clone.ui.theme.LocalClassicalStyleTokens
+import androidx.core.view.WindowCompat
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.runtime.SideEffect
+import androidx.compose.material3.HorizontalDivider
 import com.classical.clone.ui.theme.LocalClassicalTypography
 import kotlinx.coroutines.launch
 import androidx.compose.animation.AnimatedContent
@@ -179,8 +184,24 @@ private fun ClassicalCloneRoot(
         vm.popBack()
     }
 
-    ClassicalTheme(themeMode = uiState.themeMode, fontStyle = uiState.fontStyle) {
+    ClassicalTheme(
+        themeMode = uiState.themeMode,
+        fontStyle = uiState.fontStyle,
+        designStyle = uiState.designStyle,
+    ) {
         val colors = LocalClassicalColors.current
+        val styleTokens = LocalClassicalStyleTokens.current
+        val view = LocalView.current
+        SideEffect {
+            if (!view.isInEditMode) {
+                val window = (view.context as? android.app.Activity)?.window
+                if (window != null) {
+                    val controller = WindowCompat.getInsetsController(window, view)
+                    controller.isAppearanceLightStatusBars = styleTokens.isLightCanvas
+                    controller.isAppearanceLightNavigationBars = styleTokens.isLightCanvas
+                }
+            }
+        }
         val typo = LocalClassicalTypography.current
         val density = LocalDensity.current
         val route = uiState.currentRoute
@@ -411,6 +432,7 @@ private fun ClassicalCloneRoot(
                         onRequestLocalScan = requestLocalScan,
                         onSetAnimatedArt = vm::setAnimatedArt,
                         onSetThemeMode = vm::setThemeMode,
+                        onSetDesignStyle = vm::setDesignStyle,
                         onSetFontStyle = vm::setFontStyle,
                         onSetArtistPageStyle = vm::setArtistPageStyle,
                         onSetAlbumPageStyle = vm::setAlbumPageStyle,
@@ -676,7 +698,7 @@ private fun ClassicalCloneRoot(
             if (!hideChrome) {
                 val navBarSlidePx = with(density) { 120.dp.toPx() }
                 Surface(
-                    color = colors.navBarBackground,
+                    color = styleTokens.navBarContainerColor,
                     tonalElevation = 0.dp,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
@@ -688,7 +710,9 @@ private fun ClassicalCloneRoot(
                         },
                 ) {
                     Column(modifier = Modifier.navigationBarsPadding()) {
-                        ClassicalDivider(startIndent = 0.dp)
+                        if (styleTokens.navBarDividerColor != Color.Transparent) {
+                            HorizontalDivider(thickness = 0.5.dp, color = styleTokens.navBarDividerColor)
+                        }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -700,7 +724,7 @@ private fun ClassicalCloneRoot(
                             RootTab.entries.forEach { tab ->
                                 val selected = uiState.activeTab == tab
                                 val tint by animateColorAsState(
-                                    targetValue = if (selected) colors.systemBlue else colors.labelSecondary,
+                                    targetValue = if (selected) styleTokens.navBarActiveContentColor else styleTokens.navBarInactiveContentColor,
                                     animationSpec = tween(160),
                                     label = "navTabTint",
                                 )
@@ -747,16 +771,18 @@ private fun ClassicalCloneRoot(
                                             .size(width = 56.dp, height = 30.dp),
                                         contentAlignment = Alignment.Center,
                                     ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .graphicsLayer {
-                                                    scaleX = 0.65f + 0.35f * pillProgress
-                                                    alpha = pillProgress
-                                                }
-                                                .clip(CircleShape)
-                                                .background(colors.systemBlue.copy(alpha = 0.16f)),
-                                        )
+                                        if (styleTokens.navBarShowIndicatorPill) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .graphicsLayer {
+                                                        scaleX = 0.65f + 0.35f * pillProgress
+                                                        alpha = pillProgress
+                                                    }
+                                                    .clip(CircleShape)
+                                                    .background(styleTokens.navBarIndicatorColor),
+                                            )
+                                        }
                                         Icon(
                                             painter = painterResource(iconRes),
                                             contentDescription = null,

@@ -94,6 +94,7 @@ import com.classical.clone.ui.components.ClassicalSectionHeading
 import com.classical.clone.ui.components.classicalRowPress
 import com.classical.clone.ui.theme.ClassicalDimens
 import com.classical.clone.ui.theme.LocalClassicalColors
+import com.classical.clone.ui.theme.LocalClassicalStyleTokens
 import com.classical.clone.ui.theme.LocalClassicalTypography
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
@@ -366,18 +367,18 @@ fun SearchScreen(
                             },
                             shape = RoundedCornerShape(18.dp),
                             colors = FilterChipDefaults.filterChipColors(
-                                containerColor = colors.surfaceElevated,
+                                containerColor = LocalClassicalStyleTokens.current.chipUnselectedContainer,
                                 labelColor = colors.labelPrimary,
-                                selectedContainerColor = colors.labelPrimary,
-                                selectedLabelColor = colors.background,
+                                selectedContainerColor = LocalClassicalStyleTokens.current.chipSelectedContainer,
+                                selectedLabelColor = LocalClassicalStyleTokens.current.chipSelectedLabel,
                             ),
                             border = FilterChipDefaults.filterChipBorder(
                                 enabled = true,
                                 selected = selected,
-                                borderColor = colors.labelTertiary.copy(alpha = 0.28f),
-                                selectedBorderColor = colors.labelPrimary,
-                                borderWidth = 1.dp,
-                                selectedBorderWidth = 1.dp,
+                                borderColor = LocalClassicalStyleTokens.current.chipBorderColor,
+                                selectedBorderColor = LocalClassicalStyleTokens.current.chipSelectedContainer,
+                                borderWidth = if (LocalClassicalStyleTokens.current.chipBorderColor == Color.Transparent) 0.dp else 1.dp,
+                                selectedBorderWidth = if (LocalClassicalStyleTokens.current.chipBorderColor == Color.Transparent) 0.dp else 1.dp,
                             ),
                         )
                     }
