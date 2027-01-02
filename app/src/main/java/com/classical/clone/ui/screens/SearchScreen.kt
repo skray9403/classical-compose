@@ -99,6 +99,7 @@ import com.classical.clone.ui.theme.LocalClassicalTypography
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
+import com.classical.clone.ui.components.ClassicalSurfaceCard
 
 @Composable
 fun SearchScreen(
@@ -123,6 +124,7 @@ fun SearchScreen(
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalClassicalColors.current
+    val styleTokens = LocalClassicalStyleTokens.current
     val typo = LocalClassicalTypography.current
     val listState = rememberLazyListState()
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -233,8 +235,15 @@ fun SearchScreen(
                     modifier = Modifier
                         .weight(1f)
                         .height(44.dp)
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(colors.surfaceElevated)
+                        .clip(RoundedCornerShape(styleTokens.searchBarCornerRadius))
+                        .background(styleTokens.searchBarContainerColor)
+                        .then(
+                            if (styleTokens.useGlassCard) {
+                                Modifier.border(styleTokens.cardBorderWidth, styleTokens.cardBorderColor, RoundedCornerShape(styleTokens.searchBarCornerRadius))
+                            } else {
+                                Modifier
+                            },
+                        )
                         .clickable { if (!uiState.isSearchActive) onSetActive(true) }
                         .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -786,20 +795,23 @@ private fun TopResultHeroCard(
 ) {
     val colors = LocalClassicalColors.current
     val typo = LocalClassicalTypography.current
-    Row(
+    val styleTokens = LocalClassicalStyleTokens.current
+    ClassicalSurfaceCard(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 8.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(colors.surfaceElevated)
-            .classicalRowPress { onClick() }
-            .padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 8.dp),
+        onClick = onClick,
     ) {
-        ClassicalArtwork(
-            palette = artwork,
-            modifier = Modifier.size(60.dp),
-            shape = if (isArtist) CircleShape else RoundedCornerShape(10.dp),
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ClassicalArtwork(
+                palette = artwork,
+                modifier = Modifier.size(60.dp),
+                shape = if (isArtist) CircleShape else RoundedCornerShape(styleTokens.artworkCornerRadius),
             monogramSizeSp = 18,
         )
         Spacer(Modifier.width(12.dp))
@@ -827,8 +839,9 @@ private fun TopResultHeroCard(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        Spacer(Modifier.width(8.dp))
-        RadioActionPill(onClick = onStartRadio)
+            Spacer(Modifier.width(8.dp))
+            RadioActionPill(onClick = onStartRadio)
+        }
     }
 }
 
@@ -1102,10 +1115,11 @@ private fun BrowseCategoryCard(
     modifier: Modifier = Modifier,
 ) {
     val typo = LocalClassicalTypography.current
+    val styleTokens = LocalClassicalStyleTokens.current
     Box(
         modifier = modifier
             .aspectRatio(1.4f)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(styleTokens.cardCornerRadius))
             .background(
                 Brush.linearGradient(
                     colors = listOf(category.palette.primary, category.palette.secondary),

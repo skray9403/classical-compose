@@ -259,10 +259,12 @@ fun ClassicalCollapsingTopBar(
                         modifier = Modifier.size(26.dp),
                     )
                 }
+                val menuStyleTokens = LocalClassicalStyleTokens.current
                 DropdownMenu(
                     expanded = showMoreMenu,
                     onDismissRequest = { showMoreMenu = false },
-                    containerColor = colors.surfaceElevated,
+                    shape = RoundedCornerShape(menuStyleTokens.cardCornerRadius.coerceAtMost(20.dp)),
+                    containerColor = menuStyleTokens.dialogContainerColor,
                 ) {
                     DropdownMenuItem(
                         text = { Text("Settings", style = typo.body, color = colors.labelPrimary) },
@@ -550,9 +552,11 @@ fun EditorialNotesModalSheet(
 ) {
     val colors = LocalClassicalColors.current
     val typo = LocalClassicalTypography.current
+    val styleTokens = LocalClassicalStyleTokens.current
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = colors.surfaceElevated,
+        shape = RoundedCornerShape(topStart = styleTokens.sheetCornerRadius, topEnd = styleTokens.sheetCornerRadius),
+        containerColor = styleTokens.dialogContainerColor,
     ) {
         Column(
             modifier = Modifier
@@ -601,9 +605,11 @@ fun AudioTraitInfoSheet(
         AudioTrait.APPLE_DIGITAL_MASTER -> "Mastered specifically to preserve subtle dynamic range and orchestral clarity."
         AudioTrait.LISTENING_GUIDE -> "Read synchronized commentary about each part of this work as you listen."
     }
+    val sheetStyleTokens = LocalClassicalStyleTokens.current
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = colors.surfaceElevated,
+        shape = RoundedCornerShape(topStart = sheetStyleTokens.sheetCornerRadius, topEnd = sheetStyleTokens.sheetCornerRadius),
+        containerColor = sheetStyleTokens.dialogContainerColor,
     ) {
         Column(
             modifier = Modifier

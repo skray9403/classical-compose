@@ -613,7 +613,8 @@ fun SettingsScreen(
     if (showDesignStyleDialog) {
         AlertDialog(
             onDismissRequest = { showDesignStyleDialog = false },
-            containerColor = colors.surfaceElevated,
+            shape = RoundedCornerShape(styleTokens.sheetCornerRadius),
+            containerColor = styleTokens.dialogContainerColor,
             title = { Text("Visual Style", style = typo.headlineBold, color = colors.labelPrimary) },
             text = {
                 Column {
@@ -650,7 +651,8 @@ fun SettingsScreen(
     if (showPlayerArtStyleDialog) {
         AlertDialog(
             onDismissRequest = { showPlayerArtStyleDialog = false },
-            containerColor = colors.surfaceElevated,
+            shape = RoundedCornerShape(styleTokens.sheetCornerRadius),
+            containerColor = styleTokens.dialogContainerColor,
             title = { Text("Player Artwork Style", style = typo.headlineBold, color = colors.labelPrimary) },
             text = {
                 Column {
@@ -687,7 +689,8 @@ fun SettingsScreen(
     if (showListenBrainzDialog) {
         AlertDialog(
             onDismissRequest = { showListenBrainzDialog = false },
-            containerColor = colors.surfaceElevated,
+            shape = RoundedCornerShape(styleTokens.sheetCornerRadius),
+            containerColor = styleTokens.dialogContainerColor,
             title = { Text("ListenBrainz User Token", style = typo.headlineBold, color = colors.labelPrimary) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -727,7 +730,8 @@ fun SettingsScreen(
         val speeds = listOf(0.75f, 0.9f, 1.0f, 1.15f, 1.25f, 1.5f, 2.0f)
         AlertDialog(
             onDismissRequest = { showSpeedDialog = false },
-            containerColor = colors.surfaceElevated,
+            shape = RoundedCornerShape(styleTokens.sheetCornerRadius),
+            containerColor = styleTokens.dialogContainerColor,
             title = { Text("Playback Speed", style = typo.headlineBold, color = colors.labelPrimary) },
             text = {
                 Column {
@@ -763,7 +767,8 @@ fun SettingsScreen(
         val presets = listOf(0 to "Off", 15 to "15 minutes", 30 to "30 minutes", 45 to "45 minutes", 60 to "60 minutes")
         AlertDialog(
             onDismissRequest = { showSleepTimerDialog = false },
-            containerColor = colors.surfaceElevated,
+            shape = RoundedCornerShape(styleTokens.sheetCornerRadius),
+            containerColor = styleTokens.dialogContainerColor,
             title = { Text("Sleep Timer", style = typo.headlineBold, color = colors.labelPrimary) },
             text = {
                 Column {
@@ -810,7 +815,8 @@ fun SettingsScreen(
         val options = listOf(0, 2, 4, 6, 8, 12)
         AlertDialog(
             onDismissRequest = { showCrossfadeDialog = false },
-            containerColor = colors.surfaceElevated,
+            shape = RoundedCornerShape(styleTokens.sheetCornerRadius),
+            containerColor = styleTokens.dialogContainerColor,
             title = { Text("Crossfade", style = typo.headlineBold, color = colors.labelPrimary) },
             text = {
                 Column {
@@ -846,7 +852,8 @@ fun SettingsScreen(
         val capOptions = listOf(512 to "512 MB", 1024 to "1 GB", 2048 to "2 GB (Default)")
         AlertDialog(
             onDismissRequest = { showCacheCapDialog = false },
-            containerColor = colors.surfaceElevated,
+            shape = RoundedCornerShape(styleTokens.sheetCornerRadius),
+            containerColor = styleTokens.dialogContainerColor,
             title = { Text("Media Disk Cache Limit", style = typo.headlineBold, color = colors.labelPrimary) },
             text = {
                 Column {
@@ -880,7 +887,8 @@ fun SettingsScreen(
     if (showThemeDialog) {
         AlertDialog(
             onDismissRequest = { showThemeDialog = false },
-            containerColor = colors.surfaceElevated,
+            shape = RoundedCornerShape(styleTokens.sheetCornerRadius),
+            containerColor = styleTokens.dialogContainerColor,
             title = { Text("Theme", style = typo.headlineBold, color = colors.labelPrimary) },
             text = {
                 Column {
@@ -913,7 +921,8 @@ fun SettingsScreen(
     if (showFontDialog) {
         AlertDialog(
             onDismissRequest = { showFontDialog = false },
-            containerColor = colors.surfaceElevated,
+            shape = RoundedCornerShape(styleTokens.sheetCornerRadius),
+            containerColor = styleTokens.dialogContainerColor,
             title = { Text("Font Style", style = typo.headlineBold, color = colors.labelPrimary) },
             text = {
                 Column {
@@ -950,7 +959,8 @@ fun SettingsScreen(
     if (showArtistStyleDialog) {
         AlertDialog(
             onDismissRequest = { showArtistStyleDialog = false },
-            containerColor = colors.surfaceElevated,
+            shape = RoundedCornerShape(styleTokens.sheetCornerRadius),
+            containerColor = styleTokens.dialogContainerColor,
             title = { Text("Artist Page Layout", style = typo.headlineBold, color = colors.labelPrimary) },
             text = {
                 Column {
@@ -987,7 +997,8 @@ fun SettingsScreen(
     if (showAlbumStyleDialog) {
         AlertDialog(
             onDismissRequest = { showAlbumStyleDialog = false },
-            containerColor = colors.surfaceElevated,
+            shape = RoundedCornerShape(styleTokens.sheetCornerRadius),
+            containerColor = styleTokens.dialogContainerColor,
             title = { Text("Album Page Layout", style = typo.headlineBold, color = colors.labelPrimary) },
             text = {
                 Column {
@@ -1024,7 +1035,8 @@ fun SettingsScreen(
     if (showTopBarModeDialog) {
         AlertDialog(
             onDismissRequest = { showTopBarModeDialog = false },
-            containerColor = colors.surfaceElevated,
+            shape = RoundedCornerShape(styleTokens.sheetCornerRadius),
+            containerColor = styleTokens.dialogContainerColor,
             title = { Text("Scroll Top Bar", style = typo.headlineBold, color = colors.labelPrimary) },
             text = {
                 Column {

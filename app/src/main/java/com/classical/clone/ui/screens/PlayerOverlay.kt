@@ -152,6 +152,8 @@ import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.delay
 import kotlin.math.pow
 import androidx.compose.runtime.derivedStateOf
+import com.classical.clone.data.AppDesignStyle
+import com.classical.clone.ui.theme.LocalClassicalStyleTokens
 
 // Exact 64.0dp Mini-Player docked directly above the 80dp bottom nav bar, with 1:1 drag-up gesture
 @Composable
@@ -168,11 +170,18 @@ fun ClassicalMiniPlayer(
     val track = playback.currentTrack ?: return
     val colors = LocalClassicalColors.current
     val typo = LocalClassicalTypography.current
+    val styleTokens = LocalClassicalStyleTokens.current
+    val miniShape = if (styleTokens.designStyle == AppDesignStyle.APPLE_MUSIC_CLASSICAL) {
+        RoundedCornerShape(0.dp)
+    } else {
+        RoundedCornerShape(topStart = styleTokens.miniPlayerCornerRadius, topEnd = styleTokens.miniPlayerCornerRadius)
+    }
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(colors.miniPlayerBackground)
+            .clip(miniShape)
+            .background(styleTokens.miniPlayerContainerColor)
             .pointerInput(Unit) {
                 val tracker = VelocityTracker()
                 detectVerticalDragGestures(
@@ -654,12 +663,13 @@ fun ExpandedNowPlayingOverlay(
                 }
                 .background(Color.Black),
         )
-        // Smooth ambient-to-MiniPlayer (#1C1C1E) surface color morph over final 30% of collapse (1000150064 -> 1000150065)
+        // Smooth ambient-to-MiniPlayer surface color morph over final 30% of collapse
+        val overlayStyleTokens = LocalClassicalStyleTokens.current
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer { alpha = miniVeilAlphaProvider() }
-                .background(colors.miniPlayerBackground),
+                .background(overlayStyleTokens.miniPlayerContainerColor),
         )
         // Seamless Mini-Player top 64dp strip fading in as artwork lands at (16dp, 8dp, 48dp)
         Column(
@@ -1593,7 +1603,24 @@ fun ExpandedNowPlayingOverlay(
                         ClassicalPressIconButton(onClick = onPrev, modifier = Modifier.size(68.dp), targetScale = 0.90f, haptic = true) {
                             Icon(painterResource(R.drawable.ic_rewind), contentDescription = "Previous track", tint = Color.White, modifier = Modifier.size(46.dp))
                         }
-                        ClassicalPressIconButton(onClick = onTogglePlay, modifier = Modifier.size(72.dp), targetScale = 0.90f, haptic = true) {
+                        val playCtaShape = RoundedCornerShape(overlayStyleTokens.playerPlayButtonCornerRadius)
+                        val isExpressivePlayCta = overlayStyleTokens.playerPlayButtonContainerColor != Color.Transparent
+                        ClassicalPressIconButton(
+                            onClick = onTogglePlay,
+                            modifier = Modifier
+                                .size(72.dp)
+                                .then(
+                                    if (isExpressivePlayCta) {
+                                        Modifier
+                                            .clip(playCtaShape)
+                                            .background(overlayStyleTokens.playerPlayButtonContainerColor)
+                                    } else {
+                                        Modifier
+                                    },
+                                ),
+                            targetScale = 0.90f,
+                            haptic = true,
+                        ) {
                             AnimatedContent(
                                 targetState = playback.isPlaying,
                                 transitionSpec = {
@@ -1605,8 +1632,8 @@ fun ExpandedNowPlayingOverlay(
                                 Icon(
                                     painter = painterResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play),
                                     contentDescription = if (playing) "Pause" else "Play",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(56.dp),
+                                    tint = overlayStyleTokens.playerPlayButtonContentColor,
+                                    modifier = Modifier.size(if (isExpressivePlayCta) 38.dp else 56.dp),
                                 )
                             }
                         }

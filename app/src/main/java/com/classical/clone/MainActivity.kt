@@ -97,7 +97,6 @@ import com.classical.clone.ui.theme.LocalClassicalColors
 import com.classical.clone.ui.theme.LocalClassicalStyleTokens
 import androidx.core.view.WindowCompat
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.runtime.SideEffect
 import androidx.compose.material3.HorizontalDivider
 import com.classical.clone.ui.theme.LocalClassicalTypography
 import kotlinx.coroutines.launch
@@ -192,7 +191,7 @@ private fun ClassicalCloneRoot(
         val colors = LocalClassicalColors.current
         val styleTokens = LocalClassicalStyleTokens.current
         val view = LocalView.current
-        SideEffect {
+        LaunchedEffect(styleTokens.isLightCanvas) {
             if (!view.isInEditMode) {
                 val window = (view.context as? android.app.Activity)?.window
                 if (window != null) {

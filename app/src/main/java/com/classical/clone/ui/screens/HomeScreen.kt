@@ -50,6 +50,8 @@ import com.classical.clone.ui.theme.ClassicalDimens
 import com.classical.clone.ui.theme.ClassicalMotion
 import com.classical.clone.ui.theme.LocalClassicalColors
 import com.classical.clone.ui.theme.LocalClassicalTypography
+import com.classical.clone.data.AppDesignStyle
+import com.classical.clone.ui.theme.LocalClassicalStyleTokens
 
 @Composable
 fun HomeScreen(
@@ -62,6 +64,7 @@ fun HomeScreen(
 ) {
     val colors = LocalClassicalColors.current
     val typo = LocalClassicalTypography.current
+    val styleTokens = LocalClassicalStyleTokens.current
     val listState = rememberLazyListState()
     val collapseFraction by remember {
         derivedStateOf {
@@ -151,10 +154,11 @@ fun HomeScreen(
                             textAlign = TextAlign.Center,
                         )
                         Spacer(Modifier.height(20.dp))
+                        val ctaRadius = if (styleTokens.designStyle == AppDesignStyle.APPLE_MUSIC_M3_EXPRESSIVE) 20.dp else 10.dp
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .clip(RoundedCornerShape(ctaRadius))
                                     .background(colors.accentPink)
                                     .classicalPressScale(0.95f, haptic = true, onClick = onRefreshHome)
                                     .padding(horizontal = 20.dp, vertical = 10.dp),
@@ -163,7 +167,7 @@ fun HomeScreen(
                             }
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .clip(RoundedCornerShape(ctaRadius))
                                     .background(colors.groupedFill)
                                     .classicalPressScale(0.95f, haptic = true, onClick = onOpenSearch)
                                     .padding(horizontal = 20.dp, vertical = 10.dp),
@@ -314,10 +318,11 @@ private fun HeroPlaylistCard(
                 .fillMaxWidth()
                 .aspectRatio(1.5f),
         ) {
+            val styleTokens = LocalClassicalStyleTokens.current
             ClassicalArtwork(
                 palette = playlist.artwork,
                 modifier = Modifier.fillMaxSize(),
-                shape = RoundedCornerShape(ClassicalDimens.CardSecondaryRadius),
+                shape = RoundedCornerShape(styleTokens.cardCornerRadius),
                 monogramSizeSp = 48,
             )
             Text(
@@ -339,6 +344,7 @@ private fun TrackSquareShelf(
 ) {
     val colors = LocalClassicalColors.current
     val typo = LocalClassicalTypography.current
+    val styleTokens = LocalClassicalStyleTokens.current
     LazyRow(
         contentPadding = PaddingValues(horizontal = ClassicalDimens.ScreenSideMargin),
         horizontalArrangement = Arrangement.spacedBy(ClassicalDimens.ShelfCardGutter),
@@ -352,7 +358,7 @@ private fun TrackSquareShelf(
                 ClassicalArtwork(
                     palette = track.artwork,
                     modifier = Modifier.size(ClassicalDimens.ShelfCardWidth),
-                    shape = RoundedCornerShape(ClassicalDimens.CornerRadiusL),
+                    shape = RoundedCornerShape(styleTokens.artworkCornerRadius),
                     monogramSizeSp = 36,
                 )
                 Spacer(Modifier.height(6.dp))
@@ -382,6 +388,7 @@ private fun RecordingSquareShelf(
 ) {
     val colors = LocalClassicalColors.current
     val typo = LocalClassicalTypography.current
+    val styleTokens = LocalClassicalStyleTokens.current
     LazyRow(
         contentPadding = PaddingValues(horizontal = ClassicalDimens.ScreenSideMargin),
         horizontalArrangement = Arrangement.spacedBy(ClassicalDimens.ShelfCardGutter),
@@ -395,7 +402,7 @@ private fun RecordingSquareShelf(
                 ClassicalArtwork(
                     palette = rec.artwork,
                     modifier = Modifier.size(ClassicalDimens.ShelfCardWidth),
-                    shape = RoundedCornerShape(ClassicalDimens.CornerRadiusL),
+                    shape = RoundedCornerShape(styleTokens.artworkCornerRadius),
                     monogramSizeSp = 36,
                 )
                 Spacer(Modifier.height(6.dp))

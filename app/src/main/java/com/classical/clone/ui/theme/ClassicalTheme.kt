@@ -351,6 +351,15 @@ data class ClassicalStyleTokens(
     val settingsCardColor: Color,
     val settingsDividerColor: Color,
     val settingsAccentColor: Color,
+    val searchBarCornerRadius: Dp,
+    val searchBarContainerColor: Color,
+    val sheetCornerRadius: Dp,
+    val dialogContainerColor: Color,
+    val playerPlayButtonCornerRadius: Dp,
+    val playerPlayButtonContainerColor: Color,
+    val playerPlayButtonContentColor: Color,
+    val artistPlayCircleBg: Color,
+    val artistPlayCircleIconTint: Color,
 )
 
 private val M3ExpressiveCrimsonDarkFallback = darkColorScheme(
@@ -442,6 +451,15 @@ private fun resolveStyleTokens(
         settingsCardColor = palette.background,
         settingsDividerColor = palette.divider,
         settingsAccentColor = palette.systemBlue,
+        searchBarCornerRadius = 12.dp,
+        searchBarContainerColor = palette.surfaceElevated,
+        sheetCornerRadius = 16.dp,
+        dialogContainerColor = palette.surfaceElevated,
+        playerPlayButtonCornerRadius = 36.dp,
+        playerPlayButtonContainerColor = Color.Transparent,
+        playerPlayButtonContentColor = Color.White,
+        artistPlayCircleBg = Color(0xFFEAECEF),
+        artistPlayCircleIconTint = Color(0xFF0A0A0C),
     )
 
     AppDesignStyle.APPLE_MUSIC -> {
@@ -477,6 +495,15 @@ private fun resolveStyleTokens(
             settingsCardColor = if (isDark) Color(0xFF161618) else Color(0xFFFFFFFF),
             settingsDividerColor = if (isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.10f),
             settingsAccentColor = redAccent,
+            searchBarCornerRadius = 12.dp,
+            searchBarContainerColor = if (isDark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.06f),
+            sheetCornerRadius = 18.dp,
+            dialogContainerColor = if (isDark) Color(0xFF1C1C1E) else Color(0xFFFFFFFF),
+            playerPlayButtonCornerRadius = 36.dp,
+            playerPlayButtonContainerColor = Color.Transparent,
+            playerPlayButtonContentColor = Color.White,
+            artistPlayCircleBg = Color(0xFFEAECEF),
+            artistPlayCircleIconTint = Color(0xFF0A0A0C),
         )
     }
 
@@ -511,6 +538,15 @@ private fun resolveStyleTokens(
         settingsCardColor = m3Scheme.surfaceContainer,
         settingsDividerColor = Color.Transparent,
         settingsAccentColor = m3Scheme.primary,
+        searchBarCornerRadius = 28.dp,
+        searchBarContainerColor = m3Scheme.surfaceContainerHigh,
+        sheetCornerRadius = 28.dp,
+        dialogContainerColor = m3Scheme.surfaceContainerHigh,
+        playerPlayButtonCornerRadius = 22.dp,
+        playerPlayButtonContainerColor = m3Scheme.primaryContainer,
+        playerPlayButtonContentColor = m3Scheme.onPrimaryContainer,
+        artistPlayCircleBg = m3Scheme.primaryContainer,
+        artistPlayCircleIconTint = m3Scheme.onPrimaryContainer,
     )
 }
 

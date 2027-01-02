@@ -111,6 +111,8 @@ import com.classical.clone.ui.theme.LocalClassicalColors
 import com.classical.clone.ui.theme.LocalClassicalTypography
 import com.classical.clone.ui.components.ClassicalPressIconButton
 import com.classical.clone.ui.components.classicalRowPress
+import com.classical.clone.data.AppDesignStyle
+import com.classical.clone.ui.theme.LocalClassicalStyleTokens
 
 @Composable
 fun ComposerDetailScreen(
@@ -439,9 +441,12 @@ private fun AppleMusicArtistDetailScreen(
                         horizontalArrangement = Arrangement.spacedBy(22.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        val styleTokens = LocalClassicalStyleTokens.current
+                        val heroCircleBg = if (styleTokens.designStyle == AppDesignStyle.APPLE_MUSIC_M3_EXPRESSIVE) styleTokens.actionCircleBg else Color.White.copy(alpha = 0.20f)
+                        val heroCircleIconTint = if (styleTokens.designStyle == AppDesignStyle.APPLE_MUSIC_M3_EXPRESSIVE && styleTokens.isLightCanvas) colors.labelPrimary else Color.White
                         AppleArtistCircleButton(
                             size = AppleMusicTokens.ArtistHeroSideCircleSize,
-                            containerColor = AppleMusicTokens.ArtistSideCircleBg,
+                            containerColor = heroCircleBg,
                             onClick = showArtistBioAction,
                         ) {
                             Text(
@@ -451,30 +456,30 @@ private fun AppleMusicArtistDetailScreen(
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 20.sp,
                                 ),
-                                color = Color.White,
+                                color = heroCircleIconTint,
                             )
                         }
                         AppleArtistCircleButton(
                             size = AppleMusicTokens.ArtistHeroPlayCircleSize,
-                            containerColor = AppleMusicTokens.ArtistPlayCircleBg,
+                            containerColor = styleTokens.artistPlayCircleBg,
                             onClick = playArtistAction,
                         ) {
                             Icon(
                                 painter = painterResource(R.drawable.ic_play),
                                 contentDescription = "Play Artist",
-                                tint = Color(0xFF0A0A0C),
+                                tint = styleTokens.artistPlayCircleIconTint,
                                 modifier = Modifier.size(28.dp),
                             )
                         }
                         AppleArtistCircleButton(
                             size = AppleMusicTokens.ArtistHeroSideCircleSize,
-                            containerColor = AppleMusicTokens.ArtistSideCircleBg,
+                            containerColor = heroCircleBg,
                             onClick = { onToggleFollowArtist(composer) },
                         ) {
                             Icon(
                                 painter = painterResource(if (isFollowing) R.drawable.ic_favorite_fill else R.drawable.ic_favorite_empty),
                                 contentDescription = if (isFollowing) "Unfollow Artist" else "Follow Artist",
-                                tint = if (isFollowing) colors.accentPink else Color.White,
+                                tint = if (isFollowing) colors.accentPink else heroCircleIconTint,
                                 modifier = Modifier.size(20.dp),
                             )
                         }
@@ -784,9 +789,11 @@ private fun AppleMusicArtistDetailScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    val pinnedStyleTokens = LocalClassicalStyleTokens.current
+                    val pinnedIconTint = if (pinnedStyleTokens.isLightCanvas) colors.labelPrimary else Color.White
                     AppleArtistCircleButton(
                         size = AppleMusicTokens.TopBarPinnedSecondarySize,
-                        containerColor = AppleMusicTokens.TopBarCircleBg,
+                        containerColor = pinnedStyleTokens.topBarCircleBg,
                         onClick = showArtistBioAction,
                     ) {
                         Text(
@@ -796,30 +803,30 @@ private fun AppleMusicArtistDetailScreen(
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 17.sp,
                             ),
-                            color = Color.White,
+                            color = pinnedIconTint,
                         )
                     }
                     AppleArtistCircleButton(
                         size = AppleMusicTokens.TopBarPinnedPrimarySize,
-                        containerColor = AppleMusicTokens.ArtistPlayCircleBg,
+                        containerColor = pinnedStyleTokens.artistPlayCircleBg,
                         onClick = playArtistAction,
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.ic_play),
                             contentDescription = "Play Artist",
-                            tint = Color(0xFF0A0A0C),
+                            tint = pinnedStyleTokens.artistPlayCircleIconTint,
                             modifier = Modifier.size(23.dp),
                         )
                     }
                     AppleArtistCircleButton(
                         size = 38.dp,
-                        containerColor = Color(0xFF28282D).copy(alpha = 0.90f),
+                        containerColor = pinnedStyleTokens.topBarCircleBg,
                         onClick = { onToggleFollowArtist(composer) },
                     ) {
                         Icon(
                             painter = painterResource(if (isFollowing) R.drawable.ic_favorite_fill else R.drawable.ic_favorite_empty),
                             contentDescription = if (isFollowing) "Unfollow Artist" else "Follow Artist",
-                            tint = if (isFollowing) colors.accentPink else Color(0xFFDCE1E7),
+                            tint = if (isFollowing) colors.accentPink else pinnedIconTint,
                             modifier = Modifier.size(18.dp),
                         )
                     }

@@ -65,6 +65,11 @@ import com.classical.clone.ui.theme.LocalClassicalColors
 import com.classical.clone.ui.theme.LocalClassicalTypography
 import com.classical.clone.ui.components.ClassicalPressIconButton
 import com.classical.clone.ui.components.classicalRowPress
+import androidx.compose.material3.HorizontalDivider
+import com.classical.clone.data.AppDesignStyle
+import com.classical.clone.ui.components.ClassicalSurfaceCard
+import com.classical.clone.ui.components.segmentedGroupShape
+import com.classical.clone.ui.theme.LocalClassicalStyleTokens
 
 private fun iconResForCategory(category: LibraryCategory): Int = when (category) {
     LibraryCategory.ALBUMS -> R.drawable.ic_albums_small
@@ -128,75 +133,181 @@ fun LibraryScreen(
 
             // Local audio permission / rescan pill
             item(key = "lib_local_banner") {
-                Row(
+                ClassicalSurfaceCard(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 8.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(colors.groupedFill)
-                        .classicalRowPress(onClick = onRequestLocalScan)
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                        .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 8.dp),
+                    onClick = onRequestLocalScan,
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.FolderOpen,
-                        contentDescription = null,
-                        tint = colors.labelPrimary,
-                        modifier = Modifier.size(22.dp),
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (uiState.localLibrary.tracks.isNotEmpty()) {
-                                "${uiState.localLibrary.tracks.size} Local Audio Tracks"
-                            } else {
-                                "Scan Device Audio Library"
-                            },
-                            style = typo.subhead,
-                            color = colors.labelPrimary,
-                        )
-                        Text(
-                            text = if (uiState.hasAudioPermission) "Tap to rescan MediaStore" else "Grant audio permission to load local files",
-                            style = typo.footnote,
-                            color = colors.labelSecondary,
-                        )
-                    }
-                    Icon(painterResource(R.drawable.ic_chevron_small), contentDescription = null, tint = colors.labelTertiary)
-                }
-            }
-
-            // Exact 7 Library rows at 44dp pitch (x = 61dp text start, 20sp/24dp Title3)
-            items(listOf(LibraryCategory.ALBUMS, LibraryCategory.PLAYLISTS, LibraryCategory.TRACKS, LibraryCategory.ARTISTS), key = { it.name }) { category ->
-                Column {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(ClassicalDimens.LibraryRowHeight)
-                            .classicalRowPress { onNavigate(ClassicalRoute.LibraryCategoryList(category)) }
-                            .padding(horizontal = ClassicalDimens.ScreenSideMargin),
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
-                            painter = painterResource(iconResForCategory(category)),
+                            imageVector = Icons.Rounded.FolderOpen,
                             contentDescription = null,
-                            tint = colors.accentPink,
-                            modifier = Modifier.size(24.dp),
+                            tint = colors.labelPrimary,
+                            modifier = Modifier.size(22.dp),
                         )
-                        Spacer(Modifier.width(21.dp)) // 16 + 24 + 21 = 61dp exact
-                        Text(
-                            text = category.title,
-                            style = typo.title3,
-                            color = colors.labelPrimary,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Icon(
-                            painter = painterResource(R.drawable.ic_chevron_small),
-                            contentDescription = null,
-                            tint = colors.labelTertiary,
-                            modifier = Modifier.size(20.dp),
-                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (uiState.localLibrary.tracks.isNotEmpty()) {
+                                    "${uiState.localLibrary.tracks.size} Local Audio Tracks"
+                                } else {
+                                    "Scan Device Audio Library"
+                                },
+                                style = typo.subhead,
+                                color = colors.labelPrimary,
+                            )
+                            Text(
+                                text = if (uiState.hasAudioPermission) "Tap to rescan MediaStore" else "Grant audio permission to load local files",
+                                style = typo.footnote,
+                                color = colors.labelSecondary,
+                            )
+                        }
+                        Icon(painterResource(R.drawable.ic_chevron_small), contentDescription = null, tint = colors.labelTertiary)
                     }
-                    ClassicalDivider(startIndent = 61.dp)
+                }
+            }
+
+            // Library category rows — adapts surface grouping per 3-style visual grammar
+            item(key = "lib_categories_group") {
+                val styleTokens = LocalClassicalStyleTokens.current
+                val categories = remember { listOf(LibraryCategory.ALBUMS, LibraryCategory.PLAYLISTS, LibraryCategory.TRACKS, LibraryCategory.ARTISTS) }
+                when (styleTokens.designStyle) {
+                    AppDesignStyle.APPLE_MUSIC_CLASSICAL -> {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            categories.forEach { category ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(ClassicalDimens.LibraryRowHeight)
+                                        .classicalRowPress { onNavigate(ClassicalRoute.LibraryCategoryList(category)) }
+                                        .padding(horizontal = ClassicalDimens.ScreenSideMargin),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(
+                                        painter = painterResource(iconResForCategory(category)),
+                                        contentDescription = null,
+                                        tint = colors.accentPink,
+                                        modifier = Modifier.size(24.dp),
+                                    )
+                                    Spacer(Modifier.width(21.dp)) // 16 + 24 + 21 = 61dp exact
+                                    Text(
+                                        text = category.title,
+                                        style = typo.title3,
+                                        color = colors.labelPrimary,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_chevron_small),
+                                        contentDescription = null,
+                                        tint = colors.labelTertiary,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                                ClassicalDivider(startIndent = 61.dp)
+                            }
+                        }
+                    }
+                    AppDesignStyle.APPLE_MUSIC -> {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 4.dp)
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(styleTokens.settingsCardColor),
+                        ) {
+                            categories.forEachIndexed { idx, category ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(50.dp)
+                                        .classicalRowPress { onNavigate(ClassicalRoute.LibraryCategoryList(category)) }
+                                        .padding(horizontal = 16.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(
+                                        painter = painterResource(iconResForCategory(category)),
+                                        contentDescription = null,
+                                        tint = colors.accentPink,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                    Spacer(Modifier.width(16.dp))
+                                    Text(
+                                        text = category.title,
+                                        style = typo.title3,
+                                        color = colors.labelPrimary,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_chevron_small),
+                                        contentDescription = null,
+                                        tint = colors.labelTertiary,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                                if (idx < categories.lastIndex) {
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(start = 54.dp),
+                                        thickness = 0.5.dp,
+                                        color = styleTokens.settingsDividerColor,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    AppDesignStyle.APPLE_MUSIC_M3_EXPRESSIVE -> {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = ClassicalDimens.ScreenSideMargin, vertical = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.5.dp),
+                        ) {
+                            categories.forEachIndexed { idx, category ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(segmentedGroupShape(idx, categories.size))
+                                        .background(styleTokens.settingsCardColor)
+                                        .classicalRowPress { onNavigate(ClassicalRoute.LibraryCategoryList(category)) }
+                                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(38.dp)
+                                            .clip(CircleShape)
+                                            .background(styleTokens.settingsAccentColor.copy(alpha = 0.16f)),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(iconResForCategory(category)),
+                                            contentDescription = null,
+                                            tint = styleTokens.settingsAccentColor,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                    Spacer(Modifier.width(14.dp))
+                                    Text(
+                                        text = category.title,
+                                        style = typo.title3,
+                                        color = colors.labelPrimary,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_chevron_small),
+                                        contentDescription = null,
+                                        tint = colors.labelTertiary,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
