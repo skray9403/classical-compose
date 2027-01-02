@@ -24,6 +24,7 @@ import com.classical.clone.data.AppDesignStyle
 import com.classical.clone.data.AppFontStyle
 import com.classical.clone.data.AlbumPageStyle
 import com.classical.clone.data.PlayerArtworkStyle
+import com.classical.clone.data.PlayerBackgroundStyle
 import com.classical.clone.data.ScrollTopBarMode
 import com.classical.clone.data.ArtistPageStyle
 import com.classical.clone.data.ThemeMode
@@ -181,6 +182,7 @@ data class AppUiState(
     val artistPageStyle: ArtistPageStyle = ArtistPageStyle.APPLE_MUSIC,
     val albumPageStyle: AlbumPageStyle = AlbumPageStyle.APPLE_MUSIC,
     val playerArtworkStyle: PlayerArtworkStyle = PlayerArtworkStyle.FULL_BLEED,
+    val playerBackgroundStyle: PlayerBackgroundStyle = PlayerBackgroundStyle.FLUID_ARTWORK,
     val scrollTopBarMode: ScrollTopBarMode = ScrollTopBarMode.PINNED_CONTROLS,
     val downloadedTracks: List<MovementTrack> = emptyList(),
     val downloadingTrackIds: Set<String> = emptySet(),
@@ -463,6 +465,7 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
                         artistPageStyle = snap.artistPageStyle,
                         albumPageStyle = snap.albumPageStyle,
                         playerArtworkStyle = snap.playerArtworkStyle,
+                        playerBackgroundStyle = snap.playerBackgroundStyle,
                         scrollTopBarMode = snap.scrollTopBarMode,
                         crossfadeSeconds = snap.crossfadeSeconds,
                         mediaCacheCapMb = snap.mediaCacheCapMb,
@@ -1427,6 +1430,11 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
     fun setPlayerArtworkStyle(style: PlayerArtworkStyle) {
         _uiState.update { it.copy(playerArtworkStyle = style) }
         viewModelScope.launch { prefs.setPlayerArtworkStyle(style) }
+    }
+
+    fun setPlayerBackgroundStyle(style: PlayerBackgroundStyle) {
+        _uiState.update { it.copy(playerBackgroundStyle = style) }
+        viewModelScope.launch { prefs.setPlayerBackgroundStyle(style) }
     }
 
     fun setScrollTopBarMode(mode: ScrollTopBarMode) {

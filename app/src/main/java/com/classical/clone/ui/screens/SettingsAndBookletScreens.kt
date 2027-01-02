@@ -91,6 +91,7 @@ import com.classical.clone.ui.components.SettingsStyleSectionHeader
 import com.classical.clone.ui.theme.LocalClassicalStyleTokens
 import com.classical.clone.data.AlbumPageStyle
 import com.classical.clone.data.PlayerArtworkStyle
+import com.classical.clone.data.PlayerBackgroundStyle
 import com.classical.clone.data.ScrollTopBarMode
 import com.classical.clone.data.ArtistPageStyle
 import com.classical.clone.data.ThemeMode
@@ -118,6 +119,7 @@ fun SettingsScreen(
     onSetArtistPageStyle: (ArtistPageStyle) -> Unit = {},
     onSetAlbumPageStyle: (AlbumPageStyle) -> Unit = {},
     onSetPlayerArtworkStyle: (PlayerArtworkStyle) -> Unit = {},
+    onSetPlayerBackgroundStyle: (PlayerBackgroundStyle) -> Unit = {},
     onSetScrollTopBarMode: (ScrollTopBarMode) -> Unit = {},
     onSetCrossfadeSeconds: (Int) -> Unit = {},
     onSetMediaCacheCapMb: (Int) -> Unit = {},
@@ -143,6 +145,7 @@ fun SettingsScreen(
     var showDesignStyleDialog by remember { mutableStateOf(false) }
     var showThemeDialog by remember { mutableStateOf(false) }
     var showPlayerArtStyleDialog by remember { mutableStateOf(false) }
+    var showPlayerBgStyleDialog by remember { mutableStateOf(false) }
     var showListenBrainzDialog by remember { mutableStateOf(false) }
     var tokenDraft by remember(uiState.listenBrainzToken) { mutableStateOf(uiState.listenBrainzToken) }
     var showFontDialog by remember { mutableStateOf(false) }
@@ -291,7 +294,7 @@ fun SettingsScreen(
                         icon = Icons.Rounded.Palette,
                         subtitle = uiState.designStyle.label,
                         index = 0,
-                        count = 7,
+                        count = 8,
                         badgeGlyph = "◐",
                         badgeContainerDark = Color(0xFFF5BE7C),
                         badgeContentDark = Color(0xFF3E2400),
@@ -304,7 +307,7 @@ fun SettingsScreen(
                         icon = Icons.Rounded.AutoAwesome,
                         subtitle = if (uiState.animatedArtEnabled) "On" else "Off",
                         index = 1,
-                        count = 7,
+                        count = 8,
                         badgeGlyph = "✦",
                         badgeContainerDark = Color(0xFFF5A7D2),
                         badgeContentDark = Color(0xFF4A0D30),
@@ -320,7 +323,7 @@ fun SettingsScreen(
                         icon = Icons.Rounded.DarkMode,
                         subtitle = uiState.themeMode.label,
                         index = 2,
-                        count = 7,
+                        count = 8,
                         badgeGlyph = "☀",
                         badgeContainerDark = Color(0xFFFFD369),
                         badgeContentDark = Color(0xFF3D2B00),
@@ -333,7 +336,7 @@ fun SettingsScreen(
                         icon = Icons.Rounded.TextFields,
                         subtitle = uiState.fontStyle.label,
                         index = 3,
-                        count = 7,
+                        count = 8,
                         badgeGlyph = "Aa",
                         badgeContainerDark = Color(0xFFB7C9FF),
                         badgeContentDark = Color(0xFF112352),
@@ -346,7 +349,7 @@ fun SettingsScreen(
                         icon = Icons.Rounded.Person,
                         subtitle = uiState.artistPageStyle.label,
                         index = 4,
-                        count = 7,
+                        count = 8,
                         badgeGlyph = "◎",
                         badgeContainerDark = Color(0xFF90D5F5),
                         badgeContentDark = Color(0xFF002F47),
@@ -359,7 +362,7 @@ fun SettingsScreen(
                         icon = Icons.Rounded.Album,
                         subtitle = uiState.albumPageStyle.label,
                         index = 5,
-                        count = 7,
+                        count = 8,
                         badgeGlyph = "▣",
                         badgeContainerDark = Color(0xFFA7E3B8),
                         badgeContentDark = Color(0xFF06381A),
@@ -372,13 +375,26 @@ fun SettingsScreen(
                         icon = Icons.Rounded.AspectRatio,
                         subtitle = uiState.playerArtworkStyle.label,
                         index = 6,
-                        count = 7,
+                        count = 8,
                         badgeGlyph = "▤",
                         badgeContainerDark = Color(0xFFF6B0B0),
                         badgeContentDark = Color(0xFF4F0E0E),
                         badgeContainerLight = Color(0xFFFFDAD9),
                         badgeContentLight = Color(0xFF4A0A0A),
                         onClick = { showPlayerArtStyleDialog = true },
+                    )
+                    SettingsStyleRow(
+                        title = "Player Background",
+                        icon = Icons.Rounded.AutoAwesome,
+                        subtitle = uiState.playerBackgroundStyle.label,
+                        index = 7,
+                        count = 8,
+                        badgeGlyph = "✦",
+                        badgeContainerDark = Color(0xFFD5B8FF),
+                        badgeContentDark = Color(0xFF2D0A5E),
+                        badgeContainerLight = Color(0xFFECE0FF),
+                        badgeContentLight = Color(0xFF2A0859),
+                        onClick = { showPlayerBgStyleDialog = true },
                     )
                 }
             }
@@ -713,6 +729,44 @@ fun SettingsScreen(
             },
             confirmButton = {
                 TextButton(onClick = { showPlayerArtStyleDialog = false }) {
+                    Text("Close", color = colors.systemBlue)
+                }
+            },
+        )
+    }
+
+    if (showPlayerBgStyleDialog) {
+        AlertDialog(
+            onDismissRequest = { showPlayerBgStyleDialog = false },
+            shape = RoundedCornerShape(styleTokens.sheetCornerRadius),
+            containerColor = styleTokens.dialogContainerColor,
+            title = { Text("Player Background", style = typo.headlineBold, color = colors.labelPrimary) },
+            text = {
+                Column {
+                    PlayerBackgroundStyle.entries.forEach { style ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .classicalRowPress {
+                                    onSetPlayerBackgroundStyle(style)
+                                    showPlayerBgStyleDialog = false
+                                }
+                                .padding(vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(style.label, style = typo.body, color = colors.labelPrimary)
+                                Text(style.subtitle, style = typo.footnote, color = colors.labelSecondary)
+                            }
+                            if (uiState.playerBackgroundStyle == style) {
+                                Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.systemBlue)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showPlayerBgStyleDialog = false }) {
                     Text("Close", color = colors.systemBlue)
                 }
             },

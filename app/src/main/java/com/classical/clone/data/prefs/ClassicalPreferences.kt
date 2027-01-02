@@ -12,6 +12,7 @@ import com.classical.clone.data.AppDesignStyle
 import com.classical.clone.data.AppFontStyle
 import com.classical.clone.data.AlbumPageStyle
 import com.classical.clone.data.PlayerArtworkStyle
+import com.classical.clone.data.PlayerBackgroundStyle
 import com.classical.clone.data.ScrollTopBarMode
 import com.classical.clone.data.ArtistPageStyle
 import com.classical.clone.data.ThemeMode
@@ -33,6 +34,7 @@ data class ClassicalSettingsSnapshot(
     val artistPageStyle: ArtistPageStyle = ArtistPageStyle.APPLE_MUSIC,
     val albumPageStyle: AlbumPageStyle = AlbumPageStyle.APPLE_MUSIC,
     val playerArtworkStyle: PlayerArtworkStyle = PlayerArtworkStyle.FULL_BLEED,
+    val playerBackgroundStyle: PlayerBackgroundStyle = PlayerBackgroundStyle.FLUID_ARTWORK,
     val scrollTopBarMode: ScrollTopBarMode = ScrollTopBarMode.PINNED_CONTROLS,
     val crossfadeSeconds: Int = 0,
     val mediaCacheCapMb: Int = 2048,
@@ -58,6 +60,7 @@ class ClassicalPreferences(private val context: Context) {
         val ARTIST_PAGE_STYLE = stringPreferencesKey("artist_page_style")
         val ALBUM_PAGE_STYLE = stringPreferencesKey("album_page_style")
         val PLAYER_ARTWORK_STYLE = stringPreferencesKey("player_artwork_style")
+        val PLAYER_BACKGROUND_STYLE = stringPreferencesKey("player_background_style")
         val PINNED_SCROLL_TOP_BAR = booleanPreferencesKey("pinned_scroll_top_bar")
         val SCROLL_TOP_BAR_MODE = stringPreferencesKey("scroll_top_bar_mode")
         val CROSSFADE_SECONDS = intPreferencesKey("crossfade_seconds")
@@ -88,6 +91,7 @@ class ClassicalPreferences(private val context: Context) {
             artistPageStyle = ArtistPageStyle.entries.firstOrNull { it.name == prefs[Keys.ARTIST_PAGE_STYLE] } ?: ArtistPageStyle.APPLE_MUSIC,
             albumPageStyle = AlbumPageStyle.entries.firstOrNull { it.name == prefs[Keys.ALBUM_PAGE_STYLE] } ?: AlbumPageStyle.APPLE_MUSIC,
             playerArtworkStyle = PlayerArtworkStyle.entries.firstOrNull { it.name == prefs[Keys.PLAYER_ARTWORK_STYLE] } ?: PlayerArtworkStyle.FULL_BLEED,
+            playerBackgroundStyle = PlayerBackgroundStyle.entries.firstOrNull { it.name == prefs[Keys.PLAYER_BACKGROUND_STYLE] } ?: PlayerBackgroundStyle.FLUID_ARTWORK,
             scrollTopBarMode = ScrollTopBarMode.entries.firstOrNull { it.name == prefs[Keys.SCROLL_TOP_BAR_MODE] }
                 ?: if (prefs[Keys.PINNED_SCROLL_TOP_BAR] == false) ScrollTopBarMode.FLOATING_ONLY else ScrollTopBarMode.PINNED_CONTROLS,
             crossfadeSeconds = (prefs[Keys.CROSSFADE_SECONDS] ?: 0).coerceIn(0, 12),
@@ -141,6 +145,10 @@ class ClassicalPreferences(private val context: Context) {
 
     suspend fun setPlayerArtworkStyle(style: PlayerArtworkStyle) {
         context.classicalDataStore.edit { it[Keys.PLAYER_ARTWORK_STYLE] = style.name }
+    }
+
+    suspend fun setPlayerBackgroundStyle(style: PlayerBackgroundStyle) {
+        context.classicalDataStore.edit { it[Keys.PLAYER_BACKGROUND_STYLE] = style.name }
     }
 
     suspend fun setScrollTopBarMode(mode: ScrollTopBarMode) {

@@ -204,6 +204,11 @@ enum class PlayerArtworkStyle(val label: String, val subtitle: String) {
     SQUARE("Square Card", "Classic centered 1:1 rounded-square thumbnail"),
 }
 
+enum class PlayerBackgroundStyle(val label: String, val subtitle: String) {
+    FLUID_ARTWORK("Fluid Artwork", "Apple Music 4-layer rotating shader & Classical breathing"),
+    AMBIENT_MESH("Ambient Mesh", "Classic 3-lobe drifting color mesh with darker tone"),
+}
+
 enum class ScrollTopBarMode(val label: String, val subtitle: String) {
     PINNED_CONTROLS("Pinned Controls", "Solid bar with centered Play & quick actions on scroll"),
     SOLID_BAR("Solid Bar", "Clean opaque bar with Back, Share & More on scroll"),

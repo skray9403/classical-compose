@@ -121,6 +121,7 @@ import com.classical.clone.RadioUiState
 import com.classical.clone.data.AlbumBooklet
 import com.classical.clone.data.MovementTrack
 import com.classical.clone.data.PlayerArtworkStyle
+import com.classical.clone.data.PlayerBackgroundStyle
 import com.classical.clone.data.PlayerTabMode
 import com.classical.clone.data.RepeatMode
 import com.classical.clone.playback.PlaybackUiState
@@ -366,6 +367,7 @@ fun ExpandedNowPlayingOverlay(
     canOpenAlbum: Boolean = false,
     animatedArtEnabled: Boolean = true,
     playerArtworkStyle: PlayerArtworkStyle = PlayerArtworkStyle.FULL_BLEED,
+    playerBackgroundStyle: PlayerBackgroundStyle = PlayerBackgroundStyle.FLUID_ARTWORK,
     expandFractionProvider: () -> Float = { 1f },
     onCollapse: () -> Unit,
     onSheetDragDelta: (Float) -> Unit,
@@ -580,6 +582,7 @@ fun ExpandedNowPlayingOverlay(
                 isPlaying = playback.isPlaying,
                 isExpanded = isSheetExpanded,
                 animatedArtEnabled = animatedArtEnabled,
+                useClassicAmbientMesh = playerBackgroundStyle == PlayerBackgroundStyle.AMBIENT_MESH,
                 modifier = Modifier.fillMaxSize(),
             )
             // In Full-Bleed Artwork mode, fill the lower region with the luminous bottom-band scrim color

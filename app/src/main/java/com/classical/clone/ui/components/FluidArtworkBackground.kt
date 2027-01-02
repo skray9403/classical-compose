@@ -137,6 +137,7 @@ fun FluidArtworkBackground(
     isPlaying: Boolean,
     isExpanded: Boolean,
     animatedArtEnabled: Boolean,
+    useClassicAmbientMesh: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val blurredBitmap = rememberPreBlurredArtworkBitmap(artworkUri)
@@ -178,7 +179,7 @@ fun FluidArtworkBackground(
         }
     }
 
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && blurredBitmap != null) {
+    if (!useClassicAmbientMesh && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && blurredBitmap != null) {
         AgslFluidBackground(
             bitmap = blurredBitmap,
             shaderTimeSecState = shaderTimeSecState,
@@ -195,6 +196,7 @@ fun FluidArtworkBackground(
             isClassicalStyle = isClassicalStyle,
             isLyricsOrQueue = isLyricsOrQueue,
             animatedArtEnabled = animatedArtEnabled,
+            useClassicAmbientMesh = useClassicAmbientMesh,
             modifier = modifier,
         )
     }
@@ -241,6 +243,7 @@ private fun FallbackMeshBackground(
     isClassicalStyle: Boolean,
     isLyricsOrQueue: Boolean,
     animatedArtEnabled: Boolean,
+    useClassicAmbientMesh: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val baseTop = if (isClassicalStyle && !isLyricsOrQueue) palette.classicalTopLobe else palette.vibrantTop
@@ -262,6 +265,7 @@ private fun FallbackMeshBackground(
                 val h = size.height
                 val r1 = maxOf(w, h) * 0.72f
                 val r2 = maxOf(w, h) * 0.68f
+                val r3 = maxOf(w, h) * 0.58f
                 val b1 = Brush.radialGradient(
                     colors = listOf(palette.vibrantTop, Color.Transparent),
                     center = Offset.Zero,
@@ -272,24 +276,42 @@ private fun FallbackMeshBackground(
                     center = Offset.Zero,
                     radius = r2,
                 )
+                val b3 = Brush.radialGradient(
+                    colors = listOf(palette.dominantDeep, Color.Transparent),
+                    center = Offset.Zero,
+                    radius = r3,
+                )
                 onDrawBehind {
+                    val lw = lyricsWeightState.value
+                    val cw = classicalWeightState.value
                     if (animatedArtEnabled) {
-                        val phase = shaderTimeSecState.floatValue * 0.524f
-                        val lw = lyricsWeightState.value
-                        val cw = classicalWeightState.value
-                        val intensity = 0.36f + 0.24f * lw - 0.06f * cw * (1f - lw)
+                        val phase = shaderTimeSecState.floatValue * (if (useClassicAmbientMesh) 0.262f else 0.524f)
+                        val intensity = if (useClassicAmbientMesh) {
+                            0.32f + 0.16f * lw
+                        } else {
+                            0.36f + 0.24f * lw - 0.06f * cw * (1f - lw)
+                        }
                         translate(
                             left = w * (0.28f + 0.24f * cos(phase)),
-                            top = h * (0.22f + 0.16f * sin(phase)),
+                            top = h * (0.24f + 0.16f * sin(phase)),
                         ) {
                             drawCircle(brush = b1, radius = r1, center = Offset.Zero, alpha = intensity)
                         }
                         translate(
-                            left = w * (0.74f + 0.22f * cos(phase + 3.14159f)),
-                            top = h * (0.58f + 0.20f * sin(phase + 3.14159f)),
+                            left = w * (0.76f + 0.20f * sin(phase + 2.1f)),
+                            top = h * (0.62f + 0.20f * cos(phase + 1.3f)),
                         ) {
                             drawCircle(brush = b2, radius = r2, center = Offset.Zero, alpha = intensity * 0.92f)
                         }
+                        translate(
+                            left = w * (0.35f + 0.28f * cos(phase * 0.5f + 4.0f)),
+                            top = h * (0.86f + 0.10f * sin(phase + 3.2f)),
+                        ) {
+                            drawCircle(brush = b3, radius = r3, center = Offset.Zero, alpha = intensity * 0.85f)
+                        }
+                    }
+                    if (useClassicAmbientMesh) {
+                        drawRect(Color.Black.copy(alpha = 0.16f + 0.26f * lw))
                     }
                 }
             },
