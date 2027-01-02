@@ -41,6 +41,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.Icons
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
@@ -1252,7 +1253,7 @@ fun ClassicalContextMenuItem(
                 )
                 if (isNav) {
                     Icon(
-                        painter = painterResource(R.drawable.ic_chevron_right),
+                        imageVector = Icons.Rounded.ChevronRight,
                         contentDescription = null,
                         tint = fg.copy(alpha = 0.55f),
                         modifier = Modifier.size(16.dp),
