@@ -68,6 +68,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.classical.clone.data.PlayerTabMode
 import com.classical.clone.data.backup.RestoreMode
+import com.classical.clone.data.remote.AppleMotionPosterClient
+import com.classical.clone.ui.components.AppleParallaxNavHost
 import com.classical.clone.ui.components.AudioTraitInfoSheet
 import com.classical.clone.ui.components.ClassicalDivider
 import com.classical.clone.ui.components.EditorialNotesModalSheet
@@ -119,6 +121,7 @@ private val SheetDragRoundedShape = RoundedCornerShape(topStart = 18.dp, topEnd 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AppleMotionPosterClient.init(applicationContext)
         enableEdgeToEdge()
         setContent {
             ClassicalCloneRoot()
@@ -179,9 +182,6 @@ private fun ClassicalCloneRoot(
         }
     }
 
-    BackHandler(enabled = uiState.isPlayerExpanded || uiState.currentStack.size > 1 || uiState.isSearchActive) {
-        vm.popBack()
-    }
 
     ClassicalTheme(
         themeMode = uiState.themeMode,
@@ -247,25 +247,14 @@ private fun ClassicalCloneRoot(
                 }
             }
 
-            AnimatedContent(
-                targetState = route to uiState.currentStack.size,
-                contentKey = { it.first },
-                transitionSpec = {
-                    val isPush = targetState.second >= initialState.second
-                    if (isPush) {
-                        (slideInHorizontally(animationSpec = tween(240, easing = FastOutSlowInEasing)) { it / 3 } +
-                            fadeIn(animationSpec = tween(180))) togetherWith
-                            (slideOutHorizontally(animationSpec = tween(220, easing = FastOutSlowInEasing)) { -it / 6 } +
-                                fadeOut(animationSpec = tween(160)))
-                    } else {
-                        (slideInHorizontally(animationSpec = tween(220, easing = FastOutSlowInEasing)) { -it / 6 } +
-                            fadeIn(animationSpec = tween(180))) togetherWith
-                            (slideOutHorizontally(animationSpec = tween(200, easing = FastOutSlowInEasing)) { it / 3 } +
-                                fadeOut(animationSpec = tween(150)))
-                    }
-                },
-                label = "classicalRouteTransition",
-            ) { (activeRoute, _) ->
+            AppleParallaxNavHost(
+                stack = uiState.currentStack,
+                tabKey = uiState.activeTab,
+                predictiveBackEnabled = !uiState.isPlayerExpanded && !uiState.isSearchActive,
+                suppressTransitions = uiState.isPlayerExpanded || sheetOffsetY.value < collapsedSheetY - 1.5f,
+                onPopCommit = { vm.popBack() },
+                routeKey = { "${uiState.activeTab.name}:$it" },
+            ) { activeRoute, isTop, onRequestPop ->
             when (activeRoute) {
                 ClassicalRoute.Root -> {
                     when (uiState.activeTab) {
@@ -315,7 +304,7 @@ private fun ClassicalCloneRoot(
                             uiState = uiState,
                             currentTrackId = playback.currentTrack?.id,
                             isPlaying = playback.isPlaying,
-                            onBack = { vm.popBack() },
+                            onBack = onRequestPop,
                             onNavigate = vm::navigate,
                             onPlayPlaylist = vm::playPlaylist,
                             onPlayTracks = vm::playTracks,
@@ -326,7 +315,7 @@ private fun ClassicalCloneRoot(
                             onSetScrollTopBarMode = vm::setScrollTopBarMode,
                             onShowEditorial = vm::showEditorialSheet,
                             onMessage = vm::showMessage,
-                            onDetailChromeColorChange = { activeDetailChromeColor = it },
+                            onDetailChromeColorChange = { if (isTop) activeDetailChromeColor = it },
                         )
                     }
                 }
@@ -336,7 +325,7 @@ private fun ClassicalCloneRoot(
                         WorkDetailScreen(
                             work = work,
                             uiState = uiState,
-                            onBack = { vm.popBack() },
+                            onBack = onRequestPop,
                             onNavigate = vm::navigate,
                             onPlayRecording = { vm.playRecording(it, 0) },
                             onShowEditorial = vm::showEditorialSheet,
@@ -351,7 +340,7 @@ private fun ClassicalCloneRoot(
                             uiState = uiState,
                             currentTrackId = playback.currentTrack?.id,
                             isPlaying = playback.isPlaying,
-                            onBack = { vm.popBack() },
+                            onBack = onRequestPop,
                             onPlayTrackIndex = { idx -> vm.playRecording(rec, idx) },
                             onPlayTracks = vm::playTracks,
                             onSetAlbumPageStyle = vm::setAlbumPageStyle,
@@ -364,7 +353,7 @@ private fun ClassicalCloneRoot(
                             onShowEditorial = vm::showEditorialSheet,
                             onNavigate = vm::navigate,
                             onMessage = vm::showMessage,
-                            onDetailChromeColorChange = { activeDetailChromeColor = it },
+                            onDetailChromeColorChange = { if (isTop) activeDetailChromeColor = it },
                         )
                     }
                 }
@@ -376,7 +365,7 @@ private fun ClassicalCloneRoot(
                             uiState = uiState,
                             currentTrackId = playback.currentTrack?.id,
                             isPlaying = playback.isPlaying,
-                            onBack = { vm.popBack() },
+                            onBack = onRequestPop,
                             onPlayTracks = vm::playTracks,
                             onToggleFavoriteTrack = vm::toggleFavoriteTrack,
                             onPlayNext = vm.playbackController::playNextInQueue,
@@ -392,7 +381,7 @@ private fun ClassicalCloneRoot(
                         UserPlaylistDetailScreen(
                             playlist = upl,
                             currentTrackId = playback.currentTrack?.id,
-                            onBack = { vm.popBack() },
+                            onBack = onRequestPop,
                             onPlayTracks = vm::playTracks,
                             onShufflePlay = { vm.playUserPlaylist(upl.id, shuffled = true) },
                             onRename = { vm.renameUserPlaylist(upl.id, it) },
@@ -408,7 +397,7 @@ private fun ClassicalCloneRoot(
                     LibrarySubListScreen(
                         category = activeRoute.category,
                         uiState = uiState,
-                        onBack = { vm.popBack() },
+                        onBack = onRequestPop,
                         onSetFilter = vm::setLibraryFilter,
                         onSetSort = vm::setLibrarySort,
                         onNavigate = vm::navigate,
@@ -421,7 +410,7 @@ private fun ClassicalCloneRoot(
                         categoryId = activeRoute.categoryId,
                         title = activeRoute.title,
                         uiState = uiState,
-                        onBack = { vm.popBack() },
+                        onBack = onRequestPop,
                         onNavigate = vm::navigate,
                     )
                 }
@@ -429,14 +418,14 @@ private fun ClassicalCloneRoot(
                     SeeAllRecordingsScreen(
                         title = activeRoute.title,
                         uiState = uiState,
-                        onBack = { vm.popBack() },
+                        onBack = onRequestPop,
                         onNavigate = vm::navigate,
                     )
                 }
                 ClassicalRoute.Settings -> {
                     SettingsScreen(
                         uiState = uiState,
-                        onBack = { vm.popBack() },
+                        onBack = onRequestPop,
                         onNavigate = vm::navigate,
                         onRequestLocalScan = requestLocalScan,
                         onSetAnimatedArt = vm::setAnimatedArt,
@@ -468,7 +457,7 @@ private fun ClassicalCloneRoot(
                 ClassicalRoute.DownloadsManager -> {
                     DownloadsManagerScreen(
                         uiState = uiState,
-                        onBack = { vm.popBack() },
+                        onBack = onRequestPop,
                         onPlayTracks = vm::playTracks,
                         onCancelDownload = vm::cancelDownload,
                         onRemoveDownload = vm::removeDownloadedTrack,
@@ -479,7 +468,7 @@ private fun ClassicalCloneRoot(
                 ClassicalRoute.EqualizerSettings -> {
                     EqualizerSettingsScreen(
                         uiState = uiState,
-                        onBack = { vm.popBack() },
+                        onBack = onRequestPop,
                         onSetEqEnabled = vm::setEqEnabled,
                         onSelectPreset = vm::selectEqPreset,
                         onSetBand = vm::setEqBand,
@@ -490,7 +479,7 @@ private fun ClassicalCloneRoot(
                     AudioQualitySettingsScreen(
                         uiState = uiState,
                         outputRoute = outputRoute,
-                        onBack = { vm.popBack() },
+                        onBack = onRequestPop,
                         onSetLossless = vm::setLosslessAudio,
                         onSetBitPerfectUsbDac = vm::setBitPerfectUsbDac,
                     )
@@ -498,13 +487,17 @@ private fun ClassicalCloneRoot(
                 is ClassicalRoute.BookletViewer -> {
                     AlbumBookletScreen(
                         booklet = activeRoute.booklet,
-                        onBack = { vm.popBack() },
+                        onBack = onRequestPop,
                     )
                 }
             }
             }
 
-            val expandFractionProvider = remember(collapsedSheetY) { { (1f - (sheetOffsetY.value / collapsedSheetY)).coerceIn(0f, 1f) } }
+                        BackHandler(enabled = uiState.isPlayerExpanded || uiState.isSearchActive) {
+                vm.popBack()
+            }
+
+val expandFractionProvider = remember(collapsedSheetY) { { (1f - (sheetOffsetY.value / collapsedSheetY)).coerceIn(0f, 1f) } }
 
             // Docked 64dp Mini-Player sitting directly above the Bottom Navigation Bar
             if (!hideChrome) {
@@ -688,17 +681,17 @@ private fun ClassicalCloneRoot(
                     isTrackDownloading = curId != null && uiState.downloadingTrackIds.contains(curId),
                     offlineLyricsResolver = vm::loadOfflineLyrics,
                     onOpenArtist = { t ->
+                        vm.openArtistByName(t.artists.ifBlank { t.composerName }, null)
                         collapsePlayerOverlay()
-                        vm.openArtistByName(t.artists.ifBlank { t.composerName }, t.artwork.uri)
                     },
                     onOpenAlbum = { t ->
-                        collapsePlayerOverlay()
                         vm.openAlbumForTrack(t)
+                        collapsePlayerOverlay()
                     },
                     onToggleDownload = vm::toggleDownloadTrack,
                     onNavigateFromPlayer = { dest ->
-                        collapsePlayerOverlay()
                         vm.navigate(dest)
+                        collapsePlayerOverlay()
                     },
                     onCanonicalArtworkResolved = vm.playbackController::updateTrackArtwork,
                     overrideMiniContainerColor = activeDetailChromeColor,

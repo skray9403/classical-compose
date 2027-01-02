@@ -102,6 +102,13 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.runtime.LaunchedEffect
 import com.classical.clone.data.remote.AppleMotionPosterClient
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.snap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import coil.compose.AsyncImage
+import coil.decode.DataSource
+import coil.request.ImageRequest
 import com.classical.clone.ui.components.ClassicalArtwork
 import com.classical.clone.ui.components.ClassicalContextMenu
 import com.classical.clone.ui.components.ClassicalContextMenuDivider
@@ -121,6 +128,65 @@ import com.classical.clone.ui.components.ClassicalPressIconButton
 import com.classical.clone.ui.components.classicalRowPress
 import com.classical.clone.data.AppDesignStyle
 import com.classical.clone.ui.theme.LocalClassicalStyleTokens
+
+@Composable
+private fun ArtistHeroPortrait(
+    artistId: String,
+    artworkUri: String?,
+    modifier: Modifier = Modifier,
+) {
+    val ctx = LocalContext.current
+    Box(
+        modifier = modifier.background(
+            Brush.verticalGradient(
+                colors = listOf(Color(0xFF2E2E33), Color(0xFF232327), Color(0xFF1A1A1E)),
+            ),
+        ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_people_placeholder),
+            contentDescription = null,
+            tint = Color.White.copy(alpha = 0.22f),
+            modifier = Modifier.fillMaxSize(0.46f),
+        )
+        if (!artworkUri.isNullOrBlank()) {
+            var revealed by remember(artistId, artworkUri) { mutableStateOf(false) }
+            var fromMemoryCache by remember(artistId, artworkUri) { mutableStateOf(false) }
+            val imageAlpha by animateFloatAsState(
+                targetValue = if (revealed) 1f else 0f,
+                animationSpec = if (fromMemoryCache) snap() else tween(320, easing = FastOutSlowInEasing),
+                label = "artistHeroPortraitAlpha",
+            )
+            val imageScale by animateFloatAsState(
+                targetValue = if (revealed) 1f else 1.03f,
+                animationSpec = if (fromMemoryCache) snap() else tween(320, easing = FastOutSlowInEasing),
+                label = "artistHeroPortraitScale",
+            )
+            AsyncImage(
+                model = remember(artworkUri) {
+                    ImageRequest.Builder(ctx)
+                        .data(artworkUri)
+                        .crossfade(false)
+                        .build()
+                },
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                onSuccess = { state ->
+                    fromMemoryCache = state.result.dataSource == DataSource.MEMORY_CACHE
+                    revealed = true
+                },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        alpha = imageAlpha
+                        scaleX = imageScale
+                        scaleY = imageScale
+                    },
+            )
+        }
+    }
+}
 
 @Composable
 fun ComposerDetailScreen(
@@ -378,12 +444,11 @@ private fun AppleMusicArtistDetailScreen(
                 animationSpec = tween(durationMillis = AppleMusicTokens.MotionVideoFadeInMs),
                 label = "artistHeroVeilAlpha",
             )
-            // Permanent static portrait base underneath so TextureView scroll/pause/detach can NEVER expose a black void
-            ClassicalArtwork(
-                palette = composer.artwork,
+            // Permanent neutral grey artist placeholder + non-jarring portrait materialization underneath TextureView
+            ArtistHeroPortrait(
+                artistId = composer.id,
+                artworkUri = composer.artwork.uri,
                 modifier = Modifier.fillMaxSize(),
-                shape = RoundedCornerShape(0.dp),
-                monogramSizeSp = 84,
             )
             // MotionPosterVideo on top at alpha=1f (zero HWUI deadlock); top veil fades cleanly once frame 1 is live
             if (artistMotionUrl != null) {
@@ -394,13 +459,12 @@ private fun AppleMusicArtistDetailScreen(
                     modifier = Modifier.fillMaxSize(),
                 )
                 if (artistVeilAlpha > 0.005f) {
-                    ClassicalArtwork(
-                        palette = composer.artwork,
+                    ArtistHeroPortrait(
+                        artistId = composer.id,
+                        artworkUri = composer.artwork.uri,
                         modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer { alpha = artistVeilAlpha },
-                        shape = RoundedCornerShape(0.dp),
-                        monogramSizeSp = 84,
                     )
                 }
             }
@@ -1690,13 +1754,25 @@ private fun AppleMusicAlbumDetailScreen(
                         alpha = heroFade
                     },
             ) {
-                // Permanent static cover base underneath so TextureView scroll/pause can never expose a black void
+                val motionPreviewPalette = remember(effectiveAlbumArt, albumMotionPoster?.previewFrameUrl) {
+                    val preview = albumMotionPoster?.previewFrameUrl
+                    if (!preview.isNullOrBlank()) effectiveAlbumArt.copy(uri = preview) else effectiveAlbumArt
+                }
+                // Permanent static cover base + 3:4 previewFrame underneath so TextureView can never expose a black void or 1:1->3:4 jump
                 ClassicalArtwork(
                     palette = effectiveAlbumArt,
                     modifier = Modifier.fillMaxSize(),
                     shape = RoundedCornerShape(0.dp),
                     monogramSizeSp = 64,
                 )
+                if (motionPreviewPalette.uri != effectiveAlbumArt.uri) {
+                    ClassicalArtwork(
+                        palette = motionPreviewPalette,
+                        modifier = Modifier.fillMaxSize(),
+                        shape = RoundedCornerShape(0.dp),
+                        showMonogram = false,
+                    )
+                }
                 MotionPosterVideo(
                     videoUrl = albumMotionUrl!!,
                     isActive = heroFade > 0.12f,
@@ -1705,12 +1781,12 @@ private fun AppleMusicAlbumDetailScreen(
                 )
                 if (albumVeilAlpha > 0.005f) {
                     ClassicalArtwork(
-                        palette = effectiveAlbumArt,
+                        palette = motionPreviewPalette,
                         modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer { alpha = albumVeilAlpha },
                         shape = RoundedCornerShape(0.dp),
-                        monogramSizeSp = 64,
+                        showMonogram = false,
                     )
                 }
                 // 6-stop chroma-preserving ease-out scrim (smooth on light pastel covers like Lover)

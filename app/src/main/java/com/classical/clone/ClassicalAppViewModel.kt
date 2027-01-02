@@ -444,7 +444,7 @@ class ClassicalAppViewModel(application: Application) : AndroidViewModel(applica
                 secondary = Color(0xFF42424E),
                 accent = Color(0xFFFA2D48),
                 monogram = clean.take(2).uppercase(),
-                uri = artworkUri,
+                uri = null,
             ),
         )
         _uiState.update { it.copy(cachedArtists = it.cachedArtists + (syntheticId to comp)) }

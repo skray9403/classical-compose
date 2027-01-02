@@ -1,8 +1,13 @@
 package com.classical.clone.data.remote
 
+import android.content.Context
 import android.util.Log
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -46,6 +51,84 @@ object AppleMotionPosterClient {
     private const val UA = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
     private const val TOKEN_RETRY_MS = 30L * 60_000L
     private const val MAX_WIDTH = 1080
+    private const val DISK_CACHE_FILE = "motion_poster_cache_v2.json"
+    private const val DISK_CACHE_VERSION = 2
+    private const val MAX_DISK_ENTRIES = 250
+    private val diskScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val diskLock = Any()
+    @Volatile private var appCacheDir: File? = null
+    @Volatile private var diskLoaded: Boolean = false
+
+    fun init(context: Context) {
+        val dir = context.applicationContext.cacheDir
+        appCacheDir = dir
+        if (diskLoaded) return
+        diskLoaded = true
+        diskScope.launch {
+            loadDiskCache(dir)
+        }
+    }
+
+    private fun loadDiskCache(dir: File) {
+        synchronized(diskLock) {
+            runCatching {
+                val file = File(dir, DISK_CACHE_FILE)
+                if (!file.exists()) return
+                val root = JSONObject(file.readText())
+                if (root.optInt("v", 0) != DISK_CACHE_VERSION) return
+                val entries = root.optJSONObject("entries") ?: return
+                val keys = entries.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    val obj = entries.optJSONObject(k) ?: continue
+                    val res = MotionPosterResult(
+                        tallMp4Url = obj.optString("t", "").ifBlank { null },
+                        squareMp4Url = obj.optString("s", "").ifBlank { null },
+                        previewFrameUrl = obj.optString("p", "").ifBlank { null },
+                        canonicalArtworkUrl = obj.optString("c", "").ifBlank { null },
+                    )
+                    if (res.hasAny) cache.putIfAbsent(k, res)
+                }
+                Log.d(TAG, "Loaded ${cache.size} cached motion poster entries from disk")
+            }
+        }
+    }
+
+    private fun persistDiskCacheAsync() {
+        val dir = appCacheDir ?: return
+        diskScope.launch {
+            synchronized(diskLock) {
+                runCatching {
+                    val entries = JSONObject()
+                    var count = 0
+                    for ((k, v) in cache.entries) {
+                        if (!v.hasAny) continue
+                        if (count++ >= MAX_DISK_ENTRIES) break
+                        entries.put(
+                            k,
+                            JSONObject().apply {
+                                v.tallMp4Url?.let { put("t", it) }
+                                v.squareMp4Url?.let { put("s", it) }
+                                v.previewFrameUrl?.let { put("p", it) }
+                                v.canonicalArtworkUrl?.let { put("c", it) }
+                            },
+                        )
+                    }
+                    val root = JSONObject().apply {
+                        put("v", DISK_CACHE_VERSION)
+                        put("entries", entries)
+                    }
+                    val tmp = File(dir, "$DISK_CACHE_FILE.tmp")
+                    val dest = File(dir, DISK_CACHE_FILE)
+                    tmp.writeText(root.toString())
+                    if (!tmp.renameTo(dest)) {
+                        dest.writeText(root.toString())
+                        tmp.delete()
+                    }
+                }
+            }
+        }
+    }
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(6, TimeUnit.SECONDS)
@@ -132,6 +215,7 @@ object AppleMotionPosterClient {
         }.getOrNull() ?: MotionPosterResult()
 
         cache[key] = resolved
+        if (resolved.hasAny) persistDiskCacheAsync()
         resolved.takeIf { it.hasAny }
     }
 
@@ -622,10 +706,12 @@ object AppleMotionPosterClient {
                 .firstNotNullOfOrNull { k -> asset.optString(k, "").takeIf { it.isNotBlank() } }
         }
 
-        fun previewUrl(key: String): String? {
+        fun previewUrl(key: String, isTall: Boolean): String? {
             val raw = video.optJSONObject(key)?.optJSONObject("previewFrame")?.optString("url", "")
                 ?.takeIf { it.isNotBlank() } ?: return null
-            return raw.replace("{w}", "600").replace("{h}", "600").replace("{f}", "jpg")
+            val w = if (isTall) "750" else "600"
+            val h = if (isTall) "1000" else "600"
+            return raw.replace("{w}", w).replace("{h}", h).replace("{f}", "jpg")
         }
 
         val tallRaw = link("motionDetailTall") ?: link("motionTallVideo3x4")
@@ -633,10 +719,10 @@ object AppleMotionPosterClient {
         val tallMp4 = tallRaw?.let { flattenHlsToMp4(it) }
         val squareMp4 = squareRaw?.let { flattenHlsToMp4(it) }
         if (tallMp4 == null && squareMp4 == null) return null
-        val preview = previewUrl("motionDetailTall")
-            ?: previewUrl("motionTallVideo3x4")
-            ?: previewUrl("motionDetailSquare")
-            ?: previewUrl("motionSquareVideo1x1")
+        val preview = previewUrl("motionDetailTall", isTall = true)
+            ?: previewUrl("motionTallVideo3x4", isTall = true)
+            ?: previewUrl("motionDetailSquare", isTall = false)
+            ?: previewUrl("motionSquareVideo1x1", isTall = false)
         return MotionPosterResult(tallMp4Url = tallMp4, squareMp4Url = squareMp4, previewFrameUrl = preview, canonicalArtworkUrl = canonicalArtworkUrl ?: preview)
     }
 
