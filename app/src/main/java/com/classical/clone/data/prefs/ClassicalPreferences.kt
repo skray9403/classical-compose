@@ -11,7 +11,6 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.classical.clone.data.AppDesignStyle
 import com.classical.clone.data.AppFontStyle
 import com.classical.clone.data.AlbumPageStyle
-import com.classical.clone.data.DetailPageSurface
 import com.classical.clone.data.PlayerArtworkStyle
 import com.classical.clone.data.ScrollTopBarMode
 import com.classical.clone.data.ArtistPageStyle
@@ -33,7 +32,6 @@ data class ClassicalSettingsSnapshot(
     val fontStyle: AppFontStyle = AppFontStyle.FOLLOW_STYLE,
     val artistPageStyle: ArtistPageStyle = ArtistPageStyle.APPLE_MUSIC,
     val albumPageStyle: AlbumPageStyle = AlbumPageStyle.APPLE_MUSIC,
-    val detailPageSurface: DetailPageSurface = DetailPageSurface.MATCH_STYLE,
     val playerArtworkStyle: PlayerArtworkStyle = PlayerArtworkStyle.FULL_BLEED,
     val scrollTopBarMode: ScrollTopBarMode = ScrollTopBarMode.PINNED_CONTROLS,
     val crossfadeSeconds: Int = 0,
@@ -59,7 +57,6 @@ class ClassicalPreferences(private val context: Context) {
         val FONT_STYLE = stringPreferencesKey("font_style")
         val ARTIST_PAGE_STYLE = stringPreferencesKey("artist_page_style")
         val ALBUM_PAGE_STYLE = stringPreferencesKey("album_page_style")
-        val DETAIL_PAGE_SURFACE = stringPreferencesKey("detail_page_surface")
         val PLAYER_ARTWORK_STYLE = stringPreferencesKey("player_artwork_style")
         val PINNED_SCROLL_TOP_BAR = booleanPreferencesKey("pinned_scroll_top_bar")
         val SCROLL_TOP_BAR_MODE = stringPreferencesKey("scroll_top_bar_mode")
@@ -90,7 +87,6 @@ class ClassicalPreferences(private val context: Context) {
             fontStyle = AppFontStyle.entries.firstOrNull { it.name == prefs[Keys.FONT_STYLE] } ?: AppFontStyle.FOLLOW_STYLE,
             artistPageStyle = ArtistPageStyle.entries.firstOrNull { it.name == prefs[Keys.ARTIST_PAGE_STYLE] } ?: ArtistPageStyle.APPLE_MUSIC,
             albumPageStyle = AlbumPageStyle.entries.firstOrNull { it.name == prefs[Keys.ALBUM_PAGE_STYLE] } ?: AlbumPageStyle.APPLE_MUSIC,
-            detailPageSurface = DetailPageSurface.entries.firstOrNull { it.name == prefs[Keys.DETAIL_PAGE_SURFACE] } ?: DetailPageSurface.MATCH_STYLE,
             playerArtworkStyle = PlayerArtworkStyle.entries.firstOrNull { it.name == prefs[Keys.PLAYER_ARTWORK_STYLE] } ?: PlayerArtworkStyle.FULL_BLEED,
             scrollTopBarMode = ScrollTopBarMode.entries.firstOrNull { it.name == prefs[Keys.SCROLL_TOP_BAR_MODE] }
                 ?: if (prefs[Keys.PINNED_SCROLL_TOP_BAR] == false) ScrollTopBarMode.FLOATING_ONLY else ScrollTopBarMode.PINNED_CONTROLS,
@@ -141,10 +137,6 @@ class ClassicalPreferences(private val context: Context) {
 
     suspend fun setAlbumPageStyle(style: AlbumPageStyle) {
         context.classicalDataStore.edit { it[Keys.ALBUM_PAGE_STYLE] = style.name }
-    }
-
-    suspend fun setDetailPageSurface(surface: DetailPageSurface) {
-        context.classicalDataStore.edit { it[Keys.DETAIL_PAGE_SURFACE] = surface.name }
     }
 
     suspend fun setPlayerArtworkStyle(style: PlayerArtworkStyle) {

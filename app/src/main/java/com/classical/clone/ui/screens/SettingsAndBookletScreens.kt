@@ -52,7 +52,6 @@ import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.Album
-import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Icon
@@ -91,7 +90,6 @@ import com.classical.clone.ui.components.SettingsStyleRow
 import com.classical.clone.ui.components.SettingsStyleSectionHeader
 import com.classical.clone.ui.theme.LocalClassicalStyleTokens
 import com.classical.clone.data.AlbumPageStyle
-import com.classical.clone.data.DetailPageSurface
 import com.classical.clone.data.PlayerArtworkStyle
 import com.classical.clone.data.ScrollTopBarMode
 import com.classical.clone.data.ArtistPageStyle
@@ -119,7 +117,6 @@ fun SettingsScreen(
     onSetFontStyle: (AppFontStyle) -> Unit = {},
     onSetArtistPageStyle: (ArtistPageStyle) -> Unit = {},
     onSetAlbumPageStyle: (AlbumPageStyle) -> Unit = {},
-    onSetDetailPageSurface: (DetailPageSurface) -> Unit = {},
     onSetPlayerArtworkStyle: (PlayerArtworkStyle) -> Unit = {},
     onSetScrollTopBarMode: (ScrollTopBarMode) -> Unit = {},
     onSetCrossfadeSeconds: (Int) -> Unit = {},
@@ -151,7 +148,6 @@ fun SettingsScreen(
     var showFontDialog by remember { mutableStateOf(false) }
     var showArtistStyleDialog by remember { mutableStateOf(false) }
     var showAlbumStyleDialog by remember { mutableStateOf(false) }
-    var showDetailSurfaceDialog by remember { mutableStateOf(false) }
     var showTopBarModeDialog by remember { mutableStateOf(false) }
     var showCrossfadeDialog by remember { mutableStateOf(false) }
     var showCacheCapDialog by remember { mutableStateOf(false) }
@@ -295,7 +291,7 @@ fun SettingsScreen(
                         icon = Icons.Rounded.Palette,
                         subtitle = uiState.designStyle.label,
                         index = 0,
-                        count = 8,
+                        count = 7,
                         badgeGlyph = "◐",
                         badgeContainerDark = Color(0xFFF5BE7C),
                         badgeContentDark = Color(0xFF3E2400),
@@ -308,7 +304,7 @@ fun SettingsScreen(
                         icon = Icons.Rounded.AutoAwesome,
                         subtitle = if (uiState.animatedArtEnabled) "On" else "Off",
                         index = 1,
-                        count = 8,
+                        count = 7,
                         badgeGlyph = "✦",
                         badgeContainerDark = Color(0xFFF5A7D2),
                         badgeContentDark = Color(0xFF4A0D30),
@@ -324,7 +320,7 @@ fun SettingsScreen(
                         icon = Icons.Rounded.DarkMode,
                         subtitle = uiState.themeMode.label,
                         index = 2,
-                        count = 8,
+                        count = 7,
                         badgeGlyph = "☀",
                         badgeContainerDark = Color(0xFFFFD369),
                         badgeContentDark = Color(0xFF3D2B00),
@@ -337,7 +333,7 @@ fun SettingsScreen(
                         icon = Icons.Rounded.TextFields,
                         subtitle = uiState.fontStyle.label,
                         index = 3,
-                        count = 8,
+                        count = 7,
                         badgeGlyph = "Aa",
                         badgeContainerDark = Color(0xFFB7C9FF),
                         badgeContentDark = Color(0xFF112352),
@@ -350,7 +346,7 @@ fun SettingsScreen(
                         icon = Icons.Rounded.Person,
                         subtitle = uiState.artistPageStyle.label,
                         index = 4,
-                        count = 8,
+                        count = 7,
                         badgeGlyph = "◎",
                         badgeContainerDark = Color(0xFF90D5F5),
                         badgeContentDark = Color(0xFF002F47),
@@ -363,7 +359,7 @@ fun SettingsScreen(
                         icon = Icons.Rounded.Album,
                         subtitle = uiState.albumPageStyle.label,
                         index = 5,
-                        count = 8,
+                        count = 7,
                         badgeGlyph = "▣",
                         badgeContainerDark = Color(0xFFA7E3B8),
                         badgeContentDark = Color(0xFF06381A),
@@ -372,24 +368,11 @@ fun SettingsScreen(
                         onClick = { showAlbumStyleDialog = true },
                     )
                     SettingsStyleRow(
-                        title = "Detail Page Surface",
-                        icon = Icons.Rounded.Layers,
-                        subtitle = uiState.detailPageSurface.label,
-                        index = 6,
-                        count = 8,
-                        badgeGlyph = "◫",
-                        badgeContainerDark = Color(0xFF90D5F5),
-                        badgeContentDark = Color(0xFF002F47),
-                        badgeContainerLight = Color(0xFFD0EFFF),
-                        badgeContentLight = Color(0xFF002C42),
-                        onClick = { showDetailSurfaceDialog = true },
-                    )
-                    SettingsStyleRow(
                         title = "Player Artwork Style",
                         icon = Icons.Rounded.AspectRatio,
                         subtitle = uiState.playerArtworkStyle.label,
-                        index = 7,
-                        count = 8,
+                        index = 6,
+                        count = 7,
                         badgeGlyph = "▤",
                         badgeContainerDark = Color(0xFFF6B0B0),
                         badgeContentDark = Color(0xFF4F0E0E),
@@ -693,44 +676,6 @@ fun SettingsScreen(
             confirmButton = {
                 TextButton(onClick = { showDesignStyleDialog = false }) {
                     Text("Close", style = typo.headline, color = styleTokens.settingsAccentColor)
-                }
-            },
-        )
-    }
-
-    if (showDetailSurfaceDialog) {
-        AlertDialog(
-            onDismissRequest = { showDetailSurfaceDialog = false },
-            shape = RoundedCornerShape(styleTokens.sheetCornerRadius),
-            containerColor = styleTokens.dialogContainerColor,
-            title = { Text("Detail Page Surface", style = typo.headlineBold, color = colors.labelPrimary) },
-            text = {
-                Column {
-                    DetailPageSurface.entries.forEach { surface ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .classicalRowPress {
-                                    onSetDetailPageSurface(surface)
-                                    showDetailSurfaceDialog = false
-                                }
-                                .padding(vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(surface.label, style = typo.body, color = colors.labelPrimary)
-                                Text(surface.subtitle, style = typo.footnote, color = colors.labelSecondary)
-                            }
-                            if (uiState.detailPageSurface == surface) {
-                                Icon(Icons.Rounded.Check, contentDescription = null, tint = colors.systemBlue)
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showDetailSurfaceDialog = false }) {
-                    Text("Close", color = colors.systemBlue)
                 }
             },
         )

@@ -95,6 +95,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -134,6 +135,10 @@ import com.classical.clone.data.PlayerTabMode
 import com.classical.clone.data.RepeatMode
 import com.classical.clone.playback.PlaybackUiState
 import com.classical.clone.ui.components.ClassicalArtwork
+import com.classical.clone.ui.components.ClassicalContextMenu
+import com.classical.clone.ui.components.ClassicalContextMenuDivider
+import com.classical.clone.ui.components.ClassicalContextMenuItem
+import com.classical.clone.ui.components.ClassicalQuickAction
 import com.classical.clone.ui.components.ClassicalDivider
 import com.classical.clone.ui.components.ClassicalPressIconButton
 import com.classical.clone.ui.components.SweptLyricsPanel
@@ -401,6 +406,7 @@ fun ExpandedNowPlayingOverlay(
     onToggleDownload: (MovementTrack) -> Unit = {},
     onNavigateFromPlayer: (ClassicalRoute) -> Unit,
     onCanonicalArtworkResolved: (String, String) -> Unit = { _, _ -> },
+    overrideMiniContainerColor: Color? = null,
     modifier: Modifier = Modifier,
 ) {
     val track = playback.currentTrack ?: return
@@ -706,17 +712,20 @@ fun ExpandedNowPlayingOverlay(
                                 .graphicsLayer { alpha = heroPosterVeilAlpha },
                         )
                     }
-                    // Hardware-native bottom gradient scrim dissolving cleanly into extracted backdrop
+                    // 6-stop chroma-preserving ease-out scrim (eliminates muddy brown band on light pastel covers)
+                    val playerMidHue = lerp(vibrantTopColor, dominantBgColor, 0.55f)
                     Box(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .fillMaxWidth()
-                            .fillMaxHeight(0.52f)
+                            .fillMaxHeight(0.58f)
                             .background(
                                 Brush.verticalGradient(
                                     0.00f to Color.Transparent,
-                                    0.42f to dominantBgColor.copy(alpha = 0.52f),
-                                    0.78f to dominantBgColor.copy(alpha = 0.92f),
+                                    0.22f to playerMidHue.copy(alpha = 0.14f),
+                                    0.44f to playerMidHue.copy(alpha = 0.42f),
+                                    0.66f to dominantBgColor.copy(alpha = 0.74f),
+                                    0.86f to dominantBgColor.copy(alpha = 0.94f),
                                     1.00f to dominantBgColor,
                                 ),
                             ),
@@ -752,7 +761,7 @@ fun ExpandedNowPlayingOverlay(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer { alpha = miniVeilAlphaProvider() }
-                .background(overlayStyleTokens.miniPlayerContainerColor),
+                .background(overrideMiniContainerColor ?: overlayStyleTokens.miniPlayerContainerColor),
         )
         // Seamless Mini-Player top 64dp strip fading in as artwork lands at (16dp, 8dp, 48dp)
         Column(
@@ -2164,104 +2173,94 @@ private fun PlayerOverflowMenu(
 ) {
     val colors = LocalClassicalColors.current
     val typo = LocalClassicalTypography.current
-    val styleTokens = LocalClassicalStyleTokens.current
-    DropdownMenu(
+    val snapshot = track
+    val dlLabel = when {
+        isTrackDownloading -> "Downloading…"
+        isTrackDownloaded -> "Remove Download"
+        else -> "Download"
+    }
+    ClassicalContextMenu(
         expanded = expanded,
         onDismissRequest = onDismiss,
-        containerColor = colors.darkMenuSurface,
-        shape = RoundedCornerShape(styleTokens.sheetCornerRadius.coerceAtMost(20.dp)),
-        modifier = Modifier.widthIn(min = 230.dp),
+        forceDark = true,
+        quickActions = listOf(
+            ClassicalQuickAction(
+                contentDescription = if (isFavorite) "Undo Favorite" else "Favorite",
+                iconRes = if (isFavorite) R.drawable.ic_favorite_fill else R.drawable.ic_favorite_empty,
+                tint = if (isFavorite) colors.accentPink else Color.White,
+                onClick = { onDismiss(); onToggleFavorite() },
+            ),
+            ClassicalQuickAction(
+                contentDescription = "Add to playlist",
+                iconRes = R.drawable.ic_playlists_small,
+                onClick = { onDismiss(); onAddToPlaylist(snapshot) },
+            ),
+            ClassicalQuickAction(
+                contentDescription = dlLabel,
+                iconRes = if (isTrackDownloaded) R.drawable.ic_added_to_library else R.drawable.ic_add,
+                onClick = { onDismiss(); if (!isTrackDownloading) onToggleDownload(snapshot) },
+            ),
+            ClassicalQuickAction(
+                contentDescription = if (isRadioActive) "Stop Radio" else "Start Radio",
+                iconRes = R.drawable.ic_tab_search,
+                tint = if (isRadioActive) colors.accentPink else Color.White,
+                onClick = { onDismiss(); if (isRadioActive) onStopRadio() else onStartRadio(snapshot) },
+            ),
+        ),
     ) {
-        DropdownMenuItem(
-            text = { Text(stringResource(if (isFavorite) R.string.action_undo_favorite else R.string.action_favorite), style = typo.body, color = Color.White) },
-            trailingIcon = {
-                Icon(
-                    painter = painterResource(if (isFavorite) R.drawable.ic_favorite_fill else R.drawable.ic_favorite_empty),
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(20.dp),
-                )
-            },
+        ClassicalContextMenuItem(
+            label = stringResource(if (isFavorite) R.string.action_undo_favorite else R.string.action_favorite),
+            iconRes = if (isFavorite) R.drawable.ic_favorite_fill else R.drawable.ic_favorite_empty,
+            forceDark = true,
+            accentTint = if (isFavorite) colors.accentPink else null,
             onClick = { onDismiss(); onToggleFavorite() },
         )
-        HorizontalDivider(color = colors.darkMenuDivider, thickness = 1.dp)
-        val snapshot = track
-        DropdownMenuItem(
-            text = {
-                Text(
-                    if (isRadioActive) "Stop Radio" else "Start Radio",
-                    style = typo.body,
-                    color = if (isRadioActive) colors.accentPink else Color.White,
-                )
-            },
-            trailingIcon = {
-                Icon(
-                    painter = painterResource(R.drawable.ic_tab_search),
-                    contentDescription = null,
-                    tint = if (isRadioActive) colors.accentPink else Color.White,
-                    modifier = Modifier.size(20.dp),
-                )
-            },
+        ClassicalContextMenuItem(
+            label = dlLabel,
+            iconRes = if (isTrackDownloaded) R.drawable.ic_added_to_library else R.drawable.ic_add,
+            forceDark = true,
+            onClick = { onDismiss(); if (!isTrackDownloading) onToggleDownload(snapshot) },
+        )
+        ClassicalContextMenuDivider(forceDark = true)
+        ClassicalContextMenuItem(
+            label = "Add to playlist",
+            iconRes = R.drawable.ic_playlists_small,
+            forceDark = true,
+            onClick = { onDismiss(); onAddToPlaylist(snapshot) },
+        )
+        if (canSaveQueue) {
+            ClassicalContextMenuItem(
+                label = "Save queue as playlist",
+                iconRes = R.drawable.ic_add,
+                forceDark = true,
+                onClick = { onDismiss(); onRequestSaveQueue() },
+            )
+        }
+        ClassicalContextMenuItem(
+            label = if (isRadioActive) "Stop Radio" else "Start Radio",
+            iconRes = R.drawable.ic_tab_search,
+            forceDark = true,
+            accentTint = if (isRadioActive) colors.accentPink else null,
             onClick = {
                 onDismiss()
                 if (isRadioActive) onStopRadio() else onStartRadio(snapshot)
             },
         )
-        DropdownMenuItem(
-            text = { Text("Add to playlist", style = typo.body, color = Color.White) },
-            trailingIcon = {
-                Icon(
-                    painter = painterResource(R.drawable.ic_playlists_small),
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(20.dp),
-                )
-            },
-            onClick = { onDismiss(); onAddToPlaylist(snapshot) },
-        )
-        if (canSaveQueue) {
-            DropdownMenuItem(
-                text = { Text("Save queue as playlist", style = typo.body, color = Color.White) },
-                trailingIcon = {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_add),
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(20.dp),
-                    )
-                },
-                onClick = { onDismiss(); onRequestSaveQueue() },
-            )
-        }
-        DropdownMenuItem(
-            text = {
-                val dlLabel = when {
-                    isTrackDownloading -> "Downloading…"
-                    isTrackDownloaded -> "Remove Download"
-                    else -> "Download"
-                }
-                Text(dlLabel, style = typo.body, color = Color.White)
-            },
-            trailingIcon = {
-                Icon(
-                    painter = painterResource(if (isTrackDownloaded) R.drawable.ic_added_to_library else R.drawable.ic_add),
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(20.dp),
-                )
-            },
-            onClick = { onDismiss(); if (!isTrackDownloading) onToggleDownload(snapshot) },
-        )
+        ClassicalContextMenuDivider(forceDark = true)
         if (canOpenAlbum || snapshot.workTitle.isNotBlank()) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.action_go_to_album), style = typo.body, color = Color.White) },
-                trailingIcon = { Icon(painterResource(R.drawable.ic_albums_small), contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp)) },
+            ClassicalContextMenuItem(
+                label = stringResource(R.string.action_go_to_album),
+                iconRes = R.drawable.ic_albums_small,
+                forceDark = true,
+                isNav = true,
                 onClick = { onDismiss(); onOpenAlbum(snapshot) },
             )
         }
-        DropdownMenuItem(
-            text = { Text("Go to Artist", style = typo.body, color = Color.White) },
-            trailingIcon = { Icon(painterResource(R.drawable.ic_artists_small), contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp)) },
+        ClassicalContextMenuItem(
+            label = "Go to Artist",
+            iconRes = R.drawable.ic_artists_small,
+            forceDark = true,
+            isNav = true,
             onClick = { onDismiss(); onOpenArtist(snapshot) },
         )
     }

@@ -199,12 +199,6 @@ enum class AlbumPageStyle(val label: String, val subtitle: String) {
     CLASSICAL("Classical", "Editorial serif header & movement tracklist"),
 }
 
-enum class DetailPageSurface(val label: String, val subtitle: String) {
-    MATCH_STYLE("Match Visual Style", "Apple Music tints bottom bar; Classical & M3E transition to theme surface"),
-    FULL_PAGE_IMMERSIVE("Full-Page Immersive", "Album & artist colors fill the page with color-matched bottom bar"),
-    HERO_TO_SURFACE("Hero-to-Surface", "Colored hero transitions cleanly into the Light/Dark theme surface"),
-}
-
 enum class PlayerArtworkStyle(val label: String, val subtitle: String) {
     FULL_BLEED("Full-Bleed (Overflow)", "Edge-to-edge full-width artwork & motion poster"),
     SQUARE("Square Card", "Classic centered 1:1 rounded-square thumbnail"),

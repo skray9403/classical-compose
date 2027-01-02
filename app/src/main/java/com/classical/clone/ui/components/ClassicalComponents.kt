@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -265,16 +266,14 @@ fun ClassicalCollapsingTopBar(
                         modifier = Modifier.size(26.dp),
                     )
                 }
-                val menuStyleTokens = LocalClassicalStyleTokens.current
-                DropdownMenu(
+                ClassicalContextMenu(
                     expanded = showMoreMenu,
                     onDismissRequest = { showMoreMenu = false },
-                    shape = RoundedCornerShape(menuStyleTokens.cardCornerRadius.coerceAtMost(20.dp)),
-                    containerColor = menuStyleTokens.dialogContainerColor,
                 ) {
-                    DropdownMenuItem(
-                        text = { Text("Settings", style = typo.body, color = colors.labelPrimary) },
-                        trailingIcon = { ClassicalMenuIcon(R.drawable.ic_player_info) },
+                    ClassicalContextMenuItem(
+                        label = "Settings",
+                        iconRes = R.drawable.ic_player_info,
+                        isNav = true,
                         onClick = {
                             showMoreMenu = false
                             onOpenSettings()
@@ -559,39 +558,97 @@ fun EditorialNotesModalSheet(
     val colors = LocalClassicalColors.current
     val typo = LocalClassicalTypography.current
     val styleTokens = LocalClassicalStyleTokens.current
+    val sheetRadius = when (styleTokens.designStyle) {
+        AppDesignStyle.APPLE_MUSIC_CLASSICAL -> 20.dp
+        AppDesignStyle.APPLE_MUSIC -> 28.dp
+        AppDesignStyle.APPLE_MUSIC_M3_EXPRESSIVE -> 28.dp
+    }
+    val sheetBg = when (styleTokens.designStyle) {
+        AppDesignStyle.APPLE_MUSIC_CLASSICAL -> if (colors.isDark) Color(0xFF1C1C1E) else Color(0xFFFFFFFF)
+        AppDesignStyle.APPLE_MUSIC -> if (colors.isDark) Color(0xFF161618) else Color(0xFFF2F2F7)
+        AppDesignStyle.APPLE_MUSIC_M3_EXPRESSIVE -> MaterialTheme.colorScheme.surfaceContainerLow
+    }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(topStart = styleTokens.sheetCornerRadius, topEnd = styleTokens.sheetCornerRadius),
-        containerColor = styleTokens.dialogContainerColor,
+        shape = RoundedCornerShape(topStart = sheetRadius, topEnd = sheetRadius),
+        containerColor = sheetBg,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp)
+                .padding(horizontal = 16.dp)
                 .padding(bottom = 32.dp)
                 .verticalScroll(rememberScrollState()),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = data.title,
-                    style = typo.title2BoldSerif,
-                    color = colors.labelPrimary,
-                    modifier = Modifier.weight(1f),
-                )
-                TextButton(onClick = onDismiss) {
-                    Text("Done", style = typo.headline, color = colors.systemBlue)
+            when (styleTokens.designStyle) {
+                AppDesignStyle.APPLE_MUSIC_CLASSICAL -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(data.title, style = typo.title2BoldSerif, color = colors.labelPrimary, modifier = Modifier.weight(1f))
+                        TextButton(onClick = onDismiss) {
+                            Text("Done", style = typo.headline, color = colors.accentPink)
+                        }
+                    }
+                    HorizontalDivider(thickness = 0.5.dp, color = colors.divider, modifier = Modifier.padding(vertical = 10.dp))
+                    Text(data.body, style = typo.body, color = colors.labelPrimary, modifier = Modifier.padding(horizontal = 4.dp))
+                }
+                AppDesignStyle.APPLE_MUSIC -> {
+                    val cardBg = if (colors.isDark) Color(0xFF242428) else Color(0xFFFFFFFF)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(cardBg)
+                            .padding(16.dp),
+                    ) {
+                        Text(data.title, style = typo.title3, color = colors.labelPrimary)
+                        Spacer(Modifier.height(10.dp))
+                        Text(data.body, style = typo.body, color = colors.labelSecondary)
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(46.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFFFA2D48))
+                            .clickable(onClick = onDismiss),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("Done", style = typo.headlineBold, color = Color.White)
+                    }
+                }
+                AppDesignStyle.APPLE_MUSIC_M3_EXPRESSIVE -> {
+                    val m3Scheme = MaterialTheme.colorScheme
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(20.dp),
+                        colors = CardDefaults.cardColors(containerColor = m3Scheme.surfaceContainerHigh),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                    ) {
+                        Column(modifier = Modifier.padding(18.dp)) {
+                            Text(data.title, style = typo.title3, color = colors.labelPrimary)
+                            Spacer(Modifier.height(10.dp))
+                            Text(data.body, style = typo.body, color = colors.labelSecondary)
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(46.dp)
+                            .clip(CircleShape)
+                            .background(m3Scheme.primaryContainer)
+                            .clickable(onClick = onDismiss),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("Done", style = typo.headlineBold, color = m3Scheme.onPrimaryContainer)
+                    }
                 }
             }
-            Spacer(Modifier.height(12.dp))
-            Text(
-                text = data.body,
-                style = typo.body,
-                color = colors.labelPrimary,
-            )
         }
     }
 }
@@ -612,31 +669,69 @@ fun AudioTraitInfoSheet(
         AudioTrait.LISTENING_GUIDE -> "Read synchronized commentary about each part of this work as you listen."
     }
     val sheetStyleTokens = LocalClassicalStyleTokens.current
+    val sheetRadius = when (sheetStyleTokens.designStyle) {
+        AppDesignStyle.APPLE_MUSIC_CLASSICAL -> 20.dp
+        AppDesignStyle.APPLE_MUSIC -> 28.dp
+        AppDesignStyle.APPLE_MUSIC_M3_EXPRESSIVE -> 28.dp
+    }
+    val sheetBg = when (sheetStyleTokens.designStyle) {
+        AppDesignStyle.APPLE_MUSIC_CLASSICAL -> if (colors.isDark) Color(0xFF1C1C1E) else Color(0xFFFFFFFF)
+        AppDesignStyle.APPLE_MUSIC -> if (colors.isDark) Color(0xFF161618) else Color(0xFFF2F2F7)
+        AppDesignStyle.APPLE_MUSIC_M3_EXPRESSIVE -> MaterialTheme.colorScheme.surfaceContainerLow
+    }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(topStart = sheetStyleTokens.sheetCornerRadius, topEnd = sheetStyleTokens.sheetCornerRadius),
-        containerColor = sheetStyleTokens.dialogContainerColor,
+        shape = RoundedCornerShape(topStart = sheetRadius, topEnd = sheetRadius),
+        containerColor = sheetBg,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp)
+                .padding(horizontal = 16.dp)
                 .padding(bottom = 32.dp),
         ) {
-            Text(trait.label, style = typo.title2BoldSerif, color = colors.labelPrimary)
-            Spacer(Modifier.height(10.dp))
-            Text(description, style = typo.body, color = colors.labelSecondary)
-            Spacer(Modifier.height(16.dp))
+            val cardShape = when (sheetStyleTokens.designStyle) {
+                AppDesignStyle.APPLE_MUSIC_CLASSICAL -> RoundedCornerShape(0.dp)
+                AppDesignStyle.APPLE_MUSIC -> RoundedCornerShape(16.dp)
+                AppDesignStyle.APPLE_MUSIC_M3_EXPRESSIVE -> RoundedCornerShape(20.dp)
+            }
+            val cardBg = when (sheetStyleTokens.designStyle) {
+                AppDesignStyle.APPLE_MUSIC_CLASSICAL -> Color.Transparent
+                AppDesignStyle.APPLE_MUSIC -> if (colors.isDark) Color(0xFF242428) else Color(0xFFFFFFFF)
+                AppDesignStyle.APPLE_MUSIC_M3_EXPRESSIVE -> MaterialTheme.colorScheme.surfaceContainerHigh
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(cardShape)
+                    .background(cardBg)
+                    .padding(if (sheetStyleTokens.designStyle == AppDesignStyle.APPLE_MUSIC_CLASSICAL) 4.dp else 16.dp),
+            ) {
+                Text(trait.label, style = typo.title2BoldSerif, color = colors.labelPrimary)
+                Spacer(Modifier.height(10.dp))
+                Text(description, style = typo.body, color = colors.labelSecondary)
+            }
+            Spacer(Modifier.height(14.dp))
+            val ctaBg = when (sheetStyleTokens.designStyle) {
+                AppDesignStyle.APPLE_MUSIC_CLASSICAL -> colors.groupedFill
+                AppDesignStyle.APPLE_MUSIC -> Color(0xFFFA2D48)
+                AppDesignStyle.APPLE_MUSIC_M3_EXPRESSIVE -> MaterialTheme.colorScheme.primaryContainer
+            }
+            val ctaFg = when (sheetStyleTokens.designStyle) {
+                AppDesignStyle.APPLE_MUSIC_CLASSICAL -> colors.labelPrimary
+                AppDesignStyle.APPLE_MUSIC -> Color.White
+                AppDesignStyle.APPLE_MUSIC_M3_EXPRESSIVE -> MaterialTheme.colorScheme.onPrimaryContainer
+            }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(44.dp)
+                    .height(46.dp)
                     .clip(CircleShape)
-                    .background(colors.groupedFill)
+                    .background(ctaBg)
                     .clickable(onClick = onDismiss),
                 contentAlignment = Alignment.Center,
             ) {
-                Text("Done", style = typo.headline, color = colors.labelPrimary)
+                Text("Done", style = typo.headlineBold, color = ctaFg)
             }
         }
     }
@@ -978,6 +1073,225 @@ fun ClassicalStyleSwitch(
                     checkedThumbColor = Color.White,
                     checkedTrackColor = tokens.settingsAccentColor,
                 ),
+            )
+        }
+    }
+}
+
+
+/**
+ * Quick-action circle button for Material 3 Expressive context menus (Chrome Android reference).
+ */
+data class ClassicalQuickAction(
+    val contentDescription: String,
+    @DrawableRes val iconRes: Int,
+    val tint: Color? = null,
+    val onClick: () -> Unit,
+)
+
+/**
+ * Style-aware solid (zero-blur) Context Menu matching all 3 design systems:
+ * - Apple Music Classical: boxy 8dp corners, crisp hairline border, trailing icons, thick 6dp group bands
+ * - Apple Music: 22dp rounded solid popover, subtle 0.75dp border, leading icons, inset 1dp group dividers
+ * - Material 3 Expressive: 24dp surfaceContainerHigh card, optional top circular quick-action row, leading icons + trailing chevrons
+ */
+@Composable
+fun ClassicalContextMenu(
+    expanded: Boolean,
+    onDismissRequest: () -> Unit,
+    modifier: Modifier = Modifier,
+    forceDark: Boolean = false,
+    quickActions: List<ClassicalQuickAction> = emptyList(),
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val colors = LocalClassicalColors.current
+    val styleTokens = LocalClassicalStyleTokens.current
+    val dark = forceDark || colors.isDark
+    val m3Scheme = MaterialTheme.colorScheme
+    val shape = when (styleTokens.designStyle) {
+        AppDesignStyle.APPLE_MUSIC_CLASSICAL -> RoundedCornerShape(8.dp)
+        AppDesignStyle.APPLE_MUSIC -> RoundedCornerShape(22.dp)
+        AppDesignStyle.APPLE_MUSIC_M3_EXPRESSIVE -> RoundedCornerShape(24.dp)
+    }
+    val containerColor = when (styleTokens.designStyle) {
+        AppDesignStyle.APPLE_MUSIC_CLASSICAL -> if (dark) Color(0xFF1C1C1E) else Color(0xFFFFFFFF)
+        AppDesignStyle.APPLE_MUSIC -> if (dark) Color(0xFF232326) else Color(0xFFF8F8FA)
+        AppDesignStyle.APPLE_MUSIC_M3_EXPRESSIVE -> if (forceDark && !colors.isDark) Color(0xFF25262C) else m3Scheme.surfaceContainerHigh
+    }
+    val borderStroke = when (styleTokens.designStyle) {
+        AppDesignStyle.APPLE_MUSIC_CLASSICAL -> BorderStroke(0.5.dp, if (dark) Color(0xFF2E2E32) else Color(0xFFD8D8DE))
+        AppDesignStyle.APPLE_MUSIC -> BorderStroke(0.75.dp, if (dark) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.08f))
+        AppDesignStyle.APPLE_MUSIC_M3_EXPRESSIVE -> null
+    }
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismissRequest,
+        shape = shape,
+        containerColor = containerColor,
+        tonalElevation = 0.dp,
+        shadowElevation = 8.dp,
+        border = borderStroke,
+        modifier = modifier.widthIn(min = 236.dp),
+    ) {
+        if (styleTokens.designStyle == AppDesignStyle.APPLE_MUSIC_M3_EXPRESSIVE && quickActions.isNotEmpty()) {
+            val circleBg = if (forceDark && !colors.isDark) Color(0xFF343640) else m3Scheme.surfaceContainerHighest
+            val defaultTint = if (dark) Color(0xFFE4E7F2) else m3Scheme.onSurface
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                quickActions.forEach { action ->
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(CircleShape)
+                            .background(circleBg)
+                            .clickable(onClick = action.onClick),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painter = painterResource(action.iconRes),
+                            contentDescription = action.contentDescription,
+                            tint = action.tint ?: defaultTint,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+            }
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                thickness = 1.dp,
+                color = if (dark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.08f),
+            )
+        }
+        content()
+    }
+}
+
+@Composable
+fun ClassicalContextMenuItem(
+    label: String,
+    @DrawableRes iconRes: Int,
+    onClick: () -> Unit,
+    forceDark: Boolean = false,
+    accentTint: Color? = null,
+    isNav: Boolean = false,
+) {
+    val colors = LocalClassicalColors.current
+    val typo = LocalClassicalTypography.current
+    val styleTokens = LocalClassicalStyleTokens.current
+    val dark = forceDark || colors.isDark
+    val fg = accentTint ?: if (dark) Color.White else colors.labelPrimary
+    val iconSize = when (styleTokens.designStyle) {
+        AppDesignStyle.APPLE_MUSIC_CLASSICAL -> 20.dp
+        AppDesignStyle.APPLE_MUSIC -> 18.dp
+        AppDesignStyle.APPLE_MUSIC_M3_EXPRESSIVE -> 20.dp
+    }
+    val rowHeight = when (styleTokens.designStyle) {
+        AppDesignStyle.APPLE_MUSIC_M3_EXPRESSIVE -> 48.dp
+        else -> 46.dp
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(rowHeight)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        when (styleTokens.designStyle) {
+            AppDesignStyle.APPLE_MUSIC_CLASSICAL -> {
+                Text(
+                    text = label,
+                    style = typo.body,
+                    color = fg,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                )
+                Spacer(Modifier.width(12.dp))
+                Icon(
+                    painter = painterResource(iconRes),
+                    contentDescription = null,
+                    tint = fg,
+                    modifier = Modifier.size(iconSize),
+                )
+            }
+            AppDesignStyle.APPLE_MUSIC -> {
+                Icon(
+                    painter = painterResource(iconRes),
+                    contentDescription = null,
+                    tint = fg,
+                    modifier = Modifier.size(iconSize),
+                )
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    text = label,
+                    style = typo.body,
+                    color = fg,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                )
+            }
+            AppDesignStyle.APPLE_MUSIC_M3_EXPRESSIVE -> {
+                Icon(
+                    painter = painterResource(iconRes),
+                    contentDescription = null,
+                    tint = fg,
+                    modifier = Modifier.size(iconSize),
+                )
+                Spacer(Modifier.width(14.dp))
+                Text(
+                    text = label,
+                    style = typo.body,
+                    color = fg,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                )
+                if (isNav) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_chevron_right),
+                        contentDescription = null,
+                        tint = fg.copy(alpha = 0.55f),
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ClassicalContextMenuDivider(
+    forceDark: Boolean = false,
+) {
+    val colors = LocalClassicalColors.current
+    val styleTokens = LocalClassicalStyleTokens.current
+    val dark = forceDark || colors.isDark
+    when (styleTokens.designStyle) {
+        AppDesignStyle.APPLE_MUSIC_CLASSICAL -> {
+            // Thick 6dp tonal separator band (Apple Music Classical reference)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .background(if (dark) Color(0xFF2C2C2E) else Color(0xFFEFEFF4)),
+            )
+        }
+        AppDesignStyle.APPLE_MUSIC -> {
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+                thickness = 1.dp,
+                color = if (dark) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.09f),
+            )
+        }
+        AppDesignStyle.APPLE_MUSIC_M3_EXPRESSIVE -> {
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                thickness = 1.dp,
+                color = if (dark) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.08f),
             )
         }
     }

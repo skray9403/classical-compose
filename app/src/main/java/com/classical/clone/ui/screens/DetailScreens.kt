@@ -100,11 +100,13 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import com.classical.clone.ui.theme.isFullPageDetailSurface
 import com.classical.clone.data.remote.AppleMotionPosterClient
 import com.classical.clone.ui.components.ClassicalArtwork
+import com.classical.clone.ui.components.ClassicalContextMenu
+import com.classical.clone.ui.components.ClassicalContextMenuDivider
+import com.classical.clone.ui.components.ClassicalContextMenuItem
+import com.classical.clone.ui.components.ClassicalQuickAction
 import com.classical.clone.ui.components.MotionPosterVideo
 import com.classical.clone.ui.components.ClassicalDivider
 import com.classical.clone.ui.components.ClassicalMenuIcon
@@ -138,7 +140,6 @@ fun ComposerDetailScreen(
     onShowEditorial: (String, String) -> Unit,
     onMessage: (String) -> Unit = {},
     onDetailChromeColorChange: (Color?) -> Unit = {},
-    onDetailLightStatusBarChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     if (uiState.artistPageStyle == ArtistPageStyle.APPLE_MUSIC) {
@@ -159,13 +160,11 @@ fun ComposerDetailScreen(
             onShowEditorial = onShowEditorial,
             onMessage = onMessage,
             onDetailChromeColorChange = onDetailChromeColorChange,
-            onDetailLightStatusBarChange = onDetailLightStatusBarChange,
             modifier = modifier,
         )
     } else {
         LaunchedEffect(Unit) {
             onDetailChromeColorChange(null)
-            onDetailLightStatusBarChange(false)
         }
         ClassicalArtistDetailScreen(
             composer = composer,
@@ -205,17 +204,15 @@ private fun AppleMusicArtistDetailScreen(
     onShowEditorial: (String, String) -> Unit,
     onMessage: (String) -> Unit,
     onDetailChromeColorChange: (Color?) -> Unit = {},
-    onDetailLightStatusBarChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalClassicalColors.current
     val typo = LocalClassicalTypography.current
     val detailStyleTokens = LocalClassicalStyleTokens.current
-    val useImmersiveFullPage = isFullPageDetailSurface(uiState.detailPageSurface, detailStyleTokens.designStyle)
-    val bodyIsLight = !useImmersiveFullPage && !colors.isDark
-    val bodyCanvas = if (bodyIsLight) detailStyleTokens.pageCanvas else AppleMusicTokens.PageCanvasDark
-    val bodyPrimaryText = if (bodyIsLight) colors.labelPrimary else Color.White
-    val bodySecondaryText = if (bodyIsLight) colors.labelSecondary else Color.White.copy(alpha = 0.65f)
+    val bodyIsLight = false
+    val bodyCanvas = AppleMusicTokens.PageCanvasDark
+    val bodyPrimaryText = Color.White
+    val bodySecondaryText = Color.White.copy(alpha = 0.65f)
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
 
@@ -251,7 +248,7 @@ private fun AppleMusicArtistDetailScreen(
     }
     val artistHeroPalette = rememberExtractedBackdropPalette(composer.artwork)
     val artistWarmTint = artistHeroPalette.dominantDeep
-    val artistChromeTint = if (!bodyIsLight) lerp(artistWarmTint, AppleMusicTokens.PageCanvasDark, 0.50f) else null
+    val artistChromeTint = lerp(artistWarmTint, AppleMusicTokens.PageCanvasDark, 0.58f)
     LaunchedEffect(artistChromeTint) {
         onDetailChromeColorChange(artistChromeTint)
     }
@@ -373,7 +370,6 @@ private fun AppleMusicArtistDetailScreen(
                 .height(heroBaseHeightDp + extraStretchDp)
                 .graphicsLayer {
                     translationY = -scrollPx * 0.28f
-                    alpha = (1f - collapseProgress * 0.92f).coerceIn(0.08f, 1f)
                 },
         ) {
             var artistVideoReady by remember(artistMotionUrl) { mutableStateOf(false) }
@@ -678,20 +674,24 @@ private fun AppleMusicArtistDetailScreen(
                             ClassicalPressIconButton(onClick = { showTrackMenu = true }, modifier = Modifier.size(44.dp)) {
                                 Icon(painterResource(R.drawable.ic_more), contentDescription = "Options", tint = colors.labelSecondary)
                             }
-                            DropdownMenu(
+                            val isFav = uiState.favoriteTrackIds.contains(track.id)
+                            ClassicalContextMenu(
                                 expanded = showTrackMenu,
                                 onDismissRequest = { showTrackMenu = false },
-                                containerColor = colors.surfaceElevated,
+                                forceDark = true,
                             ) {
-                                val isFav = uiState.favoriteTrackIds.contains(track.id)
-                                DropdownMenuItem(
-                                    text = { Text(if (isFav) "Undo Favorite" else "Favorite", style = typo.body, color = colors.labelPrimary) },
-                                    trailingIcon = { ClassicalMenuIcon(if (isFav) R.drawable.ic_favorite_fill else R.drawable.ic_favorite_empty, tint = if (isFav) colors.accentPink else colors.labelPrimary) },
+                                ClassicalContextMenuItem(
+                                    label = if (isFav) "Undo Favorite" else "Favorite",
+                                    iconRes = if (isFav) R.drawable.ic_favorite_fill else R.drawable.ic_favorite_empty,
+                                    forceDark = true,
+                                    accentTint = if (isFav) colors.accentPink else null,
                                     onClick = { showTrackMenu = false; onToggleFavoriteTrack(track.id) },
                                 )
-                                DropdownMenuItem(
-                                    text = { Text("Play Next", style = typo.body, color = colors.labelPrimary) },
-                                    trailingIcon = { ClassicalMenuIcon(R.drawable.ic_play_next) },
+                                ClassicalContextMenuDivider(forceDark = true)
+                                ClassicalContextMenuItem(
+                                    label = "Play Next",
+                                    iconRes = R.drawable.ic_play_next,
+                                    forceDark = true,
                                     onClick = { showTrackMenu = false; onPlayNext(track); onMessage("Playing next") },
                                 )
                             }
@@ -759,10 +759,7 @@ private fun AppleMusicArtistDetailScreen(
         // Collapsed: [ ← ]  [ (i) ] [ ▶ ] [ (☆) ]  [ Share ] [ ⋮ ] over solid black fade
         val effectivePinnedAlpha = if (uiState.scrollTopBarMode == ScrollTopBarMode.PINNED_CONTROLS) pinnedControlsAlpha else 0f
         val shareButtonAlpha = (1f - effectivePinnedAlpha * 1.4f).coerceIn(0f, 1f)
-        val artistTopBarLightBg = bodyIsLight && collapseProgress >= 0.72f && uiState.scrollTopBarMode != ScrollTopBarMode.FLOATING_ONLY
-        LaunchedEffect(artistTopBarLightBg) {
-            onDetailLightStatusBarChange(artistTopBarLightBg)
-        }
+
         val artistTopBarBgColor = when (uiState.scrollTopBarMode) {
             ScrollTopBarMode.FLOATING_ONLY -> Color.Transparent
             ScrollTopBarMode.SOLID_BAR -> if (collapseProgress >= 0.72f) bodyCanvas else Color.Transparent
@@ -1450,7 +1447,6 @@ fun RecordingDetailScreen(
     onSetScrollTopBarMode: (ScrollTopBarMode) -> Unit = {},
     onMessage: (String) -> Unit,
     onDetailChromeColorChange: (Color?) -> Unit = {},
-    onDetailLightStatusBarChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     if (uiState.albumPageStyle == AlbumPageStyle.APPLE_MUSIC) {
@@ -1473,13 +1469,11 @@ fun RecordingDetailScreen(
             onSetScrollTopBarMode = onSetScrollTopBarMode,
             onMessage = onMessage,
             onDetailChromeColorChange = onDetailChromeColorChange,
-            onDetailLightStatusBarChange = onDetailLightStatusBarChange,
             modifier = modifier,
         )
     } else {
         LaunchedEffect(Unit) {
             onDetailChromeColorChange(null)
-            onDetailLightStatusBarChange(false)
         }
         ClassicalAlbumDetailScreen(
             recording = recording,
@@ -1559,18 +1553,16 @@ private fun AppleMusicAlbumDetailScreen(
     onSetScrollTopBarMode: (ScrollTopBarMode) -> Unit,
     onMessage: (String) -> Unit,
     onDetailChromeColorChange: (Color?) -> Unit = {},
-    onDetailLightStatusBarChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalClassicalColors.current
     val typo = LocalClassicalTypography.current
     val albumPageStyleTokens = LocalClassicalStyleTokens.current
-    val useImmersiveFullPage = isFullPageDetailSurface(uiState.detailPageSurface, albumPageStyleTokens.designStyle)
-    val bodyIsLight = !useImmersiveFullPage && !colors.isDark
-    val bodyPrimaryText = if (bodyIsLight) colors.labelPrimary else Color.White
-    val bodySecondaryText = if (bodyIsLight) colors.labelSecondary else Color.White.copy(alpha = 0.58f)
-    val bodyNumberText = if (bodyIsLight) colors.labelSecondary else Color.White.copy(alpha = 0.50f)
-    val bodyDividerColor = if (bodyIsLight) colors.divider.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.12f)
+    val bodyIsLight = false
+    val bodyPrimaryText = Color.White
+    val bodySecondaryText = Color.White.copy(alpha = 0.58f)
+    val bodyNumberText = Color.White.copy(alpha = 0.50f)
+    val bodyDividerColor = Color.White.copy(alpha = 0.12f)
     val inLibrary = uiState.libraryRecordingIds.contains(recording.id)
     var showTopMore by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
@@ -1608,7 +1600,7 @@ private fun AppleMusicAlbumDetailScreen(
         if (!canonical.isNullOrBlank()) recording.artwork.copy(uri = canonical) else recording.artwork
     }
     val extracted = rememberExtractedBackdropPalette(effectiveAlbumArt)
-    val albumChromeTint = if (!bodyIsLight) lerp(extracted.scrimBottom, Color.Black, 0.28f) else null
+    val albumChromeTint = lerp(extracted.scrimBottom, Color.Black, 0.24f)
     LaunchedEffect(albumChromeTint) {
         onDetailChromeColorChange(albumChromeTint)
     }
@@ -1631,14 +1623,7 @@ private fun AppleMusicAlbumDetailScreen(
         }
     }
     val shareAlpha = if (pinnedControlsAlpha > 0.5f) 0f else 1f
-    val albumTopBarLightBg = bodyIsLight && when (uiState.scrollTopBarMode) {
-        ScrollTopBarMode.FLOATING_ONLY -> false
-        ScrollTopBarMode.SOLID_BAR -> isPastCover
-        ScrollTopBarMode.PINNED_CONTROLS -> isPastActions
-    }
-    LaunchedEffect(albumTopBarLightBg) {
-        onDetailLightStatusBarChange(albumTopBarLightBg)
-    }
+
     val albumScrolledBarColor = if (bodyIsLight) albumPageStyleTokens.pageCanvas else extracted.scrimBottom
     val albumTopBarBgColor = when (uiState.scrollTopBarMode) {
         ScrollTopBarMode.FLOATING_ONLY -> Color.Transparent
@@ -1728,16 +1713,19 @@ private fun AppleMusicAlbumDetailScreen(
                         monogramSizeSp = 64,
                     )
                 }
-                // Seamless bottom dissolve right behind title, metadata & Shuffle/Play/+ row
+                // 6-stop chroma-preserving ease-out scrim (smooth on light pastel covers like Lover)
+                val albumMidHue = lerp(extracted.vibrantTop, extracted.scrimBottom, 0.56f)
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(
                             Brush.verticalGradient(
-                                0.00f to Color.Black.copy(alpha = 0.22f),
-                                0.48f to Color.Transparent,
-                                0.74f to extracted.scrimBottom.copy(alpha = 0.78f),
-                                0.90f to extracted.scrimBottom.copy(alpha = 0.98f),
+                                0.00f to Color.Black.copy(alpha = 0.18f),
+                                0.30f to Color.Transparent,
+                                0.46f to albumMidHue.copy(alpha = 0.18f),
+                                0.62f to albumMidHue.copy(alpha = 0.48f),
+                                0.78f to extracted.scrimBottom.copy(alpha = 0.80f),
+                                0.92f to extracted.scrimBottom.copy(alpha = 0.96f),
                                 1.00f to extracted.scrimBottom,
                             ),
                         ),
@@ -2131,20 +2119,24 @@ private fun AppleMusicAlbumDetailScreen(
                                 modifier = Modifier.size(18.dp),
                             )
                         }
-                        DropdownMenu(
+                        val isFav = uiState.favoriteTrackIds.contains(track.id)
+                        ClassicalContextMenu(
                             expanded = showTrackMenu,
                             onDismissRequest = { showTrackMenu = false },
-                            containerColor = colors.surfaceElevated,
+                            forceDark = true,
                         ) {
-                            val isFav = uiState.favoriteTrackIds.contains(track.id)
-                            DropdownMenuItem(
-                                text = { Text(if (isFav) "Undo Favorite" else "Favorite", style = typo.body, color = colors.labelPrimary) },
-                                trailingIcon = { ClassicalMenuIcon(if (isFav) R.drawable.ic_favorite_fill else R.drawable.ic_favorite_empty, tint = if (isFav) colors.accentPink else colors.labelPrimary) },
+                            ClassicalContextMenuItem(
+                                label = if (isFav) "Undo Favorite" else "Favorite",
+                                iconRes = if (isFav) R.drawable.ic_favorite_fill else R.drawable.ic_favorite_empty,
+                                forceDark = true,
+                                accentTint = if (isFav) colors.accentPink else null,
                                 onClick = { showTrackMenu = false; onToggleFavoriteTrack(track.id) },
                             )
-                            DropdownMenuItem(
-                                text = { Text("Play Next", style = typo.body, color = colors.labelPrimary) },
-                                trailingIcon = { ClassicalMenuIcon(R.drawable.ic_play_next) },
+                            ClassicalContextMenuDivider(forceDark = true)
+                            ClassicalContextMenuItem(
+                                label = "Play Next",
+                                iconRes = R.drawable.ic_play_next,
+                                forceDark = true,
                                 onClick = { showTrackMenu = false; onPlayNext(track); onMessage("Playing next") },
                             )
                         }

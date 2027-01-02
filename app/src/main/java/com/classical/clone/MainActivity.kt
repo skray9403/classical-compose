@@ -58,7 +58,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -196,15 +195,13 @@ private fun ClassicalCloneRoot(
         val density = LocalDensity.current
         val route = uiState.currentRoute
         var activeDetailChromeColor by remember { mutableStateOf<Color?>(null) }
-        var activeDetailLightStatusBar by remember { mutableStateOf(false) }
         LaunchedEffect(route) {
             if (route !is ClassicalRoute.ComposerDetail && route !is ClassicalRoute.RecordingDetail) {
                 activeDetailChromeColor = null
-                activeDetailLightStatusBar = false
             }
         }
         val isDarkOverlayScreen = uiState.isPlayerExpanded ||
-            ((route is ClassicalRoute.ComposerDetail || route is ClassicalRoute.RecordingDetail) && !activeDetailLightStatusBar)
+            activeDetailChromeColor != null
         LaunchedEffect(styleTokens.isLightCanvas, isDarkOverlayScreen, uiState.isPlayerExpanded, activeDetailChromeColor) {
             if (!view.isInEditMode) {
                 val window = (view.context as? android.app.Activity)?.window
@@ -330,7 +327,6 @@ private fun ClassicalCloneRoot(
                             onShowEditorial = vm::showEditorialSheet,
                             onMessage = vm::showMessage,
                             onDetailChromeColorChange = { activeDetailChromeColor = it },
-                            onDetailLightStatusBarChange = { activeDetailLightStatusBar = it },
                         )
                     }
                 }
@@ -369,7 +365,6 @@ private fun ClassicalCloneRoot(
                             onNavigate = vm::navigate,
                             onMessage = vm::showMessage,
                             onDetailChromeColorChange = { activeDetailChromeColor = it },
-                            onDetailLightStatusBarChange = { activeDetailLightStatusBar = it },
                         )
                     }
                 }
@@ -450,7 +445,6 @@ private fun ClassicalCloneRoot(
                         onSetFontStyle = vm::setFontStyle,
                         onSetArtistPageStyle = vm::setArtistPageStyle,
                         onSetAlbumPageStyle = vm::setAlbumPageStyle,
-                        onSetDetailPageSurface = vm::setDetailPageSurface,
                         onSetPlayerArtworkStyle = vm::setPlayerArtworkStyle,
                         onSetScrollTopBarMode = vm::setScrollTopBarMode,
                         onSetCrossfadeSeconds = vm::setCrossfadeSeconds,
@@ -526,7 +520,7 @@ private fun ClassicalCloneRoot(
                         onTogglePlay = vm.playbackController::togglePlayPause,
                         onNext = vm.playbackController::skipNext,
                         onPrev = vm.playbackController::skipPrevious,
-                        overrideContainerColor = activeDetailChromeColor?.let { lerp(it, Color.White, 0.08f) },
+                        overrideContainerColor = activeDetailChromeColor,
                         overrideOnDark = activeDetailChromeColor != null,
                         onDragUpDelta = { delta ->
                             isDraggingSheet = true
@@ -705,6 +699,7 @@ private fun ClassicalCloneRoot(
                         vm.navigate(dest)
                     },
                     onCanonicalArtworkResolved = vm.playbackController::updateTrackArtwork,
+                    overrideMiniContainerColor = activeDetailChromeColor,
                     modifier = Modifier.graphicsLayer {
                         translationY = sheetOffsetY.value
                         val ef = expandFractionProvider()

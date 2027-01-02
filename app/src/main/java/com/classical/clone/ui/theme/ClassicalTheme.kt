@@ -30,7 +30,6 @@ import com.classical.clone.R
 import androidx.compose.runtime.remember
 import com.classical.clone.data.AppDesignStyle
 import com.classical.clone.data.AppFontStyle
-import com.classical.clone.data.DetailPageSurface
 import com.classical.clone.data.ThemeMode
 
 /**
@@ -377,15 +376,6 @@ data class ClassicalStyleTokens(
     val bottomBarHeight: Dp,
 )
 
-fun isFullPageDetailSurface(
-    detailPageSurface: DetailPageSurface,
-    designStyle: AppDesignStyle,
-): Boolean = when (detailPageSurface) {
-    DetailPageSurface.MATCH_STYLE -> designStyle == AppDesignStyle.APPLE_MUSIC
-    DetailPageSurface.FULL_PAGE_IMMERSIVE -> true
-    DetailPageSurface.HERO_TO_SURFACE -> false
-}
-
 private val M3ExpressiveCrimsonDarkFallback = darkColorScheme(
     primary = Color(0xFFFFB2B9),
     onPrimary = Color(0xFF670016),
@@ -454,7 +444,7 @@ private fun resolveStyleTokens(
         cardCornerRadius = 14.dp,
         artworkCornerRadius = 12.dp,
         useGlassCard = false,
-        miniPlayerContainerColor = palette.miniPlayerBackground,
+        miniPlayerContainerColor = palette.navBarBackground,
         miniPlayerBorderColor = palette.divider.copy(alpha = 0.35f),
         miniPlayerCornerRadius = 14.dp,
         navBarContainerColor = palette.navBarBackground,
@@ -512,7 +502,7 @@ private fun resolveStyleTokens(
             cardCornerRadius = 18.dp,
             artworkCornerRadius = 14.dp,
             useGlassCard = true,
-            miniPlayerContainerColor = if (isDark) Color(0xFF222226) else Color(0xFFFFFFFF),
+            miniPlayerContainerColor = if (isDark) Color(0xFF161618) else Color(0xFFF2F2F7),
             miniPlayerBorderColor = if (isDark) Color.White.copy(alpha = 0.11f) else Color.Black.copy(alpha = 0.08f),
             miniPlayerCornerRadius = 16.dp,
             navBarContainerColor = if (isDark) Color(0xFF161618) else Color(0xFFF2F2F7),
@@ -569,10 +559,10 @@ private fun resolveStyleTokens(
         cardCornerRadius = 24.dp,
         artworkCornerRadius = 16.dp,
         useGlassCard = false,
-        miniPlayerContainerColor = m3Scheme.surfaceContainerHigh,
+        miniPlayerContainerColor = m3Scheme.surfaceContainer,
         miniPlayerBorderColor = Color.Transparent,
         miniPlayerCornerRadius = 18.dp,
-        navBarContainerColor = m3Scheme.surfaceContainerLow,
+        navBarContainerColor = m3Scheme.surfaceContainer,
         navBarDividerColor = Color.Transparent,
         navBarShowIndicatorPill = true,
         navBarIndicatorColor = m3Scheme.secondaryContainer,
