@@ -145,6 +145,7 @@ import com.classical.clone.ui.components.SweptLyricsPanel
 import com.classical.clone.data.remote.AppleMotionPosterClient
 import com.classical.clone.data.remote.MotionPosterResult
 import com.classical.clone.ui.components.MotionPosterVideo
+import com.classical.clone.ui.components.FluidArtworkBackground
 import com.classical.clone.ui.components.rememberExtractedBackdropPalette
 import com.classical.clone.ui.components.formatTimecode
 import com.classical.clone.ui.theme.AppleMusicTokens
@@ -428,9 +429,13 @@ fun ExpandedNowPlayingOverlay(
         )
     }
 
-    // Exact DEX artwork_scale_animation (Lsu2;->b): State<Float> read ONLY in GPU graphicsLayer (0 recompositions)
+    val overlayStyleTokens = LocalClassicalStyleTokens.current
+    val isClassicalStyle = overlayStyleTokens.designStyle == AppDesignStyle.APPLE_MUSIC_CLASSICAL
+
+    // Empirically calibrated artwork pause->play scale (1000151293.mp4: ~0.73-0.78x paused -> 1.0x playing in Classical)
+    val pausedArtScale = if (isClassicalStyle) 0.78f else 0.88f
     val artworkScaleState = animateFloatAsState(
-        targetValue = if (playback.isPlaying) 1.0f else 0.94f,
+        targetValue = if (playback.isPlaying) 1.0f else pausedArtScale,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioNoBouncy,
             stiffness = Spring.StiffnessMediumLow,
@@ -561,6 +566,11 @@ fun ExpandedNowPlayingOverlay(
             animationSpec = tween(durationMillis = 550),
             label = "scrimBottomColor",
         )
+        val fullBleedScrimColor by animateColorAsState(
+            targetValue = extractedPalette.fullBleedScrim,
+            animationSpec = tween(durationMillis = 550),
+            label = "fullBleedScrimColor",
+        )
 
         // Exact Apple Music presentation: full-bleed top hero ONLY when a live motion poster exists;
         // tracks without a motion poster stay in the crisp 1:1 rounded-square artwork card so there is
@@ -586,87 +596,36 @@ fun ExpandedNowPlayingOverlay(
             label = "heroPosterVeilAlpha",
         )
 
-        val infiniteTransition = rememberInfiniteTransition(label = "ambientBackdrop")
-        val meshPhaseState = infiniteTransition.animateFloat(
-            initialValue = 0f,
-            targetValue = (Math.PI * 2.0).toFloat(),
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 24000, easing = LinearEasing),
-                repeatMode = AnimRepeatMode.Restart,
-            ),
-            label = "meshPhase",
-        )
-        val meshIntensityState = animateFloatAsState(
-            targetValue = if (tabMode == PlayerTabMode.INFO || tabMode == PlayerTabMode.QUEUE) 0.48f else 0.32f,
-            animationSpec = tween(durationMillis = 600),
-            label = "meshIntensity",
-        )
-        val meshScrimAlphaState = animateFloatAsState(
-            targetValue = if (tabMode == PlayerTabMode.INFO || tabMode == PlayerTabMode.QUEUE) 0.28f else 0.10f,
-            animationSpec = tween(durationMillis = 400),
-            label = "meshScrimAlpha",
-        )
-
-        // Apple Music extracted 3-lobe drifting ambient color-mesh backdrop (cached brushes, 0 per-frame allocations)
+        // Empirically-calibrated AGSL RuntimeShader (API 33+) / 4-lobe Canvas fallback fluid background
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .clipToBounds()
-                .background(
-                    Brush.verticalGradient(
-                        0.0f to vibrantTopColor,
-                        0.48f to dominantBgColor,
-                        1.0f to scrimBottomColor,
-                    ),
-                )
-                .drawWithCache {
-                    val w = size.width
-                    val h = size.height
-                    val r1 = maxOf(w, h) * 0.72f
-                    val r2 = maxOf(w, h) * 0.68f
-                    val r3 = maxOf(w, h) * 0.58f
-                    val b1 = Brush.radialGradient(
-                        colors = listOf(vibrantTopColor, Color.Transparent),
-                        center = Offset.Zero,
-                        radius = r1,
-                    )
-                    val b2 = Brush.radialGradient(
-                        colors = listOf(secondaryGlowColor, Color.Transparent),
-                        center = Offset.Zero,
-                        radius = r2,
-                    )
-                    val b3 = Brush.radialGradient(
-                        colors = listOf(dominantBgColor, Color.Transparent),
-                        center = Offset.Zero,
-                        radius = r3,
-                    )
-                    onDrawBehind {
-                        if (animatedArtEnabled) {
-                            val phase = meshPhaseState.value
-                            val intensity = meshIntensityState.value
-                            translate(
-                                left = w * (0.28f + 0.24f * cos(phase)),
-                                top = h * (0.24f + 0.16f * sin(phase)),
-                            ) {
-                                drawCircle(brush = b1, radius = r1, center = Offset.Zero, alpha = intensity)
-                            }
-                            translate(
-                                left = w * (0.76f + 0.20f * sin(phase + 2.1f)),
-                                top = h * (0.62f + 0.20f * cos(phase + 1.3f)),
-                            ) {
-                                drawCircle(brush = b2, radius = r2, center = Offset.Zero, alpha = intensity * 0.92f)
-                            }
-                            translate(
-                                left = w * (0.35f + 0.28f * cos(phase * 0.5f + 4.0f)),
-                                top = h * (0.86f + 0.10f * sin(phase + 3.2f)),
-                            ) {
-                                drawCircle(brush = b3, radius = r3, center = Offset.Zero, alpha = intensity * 0.85f)
-                            }
-                        }
-                        drawRect(Color.Black.copy(alpha = meshScrimAlphaState.value))
-                    }
-                },
+                .clipToBounds(),
         ) {
+            FluidArtworkBackground(
+                artworkUri = effectiveBackdropArtwork.uri,
+                palette = extractedPalette,
+                isLyricsOrQueue = tabMode != PlayerTabMode.ARTWORK,
+                isClassicalStyle = isClassicalStyle,
+                isPlaying = playback.isPlaying,
+                isExpanded = isSheetExpanded,
+                animatedArtEnabled = animatedArtEnabled,
+                modifier = Modifier.fillMaxSize(),
+            )
+            // In Full-Bleed Artwork mode, fill the lower region with the luminous bottom-band scrim color
+            // (matching Lover #878391 L=53.5%) and fade it out cleanly when transitioning to Lyrics/Queue
+            if (useFullBleedArt) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            val cpVal = compactProgressState.value
+                            val tabFade = ((0.45f - cpVal) / 0.45f).coerceIn(0f, 1f)
+                            alpha = tabFade * fullBleedAlphaState.value * 0.92f
+                        }
+                        .background(fullBleedScrimColor),
+                )
+            }
 
             // Full-bleed edge-to-edge top hero (Apple Music Motion Poster + static fallback)
             // Uses BlendMode.DstIn alpha feathering so the bottom dissolves to 0% alpha with ZERO seam!
@@ -712,21 +671,20 @@ fun ExpandedNowPlayingOverlay(
                                 .graphicsLayer { alpha = heroPosterVeilAlpha },
                         )
                     }
-                    // 6-stop chroma-preserving ease-out scrim (eliminates muddy brown band on light pastel covers)
-                    val playerMidHue = lerp(vibrantTopColor, dominantBgColor, 0.55f)
+                    // 6-stop luminous chroma-preserving ease-out scrim matching real Apple Music lower transition
                     Box(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .fillMaxWidth()
-                            .fillMaxHeight(0.58f)
+                            .fillMaxHeight(0.54f)
                             .background(
                                 Brush.verticalGradient(
                                     0.00f to Color.Transparent,
-                                    0.22f to playerMidHue.copy(alpha = 0.14f),
-                                    0.44f to playerMidHue.copy(alpha = 0.42f),
-                                    0.66f to dominantBgColor.copy(alpha = 0.74f),
-                                    0.86f to dominantBgColor.copy(alpha = 0.94f),
-                                    1.00f to dominantBgColor,
+                                    0.22f to fullBleedScrimColor.copy(alpha = 0.16f),
+                                    0.46f to fullBleedScrimColor.copy(alpha = 0.48f),
+                                    0.68f to fullBleedScrimColor.copy(alpha = 0.80f),
+                                    0.88f to fullBleedScrimColor.copy(alpha = 0.96f),
+                                    1.00f to fullBleedScrimColor,
                                 ),
                             ),
                     )
@@ -746,17 +704,17 @@ fun ExpandedNowPlayingOverlay(
                 }
             }
         }
+        // Sheet-collapse veil only (0% black veil when expanded so Lyrics & Classical keep full shader luminance!)
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
                     val cpRaw = (1f - expandFractionProvider()).coerceIn(0f, 1f)
-                    alpha = (0.18f + 0.34f * compactProgressState.value + 0.48f * cpRaw).coerceIn(0f, 0.92f)
+                    alpha = (0.48f * cpRaw).coerceIn(0f, 0.72f)
                 }
                 .background(Color.Black),
         )
         // Smooth ambient-to-MiniPlayer surface color morph over final 30% of collapse
-        val overlayStyleTokens = LocalClassicalStyleTokens.current
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -820,20 +778,23 @@ fun ExpandedNowPlayingOverlay(
                 .statusBarsPadding()
                 .navigationBarsPadding(),
         ) {
+            val showTopGrabber = tabMode == PlayerTabMode.ARTWORK && !isClassicalStyle
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(22.dp)
+                    .height(12.dp)
                     .then(dragGestureModifier),
                 contentAlignment = Alignment.Center,
             ) {
-                Box(
-                    modifier = Modifier
-                        .width(36.dp)
-                        .height(4.dp)
-                        .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.28f)),
-                )
+                if (showTopGrabber) {
+                    Box(
+                        modifier = Modifier
+                            .width(36.dp)
+                            .height(4.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.28f)),
+                    )
+                }
             }
 
             // Synchronized Center Area: Compact Header (fixed 68dp overlay), Expanded Metadata & Info/Queue
@@ -1027,7 +988,7 @@ fun ExpandedNowPlayingOverlay(
                                     )
                                 }
                             }
-                        Spacer(Modifier.height(26.dp))
+                        Spacer(Modifier.height(18.dp))
                 }
 
                 // Fluid nested-scroll pull-down bridge: when Lyrics/Queue is at top, pulling down drags the player sheet 1:1
@@ -1723,8 +1684,8 @@ fun ExpandedNowPlayingOverlay(
                 exit = shrinkVertically(animationSpec = ClassicalMotion.spatialFast()) + fadeOut(animationSpec = ClassicalMotion.effectsFast()),
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    // Transport row: pixel-matched to 1000150236.png (y=725dp, 39dp tall bold glyphs, 64dp outer margins)
-                    Spacer(Modifier.height(42.dp))
+                    // Transport row: pixel-locked to measured 1000151273/1274 (scrubber 619dp, play 737dp, icons 846dp)
+                    Spacer(Modifier.height(28.dp))
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1776,7 +1737,7 @@ fun ExpandedNowPlayingOverlay(
                     }
 
                     // Bottom action bar: evenly balanced backend-connected controls (Lyrics & Queue)
-                    Spacer(Modifier.height(34.dp))
+                    Spacer(Modifier.height(44.dp))
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
